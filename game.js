@@ -1293,6 +1293,7 @@ function pickFish(crit,accuracy){
     if(crit&&f.rarity>=3)x*=1.8;
     if(f.rarity>=3)x*=lureBoost;
     if(f.rarity>=3)x*=activityInfo().rareMul*(accuracy==='pinpoint'?1.6:accuracy==='off'?.65:1);
+    if(f.boss)x*=.5; /* 主クラスはレア感のため出現率を半分に（2026-12-28） */
     return x;
   });
   let r=Math.random()*w.reduce((a,b)=>a+b,0);
@@ -2813,7 +2814,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228bd');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228be');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
