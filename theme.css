@@ -448,3 +448,179 @@ body ::selection{background:rgba(232,180,74,.4)}
   body .screen.active{animation:none}
   body .btn{transition:none}
 }
+
+/* ---------- 大胆な作り替え（2026-12-28 UI3） ----------
+   微調整ではなくレイアウトレベルで変える：
+   トップ=全面ヒーロー＋縦書きキッカー＋統計バー＋大きなタイル格子
+   釣り場=画像主役のオーバーレイカード（タイムライン廃止）
+   図鑑=2列の画像主役カード、画面見出しは大きく、ボタンは角丸四角へ
+   個性（深い紺・金・明朝・ガラス）は軸に残す。コピーなし。 */
+
+/* 全体：背景を深く、ボタンはピルから角丸四角へ */
+body #backdropImg img{opacity:.38}
+body #backdropImg:after{background:linear-gradient(180deg,rgba(4,17,33,.78),rgba(4,17,33,.9) 55%,rgba(3,13,27,.97))}
+body .btn{border-radius:1.05rem}
+body .screen{padding-top:1rem;padding-bottom:3rem}
+body .screenTitle{font-size:clamp(2.3rem,9vw,3.2rem);line-height:1.05;letter-spacing:.05em}
+body .screen-title::after{width:5.5rem;height:5px;margin-top:.7rem}
+body .sub{font-size:.88rem;max-width:38rem;margin-top:.7rem}
+body .panel{border-radius:1.4rem}
+
+/* ヘッダー：浮遊するガラスバー（スマホ） */
+@media(max-width:1023px){
+  body:not(.fishing-mode) header{
+    position:sticky;top:calc(env(safe-area-inset-top) + .5rem);z-index:25;
+    margin:.5rem 0 .25rem;padding:.45rem .55rem;border-radius:999px;
+    background:linear-gradient(165deg,rgba(16,48,80,.72),rgba(6,24,44,.78));
+    border:1px solid rgba(155,205,235,.24);
+    box-shadow:0 16px 36px rgba(2,10,20,.5),inset 0 1px 0 rgba(220,242,255,.14);
+    backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);
+  }
+  body #burger{width:2.7rem;height:2.7rem;background:rgba(255,255,255,.07);border:1px solid rgba(155,205,235,.22);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+  body #moneyChip{font-size:1rem;padding:.45rem .85rem;background:rgba(232,180,74,.13);border:1px solid rgba(232,180,74,.4);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+  body #homeBtn{padding:.5rem .85rem;background:rgba(255,255,255,.07);border:1px solid rgba(155,205,235,.22);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+
+/* トップ：全面ヒーロー */
+body #title{padding-top:0}
+body .hero{
+  margin:.35rem -.75rem 0;min-height:min(78dvh,760px);
+  border:0;border-radius:2rem;box-shadow:0 34px 70px rgba(2,10,20,.62);
+}
+body .hero img.bg{filter:saturate(1.12) contrast(1.04)}
+body .hero .shade{height:100%;background:linear-gradient(180deg,rgba(4,20,40,.62),rgba(4,20,40,.08) 38%,rgba(4,20,40,.18) 62%,rgba(3,15,30,.88))}
+body .hero .heroText{padding:2rem 1.5rem 0}
+body .hero .kicker{
+  position:absolute;top:2.1rem;right:1.35rem;margin:0;
+  writing-mode:vertical-rl;letter-spacing:.55em;font-size:.78rem;color:#ffe1a1;
+  max-height:52%;overflow:hidden;
+}
+html[lang=en] body .hero .kicker,html[lang=ko] body .hero .kicker{position:static;writing-mode:horizontal-tb;max-height:none;margin-bottom:.9rem;font-size:.72rem;letter-spacing:.3em}
+body .hero h1{font-size:clamp(4.1rem,17.5vw,6.8rem);line-height:.99;letter-spacing:.035em;margin-top:.2rem}
+html[lang=en] body .hero h1{font-size:clamp(2.7rem,11.5vw,4.6rem);line-height:1.04}
+html[lang=ko] body .hero h1{font-size:clamp(3.2rem,13.5vw,5.4rem)}
+body .hero .lead{margin-top:1.1rem;max-width:min(72%,26rem);font-size:.98rem;line-height:1.85}
+body .hero .meta{margin-top:.7rem;font-size:.78rem;letter-spacing:.05em}
+body .heroStats{
+  margin:auto 1rem 1.15rem;padding:.35rem;display:grid;grid-template-columns:repeat(3,1fr);gap:0;
+  border-radius:1.3rem;background:linear-gradient(165deg,rgba(10,36,60,.62),rgba(5,20,38,.72));
+  border:1px solid rgba(170,220,245,.3);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 18px 40px rgba(2,10,20,.45);
+  backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);
+}
+body .heroStats .stat{
+  flex-direction:column;gap:.18rem;padding:.75rem .3rem;text-align:center;
+  background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0;
+}
+body .heroStats .stat+.stat{border-left:1px solid rgba(170,220,245,.2)}
+body .heroStats .stat .num{font-size:1.45rem;letter-spacing:.01em}
+body .heroStats .stat .lbl{margin:0;font-size:.68rem;letter-spacing:.22em}
+body .heroStats .yenBadge{display:none}
+body .startBtn{
+  position:relative;z-index:2;width:calc(100% - 1.5rem);margin:-.4rem .75rem 0;
+  padding:1.35rem .6rem;font-size:clamp(1.12rem,5.4vw,1.38rem);letter-spacing:.04em;white-space:nowrap;border-radius:1.45rem;
+  box-shadow:inset 0 1px 0 rgba(255,235,220,.4),0 22px 44px rgba(160,44,28,.5);
+}
+html[lang=en] body .startBtn{font-size:1.15rem}
+body .titleMenu{grid-template-columns:repeat(3,1fr);gap:.65rem;margin:1.1rem 0 0}
+body .titleMenu button{
+  position:relative;aspect-ratio:1.02;align-items:flex-start;justify-content:flex-start;
+  padding:1rem;border-radius:1.45rem;text-align:left;overflow:hidden;
+}
+body .titleMenu button svg{width:2.15rem;height:2.15rem;color:var(--gold);margin-top:.35rem}
+body .titleMenu button>span:last-child{margin-top:auto;font-size:.94rem;letter-spacing:.03em;white-space:nowrap}
+html[lang=en] body .titleMenu button>span:last-child{font-size:.8rem;letter-spacing:.02em;line-height:1.25}
+body .titleMenu .menuIdx{
+  position:absolute;top:.75rem;right:.95rem;font-size:.72rem;font-weight:800;
+  letter-spacing:.14em;color:rgba(170,210,235,.55);font-variant-numeric:tabular-nums;
+}
+body .noticeGold{margin-top:1.1rem;border-radius:1.4rem;padding:1.1rem 1.2rem}
+body .centerNote{margin-top:1.4rem;padding:0 .4rem;text-align:left;font-size:.84rem;line-height:1.9}
+
+/* 釣り場：画像主役オーバーレイカード（タイムライン廃止） */
+body .timeline{margin-top:1.6rem}
+body .timeline:before{display:none}
+body .timeline ol{gap:1.5rem}
+body .timeline li{padding-left:0;width:auto;align-self:stretch}
+body .spotCard{border-radius:1.9rem;overflow:hidden}
+body .spotThumb{position:relative;height:19.5rem}
+body .spotThumb img{filter:saturate(1.14) contrast(1.05)}
+body .spotShade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,20,40,.34),transparent 34%,transparent 48%,rgba(3,15,30,.9))}
+body .spotCard.locked .spotThumb img{filter:grayscale(.55) brightness(.72)}
+body .spotNumBig{
+  position:absolute;top:.4rem;right:1.1rem;font-size:4.6rem;font-weight:900;line-height:1;
+  color:transparent;-webkit-text-stroke:1.5px rgba(255,255,255,.55);
+  font-variant-numeric:tabular-nums;letter-spacing:.02em;
+}
+body .spotDexBadge{
+  position:absolute;top:1rem;left:1rem;padding:.42rem .85rem;border-radius:999px;
+  background:rgba(5,22,40,.62);border:1px solid rgba(170,220,245,.4);
+  font-size:.8rem;font-weight:700;color:#eaf6fd;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+body .spotDexBadge b{color:var(--gold);font-variant-numeric:tabular-nums}
+body .spotHead{position:absolute;left:1.35rem;right:1.35rem;bottom:1.15rem}
+body .spotHead .prefLine{color:#ffd98f;letter-spacing:.3em;font-size:.72rem}
+body .spotHead h3{margin:.25rem 0 0;font-size:2.9rem;line-height:1.02;letter-spacing:.05em;color:#fff;text-shadow:0 4px 24px rgba(2,12,24,.85)}
+html[lang=en] body .spotHead h3{font-size:2.15rem}
+body .spotBody{padding:1.25rem 1.35rem 1.35rem}
+body .spotTag{font-size:1.02rem;font-weight:700;line-height:1.75;color:#eef7fc}
+body .spotBody .fishNames{
+  margin-top:.55rem;font-size:.82rem;line-height:1.75;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+body .spotFee{margin-top:.8rem;font-size:.85rem;font-variant-numeric:tabular-nums}
+body .spotBody .reco{margin-top:.25rem;font-size:.85rem}
+body .spotGo{
+  margin-top:1.1rem;padding:1.15rem;font-size:1.22rem;letter-spacing:.14em;border-radius:1.25rem;
+  background:linear-gradient(180deg,#e0573f,#c23a28 62%,#a93222);color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,235,220,.35),0 16px 34px rgba(160,44,28,.42);
+}
+body .lockNote{margin-top:1.1rem;border-radius:1.25rem;padding:1rem}
+@media(min-width:1024px){
+  body .timeline ol{display:grid;grid-template-columns:repeat(2,1fr);gap:1.6rem}
+  body .spotThumb{height:17rem}
+  body .hero{min-height:min(82dvh,820px)}
+}
+
+/* タブ：横スクロールの一列に */
+body .tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:.35rem;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+body .tabs::-webkit-scrollbar{display:none}
+body .tabs button{flex:0 0 auto;padding:.72rem 1.25rem;font-size:.95rem;border-radius:999px}
+
+/* 図鑑：2列・画像主役 */
+body #dex .grid{grid-template-columns:repeat(2,1fr);gap:.8rem}
+body .dexCard{padding:.95rem;border-radius:1.5rem}
+body .dexCard .fishArt{height:7.6rem}
+body .dexCard.bossCard{grid-column:span 2}
+body .dexCard.bossCard .fishArt{height:10.5rem}
+body .dexCard h4{font-size:1.12rem!important}
+body .dexCard .dim{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@media(min-width:1024px){body #dex .grid{grid-template-columns:repeat(3,1fr)}}
+
+/* 装備・釣具屋：画像を大きく */
+body .itemCard{border-radius:1.6rem}
+body .itemArt{height:10.5rem}
+body .equipCard .itemArt{height:9rem}
+body .shopBanner{height:16rem;border-radius:1.9rem}
+body .prepHero{height:14rem;border-radius:1.9rem}
+
+/* 水槽：大きく */
+body .tankStage{height:64dvh;min-height:400px;border-radius:1.9rem;margin-top:1.1rem}
+body .careGrid .panel{border-radius:1.5rem;padding:1.25rem}
+
+/* 釣り画面HUD：階層を付けて少し大きく（視認性維持） */
+body .stage{border-radius:1.9rem}
+body .hudChip{font-size:.78rem;padding:.34rem .8rem}
+body #msg{font-size:.92rem;padding:.6rem .8rem;border-radius:1.05rem}
+body #actionBtn{padding:.95rem 1rem;font-size:1.18rem;letter-spacing:.1em;border-radius:1.3rem;margin-top:.55rem}
+body #twitchBtn{padding:.75rem 1.15rem;font-size:.95rem;border-radius:1.1rem}
+
+/* メニュー：大きなシートに */
+body #menu{width:17.5rem;border-radius:1.6rem;padding:.8rem}
+body #menu button{padding:.85rem 1rem;font-size:1.02rem;border-radius:1.05rem}
+body #menu h3{margin:.8rem .9rem .3rem;letter-spacing:.34em}
+
+@media(prefers-reduced-motion:reduce){
+  body .hero img.bg{animation:none}
+}

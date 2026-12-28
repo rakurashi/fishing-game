@@ -680,8 +680,8 @@ function renderTitle(){
     </div>
   </div>
   <button class="btn btnRed startBtn" onclick="show('spots')">${icon('fish')}釣りに行く（釣り場を選ぶ）</button>
-  <div class="titleMenu">${menu.map(([label,ic,scr])=>
-    `<button class="glass-panel" onclick="show('${scr}')" aria-label="${label==='水槽'?`水槽（${S.tank.length}/${S.tankCap}匹）`:label}">${icon(ic)}<span>${label}</span></button>`).join('')}</div>
+  <div class="titleMenu">${menu.map(([label,ic,scr],mi)=>
+    `<button class="glass-panel" onclick="show('${scr}')" aria-label="${label==='水槽'?`水槽（${S.tank.length}/${S.tankCap}匹）`:label}"><span class="menuIdx" aria-hidden="true">${String(mi+1).padStart(2,'0')}</span>${icon(ic)}<span>${label}</span></button>`).join('')}</div>
   ${auth?`<div class="noticeGold glass-panel">
     <p style="margin:0;flex:1 1 12rem;min-width:0"><b>「${esc(auth.username)}」でログイン中。</b><span class="dim">セーブは自動でサーバーにも保存され、ランキングにも載る。</span></p>
     <button class="btn glass-chip" onclick="show('account')">アカウント画面</button>
@@ -716,19 +716,22 @@ function renderSpots(){
       :sp.kind==='stream'?`${RANK_LABEL[recommendedRank(sp,'free')]}ランク以上`
       :`桟橋 ${RANK_LABEL[recommendedRank(sp,'shore')]}ランク〜 ／ 船 ${RANK_LABEL[recommendedRank(sp,'boat-full')]}ランク〜${sp.boatFees.offshore?` ／ 沖便 ${RANK_LABEL[recommendedRank(sp,'boat-offshore')]}ランク〜`:''}`;
     return `<li class="${i%2===0?'left':'right'}">
-      <span class="spotNum ${un?'un':''}" aria-hidden="true">${i+1}</span>
-      <article class="spotCard glass-panel">
-        <div class="spotThumb"><img src="${A(sp.thumb)}" alt="" loading="lazy">${un?'':'<div class="lockShade"></div>'}</div>
+      <article class="spotCard glass-panel ${un?'':'locked'}">
+        <div class="spotThumb"><img src="${A(sp.thumb)}" alt="" loading="lazy"><div class="spotShade"></div>${un?'':'<div class="lockShade"></div>'}
+          <span class="spotNumBig" aria-hidden="true">${String(i+1).padStart(2,'0')}</span>
+          <span class="spotDexBadge">図鑑登録 <b>${caught}/${sp.fish.length}種</b></span>
+          <div class="spotHead">
+            <p class="prefLine">${sp.pref} ・ ${sp.offshoreOnly?'海（遠洋船のみ）':KIND_LABEL[sp.kind]}</p>
+            <h3 class="font-mincho">${sp.name}</h3>
+          </div>
+        </div>
         <div class="spotBody">
-          <p class="prefLine">${sp.pref} ・ ${sp.offshoreOnly?'海（遠洋船のみ）':KIND_LABEL[sp.kind]}</p>
-          <h3 class="font-mincho">${sp.name}</h3>
-          <p class="dim">${sp.tagline}</p>
-          <p class="dexLine">図鑑登録 <b>${caught}/${sp.fish.length}種</b></p>
+          <p class="spotTag">${sp.tagline}</p>
           <p class="dim fishNames">${caught===0?'まだ1種も登録されていない。何が釣れるかはお楽しみ。':
             [...names,...(caught<sp.fish.length?[`ほか${sp.fish.length-caught}種は未登録`]:[])].join('・')}</p>
-          <p class="dim">${feeLine}</p>
+          <p class="dim spotFee">${feeLine}</p>
           <p class="reco">推奨装備：${reco}</p>
-          ${un?`<button class="btn btnBlock" style="margin-top:.75rem;background:var(--accent);color:#fff;font-size:1.125rem" onclick="prep(${i})" aria-label="${sp.pref}・${sp.name}への釣行を準備する">ここへ行く</button>`
+          ${un?`<button class="btn btnBlock spotGo" onclick="prep(${i})" aria-label="${sp.pref}・${sp.name}への釣行を準備する">ここへ行く</button>`
               :`<p class="lockNote glass-chip">${unlockText(sp)}</p>`}
         </div>
       </article></li>`;
