@@ -255,6 +255,104 @@ function unlockHint(rank){
 }
 let weather=['晴れ','晴れ','曇り','雨','霧'][Math.floor(Math.random()*5)];
 function timeBand(){const h=new Date().getHours();return h>=4&&h<8?'朝まずめ':h>=8&&h<16?'昼':h>=16&&h<19?'夕まずめ':'夜'}
+/* ================= 本格派コンディション：風・潮・時間帯 =================
+   風は釣行ごとに決まり、途中で変わることもある。キャストは風に流されるので、
+   狙い目（沈み物際・流れの筋など）と逆側を狙って補正するのが腕の見せどころ。
+   潮は約12.42時間周期で動き、潮が動く時間＋まずめで魚の活性が上がる。 */
+let wind={dir:1,speed:2};
+let castTarget={x:0,label:'中央のポイント'};
+let suppressCondRoll=false;
+function rollWind(){
+  const base=weather==='雨'?2+Math.random()*5:weather==='霧'?Math.random()*2.5:Math.random()*6;
+  let sp=Math.round(base);
+  if(curSpot&&curSpot.kind==='stream')sp=Math.round(sp*.5);
+  if(mode==='offshore')sp=Math.min(9,sp+1);
+  wind={dir:Math.random()<.5?-1:1,speed:sp};
+}
+function maybeShiftWind(){if(Math.random()<.25)rollWind()}
+function windDrift(){return wind.dir*wind.speed*.045*(curSpot&&curSpot.kind==='stream'?.6:1)}
+function windLabel(){return wind.speed<1?'風 ほぼ無風':`風 ${wind.dir<0?'◀ 左へ':'右へ ▶'} ${wind.speed}m`}
+function rollCastTarget(){
+  const stream=curSpot&&curSpot.kind==='stream';
+  const opts=stream?[[-.65,'左の流れの筋'],[0,'中央の流れの筋'],[.65,'右の流れの筋']]
+    :[[-.65,'左の沈み物際'],[0,'中央のポイント'],[.65,'右の岩陰']];
+  const o=opts[Math.floor(Math.random()*3)];castTarget={x:o[0],label:o[1]};
+}
+function targetHint(){
+  const comp=wind.speed<1?'風はほぼない。そのまま狙える'
+    :`風で${wind.dir<0?'左':'右'}へ流される。${wind.dir<0?'右':'左'}寄りを狙え`;
+  return `狙い目は${castTarget.label}。${comp}。左右ドラッグで方向を決めよう`;
+}
+function tideInfo(at){
+  const t=(at||Date.now())/3600000;
+  const phase=(((t%12.42)+12.42)%12.42)/12.42;
+  const level=Math.sin(phase*Math.PI*2);
+  const flow=Math.cos(phase*Math.PI*2);
+  const moving=Math.abs(flow);
+  const label=moving<.35?(level>0?'満潮前後':'干潮前後'):flow>0?'上げ潮':'下げ潮';
+  return {phase,level,flow,moving,label};
+}
+function activityInfo(){
+  const tb=timeBand();
+  let score=(tb==='朝まずめ'||tb==='夕まずめ')?2:tb==='夜'?1:0;
+  const reasons=[tb];
+  if(curSpot&&curSpot.kind==='sea'){
+    const ti=tideInfo();
+    score+=ti.moving>.65?1:ti.moving<.3?-1:0;
+    reasons.push(ti.label+(ti.moving>.65?'・潮が動いている':ti.moving<.3?'・潮止まり気味':''));
+  }
+  if(weather==='曇り'||weather==='雨'){score+=1;reasons.push(weather+'で魚の警戒が薄い')}
+  if(weather==='晴れ'&&tb==='昼'){score-=1;reasons.push('晴天の昼は渋め')}
+  const level=score>=3?'高':score>=1?'中':'低';
+  return {score,level,reasons,
+    rareMul:level==='高'?1.35:level==='中'?1.12:.88,
+    biteMul:level==='高'?1.18:level==='中'?1.05:.92};
+}
+function condLabel(){
+  const tide=curSpot&&curSpot.kind==='sea'?tideInfo().label+'・':'';
+  return tide+'活性 '+activityInfo().level;
+}
+function updateCondUI(){
+  const w=$('#windChip');if(w)w.textContent=windLabel();
+  const c=$('#condChip');if(c)c.textContent=condLabel();
+  const t=$('#targetChip');
+  if(t){t.textContent='狙い目：'+castTarget.label;
+    t.style.display=(phase==='idle'||phase==='gauge')?'':'none'}
+}
+function conditionsHTML(sp){
+  const a=activityInfo(),tb=timeBand();
+  const bands=[['朝まずめ','4〜8時','高'],['昼','8〜16時','低'],['夕まずめ','16〜19時','高'],['夜','19〜4時','中']];
+  let tideSvg='';
+  if(sp.kind==='sea'){
+    const now=Date.now();let pts='';
+    for(let i=0;i<=24;i++){
+      const ti=tideInfo(now+(i-12)*3600000);
+      pts+=(i/24*260).toFixed(1)+','+(34-ti.level*24).toFixed(1)+' ';
+    }
+    const cur=tideInfo(now);
+    tideSvg=`<div style="margin-top:.5rem">
+      <p style="margin:0;font-weight:700">潮位グラフ（前後12時間）・今は${cur.label}</p>
+      <svg viewBox="0 0 260 68" style="width:100%;height:64px;background:rgba(6,24,43,.35);border-radius:.75rem;margin-top:.25rem" role="img" aria-label="潮位グラフ。今は${cur.label}">
+        <polyline points="${pts}" fill="none" stroke="#57c4e8" stroke-width="2.5"/>
+        <line x1="130" y1="4" x2="130" y2="64" stroke="#e8b44a" stroke-width="2"/>
+        <circle cx="130" cy="${(34-cur.level*24).toFixed(1)}" r="4" fill="#e8b44a"/>
+        <text x="136" y="14" fill="#fff" font-size="10" font-weight="700">今</text>
+      </svg>
+      <p class="dim" style="margin:.25rem 0 0;font-size:.78rem">上げ潮・下げ潮で潮が動く時間は魚の活性が上がり、満潮・干潮の潮止まりは渋くなりやすい。</p>
+    </div>`;
+  }
+  return `<div class="glass-panel panel" style="margin-top:.75rem;font-size:.875rem">
+    <p style="margin:0;font-weight:900">今日のコンディション</p>
+    <p style="margin:.35rem 0 0">${tb}・${weather}・${windLabel()} ／ 魚の活性 <b class="gold">${a.level}</b>（${a.reasons.join('・')}）</p>
+    <p class="dim" style="margin:.25rem 0 0;font-size:.78rem">風は釣行ごとに変わり、途中で変わることもある。キャストは風に流されるので、狙い目と逆側を狙って補正しよう。</p>
+    ${tideSvg}
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.35rem;margin-top:.5rem">
+      ${bands.map(([n,hh,l])=>`<div style="text-align:center;border-radius:.65rem;padding:.35rem .15rem;background:${n===tb?'rgba(232,180,74,.28)':'rgba(255,255,255,.07)'};border:1px solid ${n===tb?'var(--gold)':'transparent'}"><div style="font-weight:900;font-size:.78rem">${n}</div><div class="dim" style="font-size:.68rem">${hh}</div><div style="font-size:.72rem;font-weight:700">活性 ${l}</div></div>`).join('')}
+    </div>
+  </div>`;
+}
+setInterval(()=>{if(curScreen==='fishing')updateCondUI()},60000);
+
 /* ================= 実績 =================
    判定はセーブの数値から。イベント系（ガチャ・船・登録など）は achFlags、
    糸切れ・逃げ回数は achStats に記録する。報酬なしの称号。 */
@@ -605,7 +703,7 @@ function workHelp(){
   S.money+=3000;S.history.unshift({label:'釣具屋で手伝う',amount:3000,at:Date.now()});save();
   renderSpots();renderHead();toast('釣具屋の手伝いで日当 ¥3,000 をもらった。');
 }
-function resumeSession(){show('fishing');updateHUD();$('#msg').textContent='釣行に戻った。竿を構えよう。'}
+function resumeSession(){show('fishing');updateHUD();updateCondUI();$('#msg').textContent='釣行に戻った。'+targetHint()}
 /* ================= 準備 ================= */
 function equippedFor(sp){
   return sp.kind==='stream'
@@ -626,6 +724,8 @@ function itemArtHTML(g,cls){
 }
 function prep(i){
   curSpot=SPOTS[i];
+  weather=['晴れ','晴れ','曇り','雨','霧'][Math.floor(Math.random()*5)];
+  rollWind();
   Promise.all([loadTackle(),loadSpotBg(curSpot.id),loadFish(),loadCutin()]).then(()=>{if(curScreen==='prep')renderPrep()});
   show('prep');renderPrep();
 }
@@ -649,6 +749,7 @@ function renderPrep(){
     <div class="tag glass-panel"><span class="font-mincho" style="font-size:1.25rem;font-weight:900">${sp.name}</span>
     <span class="dim" style="margin-left:.5rem;font-size:.75rem;font-weight:700">${sp.pref}</span></div>
   </div>
+  ${conditionsHTML(sp)}
   <div class="glass-panel panel" style="margin-top:.75rem;font-size:.875rem">
     <p style="margin:0">現在の装備：${eq.map((g,gi)=>`${gi===eq.length-1?'糸：':''}<b>${esc(gi>=eq.length-2?g.name:g.fullName)}</b>`).join(' ／ ')}</p>
     <div class="equipGrid">${eq.map(g=>`<figure class="equipFig">${itemArtHTML(g,'art')}<figcaption>${esc(g.fullName)}</figcaption></figure>`).join('')}</div>
@@ -693,17 +794,23 @@ function autoSwapTackle(){
 }
 function depart(m,cost,n,label){
   if(S.money<cost)return toast('お金が足りない');
-  weather=['晴れ','晴れ','曇り','雨','霧'][Math.floor(Math.random()*5)];
   S.money-=cost;mode=m;casts=n;session={spot:curSpot,label};
+  if(m==='offshore')wind.speed=Math.min(9,wind.speed+1);
   if(m==='half'||m==='full'||m==='offshore'){S.achFlags=S.achFlags||{};S.achFlags.boat=1}
   if(cost)S.history.unshift({label:curSpot.name+' '+label,amount:-cost,at:Date.now()});
-  save();show('fishing');init3D();setPhase('idle');updateAmbient();
+  save();show('fishing');init3D();suppressCondRoll=true;setPhase('idle');updateAmbient();
+  rollCastTarget();updateCondUI();
   $('#fishTitle').textContent=curSpot.name+'・'+timeBand()+'・'+weather;
-  $('#msg').textContent='キャストしよう';updateHUD();
+  $('#msg').textContent=targetHint();updateHUD();
   toast(cost?'乗船料'+yen(cost)+'を支払った':'入場無料で釣行開始');
 }
-function updateHUD(){$('#casts').textContent='残り'+casts+'投';renderHead()}
+function updateHUD(){$('#casts').textContent='残り'+casts+'投';renderHead();updateCondUI()}
 function setPhase(p){
+  const prevPhase=phase;
+  if(p==='idle'&&prevPhase&&prevPhase!=='idle'&&prevPhase!=='gauge'&&curSpot&&!suppressCondRoll){
+    rollCastTarget();maybeShiftWind();
+  }
+  suppressCondRoll=false;
   phase=p;const b=$('#actionBtn');
   const isLure=tackleKindOf(gear(S.equip.tackle))==='lure';
   b.textContent={idle:casts>0?(curSpot&&curSpot.kind==='stream'?'毛バリを打つ':'投げる'):'投げ回数終了',gauge:'ここで投げる！',
@@ -722,6 +829,7 @@ function setPhase(p){
   if(p==='fight')updateDragUI();
   bgmHeatTarget={bite:.75,fight:.55,circle:.85,caught:.3,wait:.18,gauge:.25}[p]??.08;
   if(p!=='fight')lineTone(0,false);
+  updateCondUI();
 }
 let gaugeTimer=null;
 function action(){
@@ -731,6 +839,12 @@ function action(){
     gaugeTimer=setInterval(()=>{gauge+=gaugeDir*2.2;if(gauge>100||gauge<0)gaugeDir*=-1;$('#gaugeFill').style.left=gauge+'%'},30);
   }
   else if(phase==='gauge'){clearInterval(gaugeTimer);castDone()}
+  else if(phase==='wait'){
+    /* 合わせはタイミングが命：前アタリで合わせると早合わせで逃げられる（ルアーは巻き操作なので対象外） */
+    const b=biteState;
+    if(b&&!b.isLure&&b.pre)earlyHookset();
+    else if(b&&!b.isLure)$('#msg').textContent='まだだ…前アタリを待て';
+  }
   else if(phase==='bite')startFight();
   else if(phase==='circle')circleTap();
 }
@@ -924,9 +1038,27 @@ function fightSounds(f,limit,struggling){
   }
 }
 let biteState=null;
+function earlyHookset(){
+  S.achStats=S.achStats||{};S.achStats.escapes=(S.achStats.escapes||0)+1;save();
+  biteState=null;
+  splashBurst(14,false);noiseBurst(.35,.4,600);
+  toast('早合わせ！前アタリで合わせて魚が逃げた…本アタリまで待て');
+  $('#msg').textContent='早合わせ…魚が逃げた';
+  if(S.vibe&&navigator.vibrate)navigator.vibrate([160,70,160]);
+  setPhase('idle');
+}
 function castDone(){
   const crit=gauge>88;
-  toast(crit?'クリティカル！遠くへ飛んだ':'キャスト！');sfx(600,.2,'sine',.15);setPhase('wait');
+  /* 風を読むキャスト：着水位置は狙い＋風ドリフト。狙い目との誤差で精度が決まり、
+     ピンポイントはレア率とアタリの速さに、外れはその逆に効く */
+  const landingX=Math.max(-1.15,Math.min(1.15,aimX+windDrift()));
+  const landErr=Math.abs(landingX-castTarget.x);
+  const accuracy=landErr<=.2?'pinpoint':landErr<=.45?'good':'off';
+  const accText=accuracy==='pinpoint'?`ピンポイント！${castTarget.label}に直撃`
+    :accuracy==='good'?`${castTarget.label}の近くに落ちた`
+    :wind.speed>=3?`風に流されて${castTarget.label}を外した…`:`${castTarget.label}を外した…`;
+  toast((crit?'クリティカル！遠くへ飛んだ。':'キャスト！')+accText);
+  sfx(600,.2,'sine',.15);setPhase('wait');
   const kind=tackleKindOf(gear(S.equip.tackle));
   const isLureCast=kind==='lure'&&curSpot.kind!=='stream';
   /* ルアーは実力寄り：投げた時点で狙いの魚が決まり、魚ごとに好みの巻き速度がある
@@ -935,11 +1067,12 @@ function castDone(){
      反転される。遅すぎても反応は薄い。しゃくりは魚影が詰めた時（前アタリ時）に合わせると
      一番効く。標準の速さでただ巻くだけでもそこそこ釣れる（全体で約半分）。
      餌・毛バリは従来通り。 */
-  const lureTarget=isLureCast?pickFish(crit):null;
+  const lureTarget=isLureCast?pickFish(crit,accuracy):null;
   const lurePref=lureTarget?Math.max(.35,Math.min(1.75,({'繊細':.6,'標準':1,'豪快':1.4}[lureTarget.bite]??1)+(lureTarget.power-4)*.03+(lureTarget.boss?.15:0))):1;
   biteState={crit,isLure:isLureCast,isFly:curSpot.kind==='stream',prog:0,pre:0,retrieving:false,drift:0,preStyle:null,castAt:performance.now(),
     target:lureTarget,pref:lurePref,speed:1,speedDrag:null,follow:false,turned:false,turnAt:0,preT:0,boost:1,boostUntil:0,
-    twitchSeq:0,twitchCount:0,twitchAt:0,msgHoldUntil:0,biteAt:1};
+    twitchSeq:0,twitchCount:0,twitchAt:0,msgHoldUntil:0,biteAtMs:0,
+    landingX,aimAtCast:aimX,accuracy,accMul:accuracy==='pinpoint'?1.25:accuracy==='good'?1:.75};
   $('#msg').textContent=biteState.isFly?'毛バリが流れている…':biteState.isLure?'長押しで巻く。左右ドラッグで速さを変えられる':'ウキが流れていく…';
   if(biteState.isLure)updateSpeedUI();
   const iv=setInterval(()=>{
@@ -957,11 +1090,11 @@ function castDone(){
       if(!preNow&&close<.45)b.pre=0;
       /* 食う判定：好みの速さに合うほど、しゃくりのタイミングが合うほど上がる */
       const boost=nowMs<b.boostUntil?b.boost:1;
-      const hazard=.0105*Math.pow(b.speed,.7)*close*(b.crit?1.25:1)*(1+((gear(S.equip.tackle).lure||3)-3)*.07)*boost;
-      if(Math.random()<hazard){clearInterval(iv);hooked=b.target;setPhase('bite');
+      const hazard=.0105*Math.pow(b.speed,.7)*close*(b.crit?1.25:1)*(1+((gear(S.equip.tackle).lure||3)-3)*.07)*boost*b.accMul*activityInfo().biteMul;
+      if(Math.random()<hazard){clearInterval(iv);hooked=b.target;b.biteAtMs=performance.now();setPhase('bite');
         $('#msg').textContent='ガツン！手応え！';
         hitFx(!!(hooked&&(hooked.boss||hooked.rarity>=4)));if(S.vibe&&navigator.vibrate)navigator.vibrate([80,40,120]);
-        setTimeout(()=>{if(phase==='bite'){toast('逃げられた…');setPhase('idle')}},1400);return}
+        setTimeout(()=>{if(phase==='bite'){toast('逃げられた…');biteState=null;setPhase('idle')}},1500);return}
       /* 追ってきたのに速すぎると見切って反転する */
       if(b.follow&&d>.55&&Math.random()<.010+(d-.55)*.03){
         clearInterval(iv);b.turned=true;b.turnAt=b.prog;
@@ -976,16 +1109,16 @@ function castDone(){
         b.prog>.35&&close<.3?'反応が薄い。巻く速さを変えてみよう':'巻いて誘っている…';
       return;
     }
-    else if(b.isFly){b.drift+=.008;b.prog+=.006;$('#msg').textContent='毛バリが自然に流れている…';
+    else if(b.isFly){b.drift+=.008;b.prog+=.006*b.accMul*activityInfo().biteMul;$('#msg').textContent='毛バリが自然に流れている…';
       if(b.drift>1){clearInterval(iv);toast('流し切った。投げ直し');setPhase('idle');return}}
-    else{b.drift+=.005;b.prog+=.007;if(performance.now()>b.msgHoldUntil)$('#msg').textContent='ウキが少しずつ流れていく…'}
+    else{b.drift+=.005;b.prog+=.007*b.accMul*activityInfo().biteMul;if(performance.now()>b.msgHoldUntil)$('#msg').textContent='ウキが少しずつ流れていく…'}
     if(b.prog>.45&&b.pre===0&&!b.isLure){b.pre=1;b.preStyle=['chon','mozo','yoko'][Math.floor(Math.random()*3)];
       $('#msg').textContent=b.isLure?'コツコツ…前アタリだ。巻き続けろ。':{chon:'チョンチョン…前アタリだ。まだ合わせるな。',mozo:'モゾモゾ沈む…前アタリ。魚が餌を咥え直している。',yoko:'ウキが横に走る…前アタリ。魚が餌を引いている。'}[b.preStyle];
       sfx(900,.08,'sine',.12)}
-    if(!b.isLure&&b.prog>=1){clearInterval(iv);hooked=pickFish(b.crit);setPhase('bite');
+    if(!b.isLure&&b.prog>=1){clearInterval(iv);hooked=pickFish(b.crit,b.accuracy);b.biteAtMs=performance.now();setPhase('bite');
       $('#msg').textContent=b.isFly?'ライズ！毛バリが消えた！':b.isLure?'ガツン！手応え！':'ウキが沈んだ！本アタリ！';
       hitFx(!!(hooked&&(hooked.boss||hooked.rarity>=4)));if(S.vibe&&navigator.vibrate)navigator.vibrate([80,40,120]);
-      setTimeout(()=>{if(phase==='bite'){toast('逃げられた…');setPhase('idle')}},1400)}
+      setTimeout(()=>{if(phase==='bite'){toast('逃げられた…');biteState=null;setPhase('idle')}},1500)}
   },100);
 }
 /* ルアーの巻き速度：長押ししながら左右ドラッグで無段階に変わる（右＝速巻き、左＝遅巻き）。
@@ -1047,7 +1180,7 @@ function rodTwitch(){
     $('#msg').textContent=b.pre?'竿先ちょん…魚が餌に寄ってきた':'竿先ちょん。ウキが揺れて、餌が誘う…';
   }
 }
-function pickFish(crit){
+function pickFish(crit,accuracy){
   const onBoat=mode!=='pier'&&mode!=='stream';
   const pool=FISH.filter(f=>f.spot===curSpot.id&&(f.where==='both'||f.where===(onBoat?'boat':'pier')));
   const lureBoost=1+(gear(S.equip.tackle).lure-3)*0.04;
@@ -1057,7 +1190,7 @@ function pickFish(crit){
     if(mode==='offshore'&&f.rarity>=3)x*=1.63;
     if(crit&&f.rarity>=3)x*=1.8;
     if(f.rarity>=3)x*=lureBoost;
-    if(['朝まずめ','夕まずめ'].includes(timeBand())&&f.rarity>=3)x*=1.25;
+    if(f.rarity>=3)x*=activityInfo().rareMul*(accuracy==='pinpoint'?1.6:accuracy==='off'?.65:1);
     return x;
   });
   let r=Math.random()*w.reduce((a,b)=>a+b,0);
@@ -1117,7 +1250,21 @@ function startFight(){
   const size=hooked.min+Math.random()*(hooked.max-hooked.min);
   const now=Date.now(),boss=!!BOSS_FIGHT[hooked.id];
   landing={misses:0};
-  fight={size,prog:boss?4:6,tension:boss?52:44,stam:100,dir:0,drag:3,auto:true,holding:false,t:0,
+  /* 合わせのタイミング：本アタリ直後の一瞬が完璧（感度の良い竿ほど窓が広い）。
+     完璧は深く掛かってバレにくく、遅れると飲まれて糸が切れやすい */
+  const hookDt=biteState&&biteState.biteAtMs?performance.now()-biteState.biteAtMs:600;
+  const perfectMs=360+effStats().sensitivity*35;
+  const hookGrade=hookDt<=perfectMs?'perfect':hookDt<=950?'good':'late';
+  const hook={grade:hookGrade,dt:Math.round(hookDt),
+    label:hookGrade==='perfect'?'完璧な合わせ！':hookGrade==='good'?'合わせ成功':'遅い合わせ…飲まれている',
+    tensionMul:hookGrade==='perfect'?.9:hookGrade==='late'?1.12:1,
+    progMul:hookGrade==='perfect'?1.1:hookGrade==='late'?.94:1,
+    slackMul:hookGrade==='perfect'?1.35:hookGrade==='late'?.72:1};
+  toast(hook.label+(hookGrade==='perfect'?' 深く掛かってバレにくい'
+    :hookGrade==='late'?' 糸が切れやすい。慎重に緩めろ':''));
+  fight={size,hook,prog:(boss?4:6)+(hookGrade==='perfect'?3:0),
+    tension:(boss?52:44)+(hookGrade==='late'?8:hookGrade==='perfect'?-4:0),
+    stam:100,dir:0,drag:3,auto:true,holding:false,t:0,
     slackMs:0,struggling:false,struggleUntil:0,wasStruggling:false,tickCount:0,
     nextStruggle:now+(boss?900+Math.random()*1100:1400+Math.random()*1500),
     runUntil:0,nextRun:now+1600+Math.random()*1600,
@@ -1242,8 +1389,8 @@ setInterval(()=>{
   const tunaProgress=boss?Math.pow(1.14,tunaPieces):1;
   const flyFactor=isFly?1.2:1;
   if(f.holding){
-    f.prog+=(.5+retrieve*.15)*(1-power*.022)*(1-stamina*.014)*diff.progressScale*((boss?boss.progress:1)/Math.sqrt(fatigue))*tunaProgress*lineProgress*(danger?.55:1)*(struggling?.5:1)*leanProgress*dragProgress*(1+(1-f.stam/100)*.4);
-    f.tension+=(.55+Math.sqrt(power)*.28)*(boss?boss.tension:1)*tunaTension*fatigue*diff.tensionScale*rodMitigation*dragMitigation*lineMitigation*flyFactor*(struggling?1.55:1)*leanTension*dragTension*assistTension*(.72+.28*stamFactor);
+    f.prog+=(.5+retrieve*.15)*(1-power*.022)*(1-stamina*.014)*diff.progressScale*((boss?boss.progress:1)/Math.sqrt(fatigue))*tunaProgress*lineProgress*(danger?.55:1)*(struggling?.5:1)*leanProgress*dragProgress*(1+(1-f.stam/100)*.4)*(f.hook?f.hook.progMul:1);
+    f.tension+=(.55+Math.sqrt(power)*.28)*(boss?boss.tension:1)*tunaTension*fatigue*diff.tensionScale*rodMitigation*dragMitigation*lineMitigation*flyFactor*(struggling?1.55:1)*leanTension*dragTension*assistTension*(.72+.28*stamFactor)*(f.hook?f.hook.tensionMul:1);
     if(danger)f.tension-=.25;
   }else{
     f.tension-=3.2*(leanCorrect?1.35:1);
@@ -1287,7 +1434,7 @@ setInterval(()=>{
   }
   if(f.prog>=100){f.holding=false;setPhase('circle');startCircle()}
   else if(f.tension>=limit)doEscape('linebreak');
-  else if(f.slackMs>(isFly?diff.slackLimitMs*.8:diff.slackLimitMs))doEscape('slack');
+  else if(f.slackMs>(isFly?diff.slackLimitMs*.8:diff.slackLimitMs)*(f.hook?f.hook.slackMul:1))doEscape('slack');
 },50);
 function wear(){
   [S.equip.rod,S.equip.reel,S.equip.line,S.equip.flyrod].forEach(id=>{
@@ -1495,6 +1642,8 @@ function land(bonus){
   if(hooked.boss)chips.push('主クラス討伐！'+(GD.bossTitles[hooked.id]?'「'+GD.bossTitles[hooked.id]+'」':''));
   if(hooked.local)chips.push(curSpot.name+'のご当地魚');
   if(isNew)chips.push('図鑑に新規登録！');
+  if(fight.hook&&fight.hook.grade==='perfect')chips.push('完璧な合わせ！');
+  else if(fight.hook&&fight.hook.grade==='late')chips.push('飲まれていたのに獲った');
   $('#catchBody').innerHTML=`
     <h2 class="screenTitle font-mincho">${head}</h2>
     <div class="fishArt catchPop ${hooked.boss?'boss-frame bossGlowFx':hooked.rarity>=4?'rareGlow':''}" style="margin-top:1rem;padding:1rem;border-radius:1.5rem">${(hooked.boss||hooked.rarity>=4)&&!fxLow()?'<div class="catchRays"></div>':''}${fishImgHTML(hooked)}</div>
@@ -1519,13 +1668,15 @@ function sellPending(auto){
   S.money+=pending.price;
   S.history.unshift({label:pending.fish.name+' '+pending.size.toFixed(1)+'cm',amount:pending.price,at:Date.now()});
   save();pending=null;
-  if(!auto){show('fishing');setPhase(casts>0?'idle':'idle');updateHUD();if(casts<=0){session=null;toast('釣行終了')} }
+  if(!auto){show('fishing');setPhase('idle');updateHUD();
+    if(casts<=0){session=null;toast('釣行終了')}else $('#msg').textContent=targetHint()}
 }
 function tankPending(){
   if(S.tank.length>=S.tankCap)return toast('水槽がいっぱい');
   S.achFlags=S.achFlags||{};S.achFlags.tank=1;
   S.tank.push({id:pending.fish.id,size:pending.size,caughtSize:pending.size,base:pending.price,at:Date.now(),spot:curSpot.name});
   save();pending=null;show('fishing');setPhase('idle');updateHUD();
+  if(casts>0)$('#msg').textContent=targetHint();
 }
 /* ================= 釣具屋 / 装備 ================= */
 let shopCat='rod',equipCat='rod';
@@ -2426,7 +2577,7 @@ function renderAccount(){
   </div>`;
 }
 /* ================= マニュアル / 設定 / 作成者 ================= */
-const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。待っている間に左下の「竿先で誘う」ボタンを押すと、竿先をちょんと動かして餌を誘える。ウキが揺れてアタリが少し近づく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせる。巻く速さは長押ししながら左右ドラッグで無段階に変えられる（右へドラッグで速巻き、左で遅巻き。キーボードは←→）。魚ごとに好みの速さがあって、繊細な魚はスロー、豪快な魚や力の強い魚は速巻きを好む。好みに合う速さで巻くほど食いやすく、速すぎると追ってきた魚影に見切られて反転され、遅すぎても反応は薄い。魚影の反応（詰めてくる／離れていく／反応が薄い）を見ながら速さを合わせるのが腕の見せどころ。標準の速さでただ巻くだけでもそこそこ釣れるので、最初はそのままで大丈夫。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。アタリ判定は巻いている間だけ進み、止めている間は来ない。巻いている間に左下の「竿をしゃくる」ボタンを押すとルアーがダートする。しゃくりはタイミングが命で、前アタリで魚影が詰めた瞬間に合わせると一番効き、反応がない時の連打はほとんど効かない。ルアーのキャストはオーバーヘッド（上投げ）で、竿を頭上から振り下ろす。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "このゲームは運だけじゃなく腕前が効く。キャストのクリティカル（金色帯ジャスト）、ルアーの巻き速度合わせ、しゃくりのタイミング、ファイトの方向合わせと緩める判断で、釣果は大きく変わる。かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。小物の判定は甘めだが、大物・主ほど倒し方もシビアになる。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑・水槽は今までどおりリアルなイラスト。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽に入れた魚は泳いで育ち、放っておいても3日で約5%大きくなって売値が上がる（オフライン中も育ち、ろ過装置で短縮できる）。餌やり（1回¥50で約1%成長）で成長を早めることもできる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "装備画面は「湖・海用」「渓流用」「すべての持ち物」の3タブ。湖・海用セット（竿・リール・糸・餌／ルアー）と渓流用セット（フライロッド・糸・毛バリ）は、アイテムをタップするとその枠専用の持ち物一覧が出て付け替えられ、最後に「保存」を押すとセットと今の装備に反映される（保存するまでは仮選択で、未保存の変更には表示が出る）。すべての持ち物タブでは所持品の一覧からその場で装備したり売ったりできる。釣り場の準備画面からも、保存したセットをワンタップで一括装備でき、その釣り場に合ったセットには「この釣り場向け」と表示される。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。装備画面か釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は装備画面と釣具屋のどちらでもできる（糸は巻き替え）。各カードの「修理」ボタンから、修理チケットがあれば無料修理も選べる。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。【まずめとは】朝まずめは夜明け前後、夕まずめは日没前後の、薄暗い時間帯のこと。実際の釣りでも、この時間は魚が餌を追って活発に動くので「まずめ時」と呼ばれて一番釣れる時間とされている。このゲームでも現実の時刻に連動していて、朝4〜8時が朝まずめ、16〜19時が夕まずめ（釣り画面の左上に表示）。まずめの間はレアな魚が出やすくなるので、大物を狙うならまずめ時がチャンス。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順、主の記録（ボス魚の大きさ順）、釣り場別（その場所で一番高く売れた魚の金額順、サイズも表示）の3種類で、どれもアカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる。未登録時代の記録も登録すれば載る）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]],["10. 装備ガチャと修理チケット",["釣具屋には装備ガチャがある。1回¥3,000、10連¥27,000で、竿・リール・糸・フライロッド・餌／ルアー／毛バリからランダムで1点が出る（入門セットは出ない）。排出されるのは解放済みのランクまでで、未解放の高ランク装備は出ない。10連では10個目が保証枠になり、上級ランク以上の装備が1個確定する（保証枠の中身は通常の上級以上の比率通りで、上級が大半、旗艦・マグロ専用は稀）。上級ランクがまだ解放されていない間は、解放済みの中で一番上のランクが確定する。","排出率は釣具屋のガチャ欄に、今の解放状況に合わせた数値で表示される。高ランクほど出にくい設定なので、欲しい装備を確実に手に入れたい時は定価で買う方が確実。ガチャは運試しと割り切ろう。","すでに持っている装備が出た場合は、修理チケット1枚に変換される。修理チケットを使うと、竿・リール・毛バリ竿・糸の修理（糸は巻き替え）が無料になる。所持枚数は釣具屋と装備画面で確認でき、修理ボタンから使える。","不要になった装備は、装備画面と釣具屋の「売る」ボタンで売却できる。売値は定価の70%×耐久率（10円単位切り捨て）で、耐久が減っているほど安くなる。餌・ルアー・毛バリは耐久がないので70%。装備中のものと入門セットは売れないので、売りたい時は先に付け替えよう。壊れた装備（耐久0）は¥0になるので、売る前に修理代と見比べるのも手。"]],["11. 実績",["メニューの「実績」から一覧が見られる。累計釣果・図鑑・主討伐・所持金・ガチャなど、条件を満たすと達成になり、画面中央にポップアップで知らせる。達成済みは色付き、未達成はグレーで進捗（○/○）も表示される。","金枠の「鬼畜実績」は図鑑コンプリートや主クラス全討伐など、達成が大変なもの。「ふざけた実績」は糸を切りまくるとか、財布が軽くなるとか、そういうやつ。","報酬はない。称号だけ。達成した実績はポップアップや一覧からXでシェアできる。実績の状態はセーブに保存され、アカウント登録すれば別端末にも引き継がれる。"]]];
+const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。【風を読むキャスト】釣り画面の上に風向きと風速（例：風 右へ ▶ 4m）と狙い目（左の沈み物際・中央のポイント・右の岩陰、渓流では流れの筋）が表示される。キャストは風に流されるので、右へ流される風なら狙い目より少し左を狙う、という補正が要る。狙い目にピンポイントで落とすとレア魚が出やすくアタリも速く、外すとその逆になる。風は釣行ごとに変わり、釣行の途中でも時々変わるので、投げる前に風チップを確認しよう。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。【合わせのタイミング】前アタリで合わせると早合わせで魚が逃げる。本アタリの直後の一瞬で合わせると「完璧な合わせ！」で深く掛かり、ファイト中にバレにくく寄せも速い（感度の良い竿ほど完璧の窓が広い）。逆に合わせが遅れると餌を飲まれて糸が切れやすくなる。ルアーもガツンと来た瞬間の合わせが同じ判定になる。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。待っている間に左下の「竿先で誘う」ボタンを押すと、竿先をちょんと動かして餌を誘える。ウキが揺れてアタリが少し近づく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせる。巻く速さは長押ししながら左右ドラッグで無段階に変えられる（右へドラッグで速巻き、左で遅巻き。キーボードは←→）。魚ごとに好みの速さがあって、繊細な魚はスロー、豪快な魚や力の強い魚は速巻きを好む。好みに合う速さで巻くほど食いやすく、速すぎると追ってきた魚影に見切られて反転され、遅すぎても反応は薄い。魚影の反応（詰めてくる／離れていく／反応が薄い）を見ながら速さを合わせるのが腕の見せどころ。標準の速さでただ巻くだけでもそこそこ釣れるので、最初はそのままで大丈夫。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。アタリ判定は巻いている間だけ進み、止めている間は来ない。巻いている間に左下の「竿をしゃくる」ボタンを押すとルアーがダートする。しゃくりはタイミングが命で、前アタリで魚影が詰めた瞬間に合わせると一番効き、反応がない時の連打はほとんど効かない。ルアーのキャストはオーバーヘッド（上投げ）で、竿を頭上から振り下ろす。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "このゲームは運だけじゃなく腕前が効く。キャストのクリティカル（金色帯ジャスト）、ルアーの巻き速度合わせ、しゃくりのタイミング、ファイトの方向合わせと緩める判断で、釣果は大きく変わる。かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。小物の判定は甘めだが、大物・主ほど倒し方もシビアになる。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑・水槽は今までどおりリアルなイラスト。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽に入れた魚は泳いで育ち、放っておいても3日で約5%大きくなって売値が上がる（オフライン中も育ち、ろ過装置で短縮できる）。餌やり（1回¥50で約1%成長）で成長を早めることもできる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "装備画面は「湖・海用」「渓流用」「すべての持ち物」の3タブ。湖・海用セット（竿・リール・糸・餌／ルアー）と渓流用セット（フライロッド・糸・毛バリ）は、アイテムをタップするとその枠専用の持ち物一覧が出て付け替えられ、最後に「保存」を押すとセットと今の装備に反映される（保存するまでは仮選択で、未保存の変更には表示が出る）。すべての持ち物タブでは所持品の一覧からその場で装備したり売ったりできる。釣り場の準備画面からも、保存したセットをワンタップで一括装備でき、その釣り場に合ったセットには「この釣り場向け」と表示される。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。装備画面か釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は装備画面と釣具屋のどちらでもできる（糸は巻き替え）。各カードの「修理」ボタンから、修理チケットがあれば無料修理も選べる。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。【まずめとは】朝まずめは夜明け前後、夕まずめは日没前後の、薄暗い時間帯のこと。実際の釣りでも、この時間は魚が餌を追って活発に動くので「まずめ時」と呼ばれて一番釣れる時間とされている。このゲームでも現実の時刻に連動していて、朝4〜8時が朝まずめ、16〜19時が夕まずめ（釣り画面の左上に表示）。まずめの間はレアな魚が出やすくなるので、大物を狙うならまずめ時がチャンス。【潮と活性】海の釣り場では潮が約12時間周期で満ち引きし、上げ潮・下げ潮で潮が動く時間は魚の活性が上がり、満潮・干潮の潮止まりは渋くなる。準備画面の「今日のコンディション」で潮位グラフと時間帯ごとの活性、天気・風まで確認できる。釣り画面の上にも潮と活性（高・中・低）が表示されるので、活性が高い時間に船代を払う、渋い時間は桟橋で粘る、といった読みもできる。曇りや雨は魚の警戒が薄れて活性が上がり、晴天の昼は渋め。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順、主の記録（ボス魚の大きさ順）、釣り場別（その場所で一番高く売れた魚の金額順、サイズも表示）の3種類で、どれもアカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる。未登録時代の記録も登録すれば載る）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]],["10. 装備ガチャと修理チケット",["釣具屋には装備ガチャがある。1回¥3,000、10連¥27,000で、竿・リール・糸・フライロッド・餌／ルアー／毛バリからランダムで1点が出る（入門セットは出ない）。排出されるのは解放済みのランクまでで、未解放の高ランク装備は出ない。10連では10個目が保証枠になり、上級ランク以上の装備が1個確定する（保証枠の中身は通常の上級以上の比率通りで、上級が大半、旗艦・マグロ専用は稀）。上級ランクがまだ解放されていない間は、解放済みの中で一番上のランクが確定する。","排出率は釣具屋のガチャ欄に、今の解放状況に合わせた数値で表示される。高ランクほど出にくい設定なので、欲しい装備を確実に手に入れたい時は定価で買う方が確実。ガチャは運試しと割り切ろう。","すでに持っている装備が出た場合は、修理チケット1枚に変換される。修理チケットを使うと、竿・リール・毛バリ竿・糸の修理（糸は巻き替え）が無料になる。所持枚数は釣具屋と装備画面で確認でき、修理ボタンから使える。","不要になった装備は、装備画面と釣具屋の「売る」ボタンで売却できる。売値は定価の70%×耐久率（10円単位切り捨て）で、耐久が減っているほど安くなる。餌・ルアー・毛バリは耐久がないので70%。装備中のものと入門セットは売れないので、売りたい時は先に付け替えよう。壊れた装備（耐久0）は¥0になるので、売る前に修理代と見比べるのも手。"]],["11. 実績",["メニューの「実績」から一覧が見られる。累計釣果・図鑑・主討伐・所持金・ガチャなど、条件を満たすと達成になり、画面中央にポップアップで知らせる。達成済みは色付き、未達成はグレーで進捗（○/○）も表示される。","金枠の「鬼畜実績」は図鑑コンプリートや主クラス全討伐など、達成が大変なもの。「ふざけた実績」は糸を切りまくるとか、財布が軽くなるとか、そういうやつ。","報酬はない。称号だけ。達成した実績はポップアップや一覧からXでシェアできる。実績の状態はセーブに保存され、アカウント登録すれば別端末にも引き継がれる。"]]];
 function renderManual(){
   $('#manual').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">マニュアル</h2>
@@ -2507,6 +2658,12 @@ function sceneProps(){
   let vp={idle:'idle',gauge:'gauge',wait:'waiting',bite:'bite',fight:'fight',circle:'landing',caught:'caught'}[phase]||'idle';
   if(phase==='wait'&&b&&performance.now()-b.castAt<720)vp='casting';
   const kind=tackleKindOf(gear(S.equip.tackle));
+  /* 着水表示は狙い位置から風ドリフト分だけ流れて落ちる */
+  let aimDisp=aimX;
+  if(b&&b.landingX!==undefined&&(phase==='wait'||phase==='bite'||phase==='fight'||phase==='circle')){
+    const k=phase==='wait'?Math.min(1,(performance.now()-b.castAt)/720):1;
+    aimDisp=b.aimAtCast+(b.landingX-b.aimAtCast)*k;
+  }
   return {
     spot:{id:curSpot.id,kind:curSpot.kind},
     phase:vp,
@@ -2527,7 +2684,8 @@ function sceneProps(){
     sinkStyle:hooked?(hooked.bite==='繊細'?'slow':hooked.bite==='豪快'?'fast':'normal'):'normal',
     runDir:fight?fight.dir:0,
     rodLean:(phase==='idle'||phase==='gauge')?aimX:(dragX>26/60?1:dragX<-26/60?-1:0),
-    aimX,
+    aimX:aimDisp,
+    wind:{dir:wind.dir,speed:wind.speed},
     approach:phase==='wait'&&b?(b.isLure?(b.follow?(b.turned?Math.max(0,.85-(b.prog-b.turnAt)*1.2):Math.min(.9,b.prog*.9)):0):Math.min(1,b.prog)):0,
     lureRetrieve:b&&b.isLure?Math.min(1,b.prog):0,
     twitchSeq:b?b.twitchSeq||0:0,
@@ -2552,7 +2710,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ap');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228aq');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';

@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228ap">
+<link rel="stylesheet" href="theme.css?v=20261228aq">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -380,6 +380,9 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
     </div>
     <div class="stageTopRow">
       <button id="qualityBtn" type="button" aria-label="画質を切り替える（自動・高・中・低）" onclick="cycleQuality()">画質 自動（高）</button>
+      <span class="hudChip" id="windChip" aria-label="風向きと風速。キャストは風に流される">風 ほぼ無風</span>
+      <span class="hudChip" id="condChip" aria-label="潮と魚の活性">活性 中</span>
+      <span class="hudChip" id="targetChip" style="border:1px solid rgba(232,180,74,.8);color:#ffe9b0" aria-label="狙い目のポイント">狙い目：中央のポイント</span>
       <div id="dirBanner" role="status"></div>
     </div>
     <div id="msg" role="status">キャストしよう</div>
@@ -387,7 +390,7 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
     <div id="gaugeWrap" style="display:none">
       <div class="gaugeLab"><span>浅場</span><span>中層</span><span>深場</span><span class="crit">クリティカル＝最遠</span></div>
       <div class="gaugeBar"><i class="zone" style="left:38%"></i><i class="zone" style="left:72%"></i><i class="critBand"></i><i id="gaugeFill"></i></div>
-      <p class="gaugeNote">左右ドラッグで方向、もう一度タップで決定</p>
+      <p class="gaugeNote">狙い目と風を見て左右ドラッグ、もう一度タップで決定</p>
     </div>
     <div id="fightHud" style="display:none">
       <div class="fightRow"><span id="tensionState">安全</span><span id="tensionTxt"></span></div>
@@ -440,9 +443,9 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228ap"></script>
-<script src="data.js?v=20261228ap"></script>
-<script src="knowledge.js?v=20261228ap"></script>
-<script src="game.js?v=20261228ap"></script>
+<script src="assets-bg.js?v=20261228aq"></script>
+<script src="data.js?v=20261228aq"></script>
+<script src="knowledge.js?v=20261228aq"></script>
+<script src="game.js?v=20261228aq"></script>
 </body>
 </html>
