@@ -37,8 +37,9 @@ const OLD_GEAR_MIG={};
 const STARTERS=['rod-starter','reel-starter','fly-starter','tackle-mimizu','tackle-kebari-basic','line-starter'];
 let S;
 try{S=JSON.parse(localStorage.getItem('fishing-save')||'null')}catch(e){S=null}
-if(!S||typeof S!=='object')S={money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[],repairTickets:0};
-S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;
+const freshSave=()=>({money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[],repairTickets:0,bossRecords:[]});
+if(!S||typeof S!=='object')S=freshSave();
+S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];
 Object.entries(OLD_FISH_MIG).forEach(([o,n])=>{if(S.dex[o]&&!S.dex[n])S.dex[n]=S.dex[o]});
 S.tank.forEach(t=>{if(OLD_FISH_MIG[t.id])t.id=OLD_FISH_MIG[t.id]});
 S.owned=[...new Set((S.owned||[]).map(id=>OLD_GEAR_MIG[id]||id).filter(id=>gear(id)))];
@@ -50,7 +51,55 @@ if(S.equip.lure&&!S.equip.tackle)S.equip.tackle=OLD_GEAR_MIG[S.equip.lure]||'tac
   S.equip[k]=id;if(!S.owned.includes(id))S.owned.push(id);
 });
 S.tankCap=S.tankCap||5;S.filter=S.filter||0;S.total=S.total||0;
-const save=()=>{try{localStorage.setItem('fishing-save',JSON.stringify(S))}catch(e){}};
+const saveLocal=()=>{try{localStorage.setItem('fishing-save',JSON.stringify(S))}catch(e){}};
+const save=()=>{saveLocal();schedulePushSave()};
+/* --- アカウントAPI（Cloudflare Workers。URL未設定の間は準備中表示） --- */
+const API_BASE=(window.FISHING_API_BASE||'').replace(/\/+$/,'');
+let auth=null;try{auth=JSON.parse(localStorage.getItem('fishing-auth')||'null')}catch(e){auth=null}
+let pushTimer=null,pushBusy=false,pushAgain=false,suppressPush=false;
+function setAuth(a){auth=a;try{a?localStorage.setItem('fishing-auth',JSON.stringify(a)):localStorage.removeItem('fishing-auth')}catch(e){}}
+async function api(path,opts){
+  const r=await fetch(API_BASE+path,{...opts,headers:{'Content-Type':'application/json',...(auth&&auth.token?{Authorization:'Bearer '+auth.token}:{}),...((opts&&opts.headers)||{})}});
+  let data=null;try{data=await r.json()}catch(e){}
+  if(!r.ok)throw new Error((data&&data.error)||('通信エラー（'+r.status+'）'));
+  return data;
+}
+function schedulePushSave(){
+  if(!API_BASE||!auth||suppressPush)return;
+  clearTimeout(pushTimer);pushTimer=setTimeout(pushSave,2000);
+}
+async function pushSave(){
+  if(!API_BASE||!auth)return;
+  if(pushBusy){pushAgain=true;return}
+  pushBusy=true;
+  try{await api('/api/save',{method:'PUT',body:JSON.stringify({save:S})})}
+  catch(e){/* オフライン等は次回保存時に再送される */}
+  pushBusy=false;
+  if(pushAgain){pushAgain=false;schedulePushSave()}
+}
+function applyServerSave(sv){
+  if(!sv||typeof sv!=='object')return;
+  suppressPush=true;
+  S={...freshSave(),...sv};
+  S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];
+  S.owned=[...new Set((S.owned||[]).filter(id=>gear(id)))];
+  STARTERS.forEach(id=>{if(!S.owned.includes(id))S.owned.push(id)});
+  ['rod','reel','line','tackle','flyrod'].forEach(k=>{
+    if(!gear(S.equip[k])||gear(S.equip[k]).cat!==k)S.equip[k]=STARTERS.find(x=>gear(x).cat===k);
+    if(!S.owned.includes(S.equip[k]))S.owned.push(S.equip[k]);
+  });
+  saveLocal();suppressPush=false;
+}
+async function initAccount(){
+  if(!API_BASE||!auth||!auth.token)return;
+  try{
+    const d=await api('/api/save');
+    if(d.save){applyServerSave(d.save);renderHead();if(curScreen==='title')renderTitle();if(curScreen==='account')renderAccount()}
+  }catch(e){
+    if(/ログインが必要/.test(e.message)){setAuth(null);if(curScreen==='account')renderAccount()}
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&API_BASE&&auth){clearTimeout(pushTimer);pushSave()}});
 const spotDex=id=>FISH.filter(f=>f.spot===id&&S.dex[f.id]).length;
 const dexTotal=()=>FISH.filter(f=>S.dex[f.id]).length;
 const UNLOCK_PREV={towada:['mashu','tokyobay'],oirase:['towada'],ashino:['oirase'],suwa:['ashino'],kamikochi:['suwa'],setouchi:['kamikochi'],shimanto:['setouchi'],kerama:['shimanto'],ooma:['kerama']};
@@ -540,7 +589,9 @@ function land(bonus){
   pending={fish:hooked,size:fight.size,price};
   const isNew=!S.dex[hooked.id];
   S.dex[hooked.id]=Math.max(S.dex[hooked.id]||0,fight.size);
-  S.dexCount[hooked.id]=(S.dexCount[hooked.id]||0)+1;S.total++;save();
+  S.dexCount[hooked.id]=(S.dexCount[hooked.id]||0)+1;S.total++;
+  if(hooked.boss){S.bossRecords=S.bossRecords||[];S.bossRecords.push({fishId:hooked.id,size:fight.size,at:Date.now()})}
+  save();
   const head=hooked.boss||hooked.rarity>=5||(hooked.rarity>=4&&fight.size>=hooked.max*.85)?'すごいのが釣れた！'
     :hooked.rarity>=4?'レア魚だ！':fight.size>=hooked.max*.85?'大物だ！':'釣り上げた！';
   const chips=[];
@@ -849,7 +900,10 @@ function resetPanelHTML(where){
       :`<button class="btn glass-chip btnBlock" style="margin-top:.75rem;padding:.875rem;color:#ff9a86" onclick="resetConfirm='account';renderAccount()">セーブをリセット（最初から）</button>`}
   </div>`;
 }
-function doReset(){
+async function doReset(){
+  if(API_BASE&&auth){
+    try{await api('/api/save',{method:'PUT',body:JSON.stringify({save:freshSave()})})}catch(e){}
+  }
   localStorage.removeItem('fishing-save');localStorage.removeItem('fishing-save-chosen');location.reload();
 }
 function renderEquip(cat){
@@ -1102,51 +1156,143 @@ function filterUpgrade(){
   save();renderTank();toast(next.label+'にした');
 }
 /* ================= ランキング / アカウント ================= */
-let rankTab='money';
+let rankTab='money',rankData=null,rankError=null,rankLoading=false;
+function rankingRowsHTML(tab){
+  if(!API_BASE)return `<div class="glass-panel" style="margin-top:1rem;text-align:center;padding:2rem;border-radius:1.5rem;border-style:dashed">
+    <p class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">${tab==='money'?'まだ記録がありません':'まだ主を釣った者はいない'}</p>
+    <p class="sub">${tab==='money'?'登録済みユーザーが1匹釣ればランキング入りだ。':'各釣り場の主クラスは滅多に現れない。最初の討伐者になろう。'}</p>
+  </div>`;
+  if(rankLoading)return `<div class="glass-panel" style="margin-top:1rem;text-align:center;padding:2rem;border-radius:1.5rem"><p class="sub">読み込み中…</p></div>`;
+  if(rankError)return `<div class="glass-panel" style="margin-top:1rem;text-align:center;padding:2rem;border-radius:1.5rem;border-style:dashed">
+    <p class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">ランキングを取得できなかった</p>
+    <p class="sub">${esc(rankError)}</p>
+    <button class="btn glass-chip" style="margin-top:.75rem;padding:.625rem 1.25rem" onclick="rankData=null;renderRanking(rankTab)">もう一度読み込む</button>
+  </div>`;
+  const rows=(rankData&&rankData[tab])||[];
+  if(!rows.length)return `<div class="glass-panel" style="margin-top:1rem;text-align:center;padding:2rem;border-radius:1.5rem;border-style:dashed">
+    <p class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">${tab==='money'?'まだ記録がありません':'まだ主を釣った者はいない'}</p>
+    <p class="sub">${tab==='money'?'登録済みユーザーが1匹釣ればランキング入りだ。':'各釣り場の主クラスは滅多に現れない。最初の討伐者になろう。'}</p>
+  </div>`;
+  const medal=i=>i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'位';
+  return `<div class="glass-panel panel" style="margin-top:1rem;border-radius:1.5rem">
+    ${rows.map((r,i)=>{
+      const mine=auth&&r.username===auth.username;
+      const main=tab==='money'
+        ?`<b class="gold">${yen(r.money)}</b><span class="dim" style="font-size:.8125rem"> ・ 累計${r.total_catches}匹 ・ 図鑑${r.dex_count}種</span>`
+        :`<b class="gold">${esc(r.fish_name)} ${Number(r.size_cm).toFixed(1)}cm</b><span class="dim" style="font-size:.8125rem"> ・ ${new Date(r.caught_at).toLocaleDateString('ja-JP')}</span>`;
+      return `<div class="histRow" ${mine?'style="background:rgba(232,180,74,.12);border-radius:.75rem;padding-left:.5rem;padding-right:.5rem"':''}>
+        <span style="min-width:3.2rem;font-weight:900">${medal(i)}</span>
+        <span style="flex:1;min-width:0"><b>${esc(r.username)}</b>${mine?' <span class="badge badgeGold">あなた</span>':''}<br>${main}</span>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+async function loadRanking(){
+  if(!API_BASE||rankLoading)return;
+  rankLoading=true;rankError=null;
+  try{
+    const [m,b]=await Promise.all([api('/api/ranking/money'),api('/api/ranking/boss')]);
+    rankData={money:m.ranking||[],boss:b.ranking||[]};
+  }catch(e){rankError=e.message}
+  rankLoading=false;
+  if(curScreen==='ranking')renderRanking(rankTab);
+}
 function renderRanking(tab){
   rankTab=tab;
+  if(API_BASE&&!rankData&&!rankLoading)loadRanking();
+  const participation=auth
+    ?`<p style="margin:0;font-size:.875rem;font-weight:700;line-height:1.625">「${esc(auth.username)}」としてランキング参加中（所持金 ${yen(S.money)}）。セーブは自動でサーバーにも保存される。</p>`
+    :`<p style="margin:0;font-size:.875rem;font-weight:700;line-height:1.625">まだランキングに載っていない（所持金 ${yen(S.money)}）。アカウント登録すると、所持金ランキングと主の記録にユーザー名で載ります。今のセーブはそのまま引き継がれ、別端末でも続きが遊べる。</p>
+    <button class="btn btnBlock" style="margin-top:.75rem;background:linear-gradient(180deg,#e8b44a,#c99634);color:#3a2a08;padding:.75rem;box-shadow:0 12px 28px rgba(201,150,52,.4)" onclick="show('account')">登録してランキングに載る</button>
+    ${API_BASE?'':`<p class="sub" style="text-align:center">公開版のアカウント・ランキングサーバーは準備中。今のあなたの記録：累計 ${S.total}匹・図鑑 ${dexTotal()}/${FISH.length}種（端末内保存のため未掲載）</p>`}`;
   $('#ranking').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">ランキング</h2>
   <p class="sub">所持金の多い順。ランキングに載るのはアカウント登録済みユーザーのみ。</p>
   <div class="glass-panel panel" style="margin-top:1rem;border:1px solid var(--gold);border-radius:1.5rem">
-    <p style="margin:0;font-size:.875rem;font-weight:700;line-height:1.625">まだランキングに載っていない（所持金 ${yen(S.money)}）。アカウント登録すると、所持金ランキングと主の記録にユーザー名で載ります。今のセーブはそのまま引き継がれ、別端末でも続きが遊べる。</p>
-    <button class="btn btnBlock" style="margin-top:.75rem;background:linear-gradient(180deg,#e8b44a,#c99634);color:#3a2a08;padding:.75rem;box-shadow:0 12px 28px rgba(201,150,52,.4)" onclick="show('account')">登録してランキングに載る</button>
-    <p class="sub" style="text-align:center">公開版のアカウント・ランキングサーバーは準備中。今のあなたの記録：累計 ${S.total}匹・図鑑 ${dexTotal()}/${FISH.length}種（端末内保存のため未掲載）</p>
+    ${participation}
   </div>
   <div class="tabs" role="tablist" aria-label="ランキングの種類" style="gap:.375rem">
     <button role="tab" aria-selected="${tab==='money'}" class="${tab==='money'?'on':'glass-panel'}" style="flex:1;padding:.625rem .75rem;font-size:1rem" onclick="renderRanking('money')">所持金ランキング</button>
     <button role="tab" aria-selected="${tab==='boss'}" class="${tab==='boss'?'':'glass-panel'}" style="flex:1;padding:.625rem .75rem;font-size:1rem;${tab==='boss'?'background:linear-gradient(180deg,#e8b44a,#c99634);color:#3a2a08;border-radius:999px;font-weight:900':''}" onclick="renderRanking('boss')">主の記録（ボス）</button>
   </div>
   ${tab==='boss'?'<p class="sub" style="margin-top:.75rem">主クラス（ボス魚）を釣り上げた記録。大きさ順。載るのはアカウント登録済みユーザーのみ（未登録時代の記録も、登録すれば載る）。</p>':''}
-  <div class="glass-panel" style="margin-top:1rem;text-align:center;padding:2rem;border-radius:1.5rem;border-style:dashed">
-    <p class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">${tab==='money'?'まだ記録がありません':'まだ主を釣った者はいない'}</p>
-    <p class="sub">${tab==='money'?'登録済みユーザーが1匹釣ればランキング入りだ。':'各釣り場の主クラスは滅多に現れない。最初の討伐者になろう。'}</p>
-  </div>`;
+  ${rankingRowsHTML(tab)}`;
+}
+let accountBusy=false,accountError=null;
+async function accountRegister(){
+  if(accountBusy)return;
+  const username=$('#regName').value.trim(),pw=$('#regPw').value,pw2=$('#regPw2').value;
+  accountError=null;
+  if(username.length<2||username.length>20)accountError='ユーザー名は2〜20文字で入力してください';
+  else if(pw.length<8)accountError='パスワードは8文字以上で入力してください';
+  else if(pw!==pw2)accountError='パスワード（確認）が一致しません';
+  if(accountError){renderAccount();return}
+  accountBusy=true;renderAccount();
+  try{
+    const d=await api('/api/register',{method:'POST',body:JSON.stringify({username,password:pw,save:S})});
+    setAuth({token:d.token,username:d.username});
+    rankData=null;toast('登録した。ランキングにも載るようになった。');
+  }catch(e){accountError=e.message}
+  accountBusy=false;renderAccount();renderHead();
+}
+async function accountLogin(){
+  if(accountBusy)return;
+  const username=$('#loginName').value.trim(),pw=$('#loginPw').value;
+  accountError=null;accountBusy=true;renderAccount();
+  try{
+    const d=await api('/api/login',{method:'POST',body:JSON.stringify({username,password:pw})});
+    setAuth({token:d.token,username:d.username});
+    if(d.save)applyServerSave(d.save);
+    rankData=null;toast('ログインした。セーブを引き継いだ。');
+  }catch(e){accountError=e.message}
+  accountBusy=false;renderAccount();renderHead();
+}
+async function accountLogout(){
+  try{await api('/api/logout',{method:'POST',body:'{}'})}catch(e){}
+  setAuth(null);rankData=null;toast('ログアウトした。この端末のセーブはそのまま残る。');
+  renderAccount();renderHead();
 }
 function renderAccount(){
-  $('#account').innerHTML=`
-  <h2 class="screenTitle screen-title font-mincho">アカウント</h2>
-  <div style="display:flex;flex-direction:column;gap:1rem;margin-top:1rem">
-  <div class="warnRed" role="alert" style="margin-top:0">⚠ これは趣味程度のゲームです。万一の情報流出に備え、普段使っているパスワードやユーザー名は絶対に入れないでください。ゲーム専用の名前とパスワードを使ってください。パスワードを忘れると復旧できません。</div>
-  <div class="glass-panel panel" style="border-radius:1.5rem">
+  const dis=API_BASE?'':'disabled';
+  const statusPanel=auth
+    ?`<div class="glass-panel panel" style="border-radius:1.5rem">
+    <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">「${esc(auth.username)}」でログイン中</h3>
+    <p class="sub" style="line-height:1.625">セーブは自動でサーバーにも保存され、別端末でログインすれば続きが遊べる。ランキングにもユーザー名で載る。</p>
+    <p class="sub">現在のセーブ：所持金 ${yen(S.money)}・累計${S.total}匹・図鑑${dexTotal()}種・水槽${S.tank.length}/${S.tankCap}匹</p>
+    <button class="btn glass-chip btnBlock" style="margin-top:.75rem;padding:.75rem" onclick="accountLogout()">ログアウト</button>
+  </div>`
+    :`<div class="glass-panel panel" style="border-radius:1.5rem">
     <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">端末内保存で遊んでいる</h3>
     <p class="sub" style="line-height:1.625">登録しなくても本編は全部遊べる。ただしランキングに載るのは登録済みユーザーのみ。登録すると、別端末で続きを遊べて、所持金ランキングと主の記録にユーザー名で載る。今のセーブはそのまま引き継がれる。</p>
     <p class="sub">現在のセーブ：所持金 ${yen(S.money)}・累計${S.total}匹・図鑑${dexTotal()}種・水槽${S.tank.length}/${S.tankCap}匹</p>
-  </div>
-  <div class="warnGold" role="alert" style="margin-top:0">⚠ 端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。大事なセーブはアカウント登録をおすすめします。</div>
+  </div>`;
+  const forms=auth?'':`
   <div class="glass-panel panel" style="border-radius:1.5rem">
     <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">登録してこのセーブを引き継ぐ</h3>
-    <p class="sub">公開版のアカウント登録（ユーザー名＋パスワード）は準備中です。始まったら、ここから今のセーブを引き継いで登録できるようになります。それまでは端末内保存で遊んでください。</p>
-    <label class="f"><span>ユーザー名（ゲーム専用・ランキング表示名）</span><input type="text" disabled placeholder="例：ドージ釣り師"></label>
-    <label class="f"><span>パスワード（8文字以上・ゲーム専用）</span><input type="password" disabled placeholder="パスワード"></label>
-    <label class="f"><span>パスワード（確認）</span><input type="password" disabled placeholder="もう一度入力"></label>
-    <button class="btn btnRed btnBlock" style="margin-top:1rem;padding:.875rem;font-size:1.125rem" disabled>登録する（今のセーブを引き継ぐ）</button>
+    ${API_BASE?'<p class="sub">今の端末内セーブをそのまま引き継いで登録する。未登録時代の主の記録もランキングに載る。</p>'
+      :'<p class="sub">公開版のアカウント登録（ユーザー名＋パスワード）は準備中です。始まったら、ここから今のセーブを引き継いで登録できるようになります。それまでは端末内保存で遊んでください。</p>'}
+    <label class="f"><span>ユーザー名（ゲーム専用・ランキング表示名）</span><input type="text" id="regName" ${dis} maxlength="20" autocomplete="username" placeholder="例：ドージ釣り師"></label>
+    <label class="f"><span>パスワード（8文字以上・ゲーム専用）</span><input type="password" id="regPw" ${dis} autocomplete="new-password" placeholder="パスワード"></label>
+    <label class="f"><span>パスワード（確認）</span><input type="password" id="regPw2" ${dis} autocomplete="new-password" placeholder="もう一度入力"></label>
+    <button class="btn btnRed btnBlock" style="margin-top:1rem;padding:.875rem;font-size:1.125rem" ${dis||accountBusy?'disabled':''} onclick="accountRegister()">${accountBusy?'送信中…':'登録する（今のセーブを引き継ぐ）'}</button>
   </div>
   <div class="glass-panel panel" style="border-radius:1.5rem">
     <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">すでに登録済みの人はこちら</h3>
     <p class="sub" style="line-height:1.625">ログインすると、そのアカウントのセーブに切り替わる。今の端末内保存のセーブには戻れなくなるので、引き継ぎたい場合は先に上の登録を済ませよう。</p>
-    <button class="btn glass-chip btnBlock" style="margin-top:.75rem;padding:.75rem" disabled>ログイン画面を開く（準備中）</button>
-  </div>
+    ${API_BASE?`
+    <label class="f"><span>ユーザー名</span><input type="text" id="loginName" autocomplete="username" placeholder="ユーザー名"></label>
+    <label class="f"><span>パスワード</span><input type="password" id="loginPw" autocomplete="current-password" placeholder="パスワード"></label>
+    <button class="btn glass-chip btnBlock" style="margin-top:.75rem;padding:.75rem" ${accountBusy?'disabled':''} onclick="accountLogin()">${accountBusy?'送信中…':'ログイン'}</button>`
+    :'<button class="btn glass-chip btnBlock" style="margin-top:.75rem;padding:.75rem" disabled>ログイン画面を開く（準備中）</button>'}
+  </div>`;
+  $('#account').innerHTML=`
+  <h2 class="screenTitle screen-title font-mincho">アカウント</h2>
+  <div style="display:flex;flex-direction:column;gap:1rem;margin-top:1rem">
+  <div class="warnRed" role="alert" style="margin-top:0">⚠ これは趣味程度のゲームです。万一の情報流出に備え、普段使っているパスワードやユーザー名は絶対に入れないでください。ゲーム専用の名前とパスワードを使ってください。パスワードを忘れると復旧できません。</div>
+  ${accountError?`<div class="warnRed" role="alert" style="margin-top:0">${esc(accountError)}</div>`:''}
+  ${statusPanel}
+  <div class="warnGold" role="alert" style="margin-top:0">⚠ 端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。大事なセーブはアカウント登録をおすすめします。</div>
+  ${forms}
   ${resetPanelHTML('account')}
   <div>
     <button class="btn glass-chip btnBlock" style="padding:.875rem;color:#ff9a86" onclick="localStorage.removeItem('fishing-save-chosen');saveChoice()">端末内保存をやめて保存方法を選び直す</button>
@@ -1371,4 +1517,4 @@ function saveChoice(){
     </div>`;
   document.body.appendChild(ov);
 }
-setBackdrop('mashu');renderHead();renderTitle();saveChoice();
+setBackdrop('mashu');renderHead();renderTitle();saveChoice();initAccount();

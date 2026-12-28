@@ -1,0 +1,16 @@
+# 日本全国釣り紀行 アカウントAPI（無料プラン前提）
+# デプロイ手順は workers/README.md を参照。
+name = "fishing-game-api"
+main = "src/index.js"
+compatibility_date = "2026-12-28"
+workers_dev = true
+
+# D1（無料枠: 5GB / 読み500万行・書き10万行/日）
+# database_id は `wrangler d1 create fishing-game-db` の出力に置き換える
+[[d1_databases]]
+binding = "DB"
+database_name = "fishing-game-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+# 秘密情報はここに書かない。wrangler secret put で入れる:
+#   ADMIN_SECRET / MASTER_PASSWORD
