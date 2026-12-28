@@ -176,7 +176,7 @@ async function initAccount(){
     const d=await api('/api/save');
     if(d.save){applyServerSave(d.save);renderHead();if(curScreen==='title')renderTitle();if(curScreen==='account')renderAccount()}
   }catch(e){
-    if(/ログインが必要/.test(e.message)){setAuth(null);if(curScreen==='account')renderAccount()}
+    if(/ログインが必要/.test(e.message)){setAuth(null);if(curScreen==='account')renderAccount();if(curScreen==='title')renderTitle();renderHead()}
   }
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&API_BASE&&auth){clearTimeout(pushTimer);pushSave()}});
@@ -638,7 +638,7 @@ function renderTitle(){
       <p class="kicker">北から南へ、竿一本</p>
       <h1 class="logo-text font-mincho">日本全国<br>釣り紀行</h1>
       <p class="lead">摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚を売って稼ぎ、道具を揃え、船に乗って大物を狙う。</p>
-      <p class="meta">${timeBand()}・${weather}の摩周湖 ・ 端末内保存</p>
+      <p class="meta">${timeBand()}・${weather}の摩周湖 ・ ${auth?`「${esc(auth.username)}」でログイン中`:'端末内保存'}</p>
     </div>
     <div class="heroStats">
       <div class="stat glass-panel"><span class="yenBadge">¥</span><span class="num gold">${yen(S.money)}</span><span class="lbl">所持金</span></div>
@@ -649,10 +649,13 @@ function renderTitle(){
   <button class="btn btnRed startBtn" onclick="show('spots')">${icon('fish')}釣りに行く（釣り場を選ぶ）</button>
   <div class="titleMenu">${menu.map(([label,ic,scr])=>
     `<button class="glass-panel" onclick="show('${scr}')" aria-label="${label==='水槽'?`水槽（${S.tank.length}/${S.tankCap}匹）`:label}">${icon(ic)}<span>${label}</span></button>`).join('')}</div>
-  <div class="noticeGold glass-panel">
+  ${auth?`<div class="noticeGold glass-panel">
+    <p style="margin:0;flex:1 1 12rem;min-width:0"><b>「${esc(auth.username)}」でログイン中。</b><span class="dim">セーブは自動でサーバーにも保存され、ランキングにも載る。</span></p>
+    <button class="btn glass-chip" onclick="show('account')">アカウント画面</button>
+  </div>`:`<div class="noticeGold glass-panel">
     <p style="margin:0;flex:1 1 12rem;min-width:0"><b>端末内保存で遊んでいる。</b><span class="dim">登録すれば別端末でも続きを遊べて、ランキングにも載る。</span></p>
     <button class="btn glass-chip" onclick="show('account')">アカウント画面で登録する</button>
-  </div>
+  </div>`}
   <p class="centerNote">入場は無料。船代と装備代は、魚の売値で稼いでまかなっていく。釣った魚はその場で売るか、水槽で育てて大きくしてから売るか選べる。渓流では毛バリのドリフトとライズ合わせ、海では船に乗るほど大物率が上がる。朝まずめ・夕まずめと天候でも釣れ方が変わる。</p>
   <p style="margin:.75rem auto 0;text-align:center"><button class="btn glass-chip" style="padding:.5rem 1rem;font-size:.8125rem;font-weight:700" onclick="shareTopX()" aria-label="このゲームをXでシェアする">Xでシェア</button></p>
   <p id="accessCounter" class="dim" style="margin:.75rem auto 0;text-align:center;font-size:.75rem;line-height:1.6;opacity:.85">${accessCounterText()}</p>
