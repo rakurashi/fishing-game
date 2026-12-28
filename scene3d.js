@@ -1883,6 +1883,14 @@ function buildShadow() {
 const QUALITY_NAMES = ["低", "中", "高"];
 const ROD_BASE = { x: 0.52, y: 0.16, z: 0.06 };
 const CAM_BASE = new THREE.Vector3(0, 2.35, 7.5);
+/* Camera sits close to the water per mode (boat bow z=1.18, pier edge
+   z=2.65, stream bank edge z=3.1) so the deck/pier/bank takes only a
+   thin strip at the bottom and the rig reads near, not far away. */
+const CAM_POS = {
+  boat: { y: 2.08, z: 4.85 },
+  pier: { y: 2.12, z: 6.0 },
+  stream: { y: 2.18, z: 6.5 }
+};
 function Scene3D(props) {
   const hostRef = useRef(null);
   const worldRef = useRef(null);
@@ -2667,10 +2675,11 @@ function Scene3D(props) {
        the rod instead of staying fixed. The rod is a camera child, so it
        keeps its place in frame while the world rotates around it. */
     const aim = clamp(p.aimX ?? 0, -1, 1);
-    w.camera.position.set(CAM_BASE.x + aim * 0.35 + Math.sin(t * 0.5) * 0.05 * sway + (Math.random() - 0.5) * 0.05 * a.shake * sway, CAM_BASE.y + Math.sin(t * 0.85) * 0.035 * sway + boatRock + (Math.random() - 0.5) * 0.05 * a.shake * sway, CAM_BASE.z);
+    const cam = onBoat ? CAM_POS.boat : isStream ? CAM_POS.stream : CAM_POS.pier;
+    w.camera.position.set(CAM_BASE.x + aim * 0.35 + Math.sin(t * 0.5) * 0.05 * sway + (Math.random() - 0.5) * 0.05 * a.shake * sway, cam.y + Math.sin(t * 0.85) * 0.035 * sway + boatRock + (Math.random() - 0.5) * 0.05 * a.shake * sway, cam.z);
     const lookTarget = phase === "fight" || phase === "landing" ? fishX * 0.5 + aim * 6 : phase === "waiting" || phase === "bite" || phase === "casting" ? aim * 10 + a.rigPos.x * 0.25 : phase === "caught" ? aim * 4 : p.pan && !a.reduced ? Math.sin(t * 0.11) * 9 : aim * 13;
     a.lookX = lerp(a.lookX, lookTarget, Math.min(1, dt * 2.6));
-    w.camera.lookAt(a.lookX, phase === "gauge" ? 1.7 : 1.05, -30);
+    w.camera.lookAt(a.lookX, phase === "gauge" ? 1.55 : 0.8, -26);
     if (onBoat && !a.reduced)
       w.camera.rotation.z += Math.sin(t * 0.75 + 0.6) * 0.012;
     const fovTarget = phase === "bite" ? 54 : phase === "waiting" ? 58 - approach * 3 : phase === "landing" ? 55 : phase === "fight" ? 58 - fightT * 5 : phase === "caught" ? 57 : phase === "gauge" ? 60 : phase === "casting" ? 63 : 62;
