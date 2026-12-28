@@ -565,6 +565,7 @@ uniform float uTime; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float
 uniform vec3 uShallow; uniform vec3 uMid; uniform vec3 uDeep; uniform vec3 uFogColor;
 uniform float uFogNear; uniform float uFogFar;
 uniform vec3 uHorizon; uniform vec3 uZenith; uniform float uFlow; uniform float uDim; uniform float uNight;
+uniform vec4 uRipples[12]; uniform float uBankGap;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y); }
@@ -607,6 +608,20 @@ void main(){
   float dist = distance(cameraPosition, vWorld);
   float detail = clamp(exp(-dist * 0.011), 0.22, 1.0);
   vec2 g = waveGrad(p) * detail;
+  /* 着水・跳ね・暴れの波紋（中心から広がる輪が法線と泡を揺らす） */
+  float rippleFoam = 0.0;
+  for (int i = 0; i < 12; i++) {
+    vec4 rp = uRipples[i];
+    float age = uTime - rp.z;
+    if (rp.w <= 0.001 || age < 0.0 || age > 2.6) continue;
+    vec2 dv = p - rp.xy;
+    float d = length(dv) + 0.0001;
+    float front = age * 2.3;
+    float ring = exp(-pow((d - front) * 2.6, 2.0)) * exp(-age * 1.35) * rp.w;
+    float ring2 = exp(-pow((d - front * 0.62) * 3.4, 2.0)) * exp(-age * 1.7) * rp.w * 0.6;
+    g += (dv / d) * (ring * 0.055 + ring2 * 0.04) * sin((d - front) * 14.0);
+    rippleFoam += (ring + ring2) * 0.5;
+  }
   vec3 n = normalize(vec3(-g.x * 4.6, 1.0, -g.y * 4.6));
   vec3 viewDir = normalize(cameraPosition - vWorld);
   float ndv = max(dot(viewDir, n), 0.0);
@@ -620,6 +635,13 @@ void main(){
     float fn = vnoise(vec2(p.x * 2.2, p.y * 0.55 + uTime * uFlow * 1.6));
     float foam = smoothstep(0.68, 0.92, fn) * 0.5;
     body = mix(body, vec3(0.92, 0.97, 0.97), foam * uDim);
+  }
+  /* 岸際の泡（水際の境目をなじませる） */
+  if (uQuality > 0.5 && uBankGap < 60.0) {
+    float edge = smoothstep(3.2, 0.4, abs(abs(p.x) - uBankGap)) * smoothstep(-70.0, -18.0, p.y);
+    float fn2 = vnoise(vec2(p.x * 1.6, p.y * 0.8 - uTime * 0.55));
+    float shoreFoam = edge * smoothstep(0.52, 0.85, fn2) * 0.34;
+    body = mix(body, vec3(0.90, 0.96, 0.96), shoreFoam * uDim);
   }
   vec3 refl = skyReflect(reflect(-viewDir, n));
   vec3 col = mix(body, refl, clamp(fres * 0.84 + depthFade * 0.09, 0.0, 0.92));
@@ -636,6 +658,7 @@ void main(){
     glitter *= 0.35 + 0.9 * smoothstep(0.55, 0.97, gn);
   }
   col += uSunColor * (glitter * 0.85 + sheen * 0.09 * (0.4 + path)) * (1.0 + uNight * 0.7);
+  col = mix(col, vec3(0.93, 0.97, 0.97) * uDim, clamp(rippleFoam, 0.0, 0.55));
   col *= uDim;
   /* light haze only, capped well below full fog colour: the far
      edge of the water meets the painted shore / horizon in a clean
@@ -777,7 +800,9 @@ function buildEnvironment(spotId, kind, mode, bgSrc) {
       uZenith: { value: new THREE.Color(4029122) },
       uFlow: { value: look.flow },
       uDim: { value: 1 },
-      uNight: { value: 0 }
+      uNight: { value: 0 },
+      uRipples: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) },
+      uBankGap: { value: 999 }
     },
     vertexShader: WATER_VERT,
     fragmentShader: WATER_FRAG
@@ -819,6 +844,7 @@ function buildEnvironment(spotId, kind, mode, bgSrc) {
     return mesh;
   };
   const gap = look.bankGap * shorePush;
+  waterMat.uniforms.uBankGap.value = offshore ? 999 : gap;
   const bankCenter = isStream ? gap : gap + 8;
   if (offshore) {} else if (!onBoat || isStream) {
     [-1, 1].forEach((sd) => {
@@ -1896,6 +1922,19 @@ function buildShadow() {
     depthWrite: false,
     side: THREE.DoubleSide
   });
+  /* 尾びれのうねり（形状の後方ほど大きく横に振れる） */
+  mat.userData.uSwim = { value: 0 };
+  mat.userData.uSwimAmp = { value: 0.10 };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSwim = mat.userData.uSwim;
+    sh.uniforms.uSwimAmp = mat.userData.uSwimAmp;
+    sh.vertexShader = "uniform float uSwim; uniform float uSwimAmp;\n" + sh.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+       float tailW = smoothstep(0.55, -1.35, position.y);
+       transformed.x += sin(uSwim + position.y * 2.1) * uSwimAmp * (0.25 + tailW);
+       transformed.x += sin(uSwim * 0.5) * 0.03;`);
+  };
   const mesh = new THREE.Mesh(geo, mat);
   mesh.rotation.x = -Math.PI / 2;
   mesh.renderOrder = 3;
@@ -2136,6 +2175,28 @@ function Scene3D(props) {
     goldRing.renderOrder = 4;
     goldRing.visible = false;
     scene.add(goldRing);
+    /* 水面を割る背びれとV字の引き波（ファイト後半・暴れ時） */
+    const finShape = new THREE.Shape;
+    finShape.moveTo(-0.55, 0);
+    finShape.quadraticCurveTo(-0.1, 0.62, 0.38, 0.30);
+    finShape.quadraticCurveTo(0.55, 0.12, 0.62, 0);
+    finShape.lineTo(-0.55, 0);
+    const dorsalFin = new THREE.Mesh(new THREE.ShapeGeometry(finShape, 10),
+      new THREE.MeshBasicMaterial({ color: 0x14303e, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    dorsalFin.renderOrder = 5;
+    dorsalFin.visible = false;
+    scene.add(dorsalFin);
+    const fishWake = [-1, 1].map((sd) => {
+      const wake = new THREE.Mesh(new THREE.PlaneGeometry(0.30, 3.4),
+        new THREE.MeshBasicMaterial({ color: 0xeaf6f8, transparent: true, opacity: 0, depthWrite: false }));
+      wake.rotation.x = -Math.PI / 2;
+      wake.rotation.z = sd * 0.38;
+      wake.renderOrder = 3;
+      wake.userData.side = sd;
+      wake.visible = false;
+      scene.add(wake);
+      return wake;
+    });
     const LINE_PTS = 30;
     const lineGeo = new THREE.BufferGeometry;
     lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(LINE_PTS * 3), 3));
@@ -2214,6 +2275,8 @@ function Scene3D(props) {
       fly,
       lureWake,
       shadow,
+      dorsalFin,
+      fishWake,
       approachShadow,
       goldRing,
       lineGeo,
@@ -2343,6 +2406,11 @@ function Scene3D(props) {
     }
   };
   const spawnRipple = (w, x, z, maxR, dur, op) => {
+    if (w.env && qualityRef.current.level > 0) {
+      const u = w.env.waterMat.uniforms.uRipples.value;
+      w.rippleIdx = ((w.rippleIdx ?? 0) + 1) % u.length;
+      u[w.rippleIdx].set(x, z, animRef.current.elapsed, clamp(op, 0.15, 1));
+    }
     const r = w.ripples.find((rp) => !rp.active) ?? w.ripples[0];
     r.active = true;
     r.t = 0;
@@ -2619,7 +2687,9 @@ function Scene3D(props) {
       const s = lerp(0.75, 1.25, approach);
       w.approachShadow.scale.set(s, 1, s);
       const mat = w.approachShadow.children[0].material;
-      mat.opacity = 0.28 + approach * 0.34;
+      mat.opacity = 0.24 + approach * 0.38;
+      mat.userData.uSwim.value = t * 5.2;
+      mat.userData.uSwimAmp.value = 0.09;
     } else {
       w.approachShadow.visible = false;
     }
@@ -2632,7 +2702,28 @@ function Scene3D(props) {
       w.shadow.rotation.y = Math.PI + Math.sin(t * (p.struggling ? 7 : 3.2)) * (p.struggling ? 0.5 : 0.22) + runDir * -0.5;
       w.shadow.scale.set(s, 1, s);
       const mat = w.shadow.children[0].material;
-      mat.opacity = 0.5 + fightT * 0.25;
+      mat.opacity = 0.42 + fightT * 0.33;
+      mat.userData.uSwim.value = t * (p.struggling ? 11 : 6.5);
+      mat.userData.uSwimAmp.value = p.struggling ? 0.17 : 0.10;
+      /* 背びれ：寄ってきた／暴れている時だけ水面を割る */
+      const finOn = clamp((fightT - 0.45) * 2.2, 0, 1) * (p.struggling ? 1 : 0.55);
+      w.dorsalFin.visible = finOn > 0.03 && phase !== "landing";
+      if (w.dorsalFin.visible) {
+        const fs = s * 0.9;
+        w.dorsalFin.position.set(fishX, 0.02 + Math.sin(t * 3.1) * 0.05, fishZ);
+        w.dorsalFin.rotation.y = w.shadow.rotation.y + Math.PI / 2;
+        w.dorsalFin.rotation.z = Math.sin(t * (p.struggling ? 9 : 5)) * 0.16;
+        w.dorsalFin.scale.set(fs, fs * (0.7 + finOn * 0.5), 1);
+        w.dorsalFin.material.opacity = 0.75 * finOn;
+      }
+      w.fishWake.forEach((wake) => {
+        wake.visible = finOn > 0.05;
+        if (!wake.visible) return;
+        const sd = wake.userData.side;
+        wake.position.set(fishX + sd * 0.85 * s, 0.045, fishZ + 1.55 * s);
+        wake.scale.set(s, s, 1);
+        wake.material.opacity = 0.20 * finOn;
+      });
       const boss = p.hooked.def.rarity >= 5;
       w.goldRing.visible = boss;
       if (boss) {
@@ -2666,6 +2757,8 @@ function Scene3D(props) {
     } else {
       w.shadow.visible = false;
       w.goldRing.visible = false;
+      w.dorsalFin.visible = false;
+      w.fishWake.forEach((wake) => wake.visible = false);
     }
     a.rippleTimer -= dt;
     if (phase === "waiting" && a.rippleTimer <= 0) {
@@ -2675,6 +2768,22 @@ function Scene3D(props) {
     if (phase === "bite" && a.rippleTimer <= 0) {
       a.rippleTimer = 0.55;
       spawnRipple(w, a.rigPos.x, a.rigPos.z, 1.9, 1.1, 0.7);
+    }
+    /* 雨粒の波紋と、たまの魚のライズ（水面の生活感） */
+    a.ambientTimer = (a.ambientTimer ?? 2) - dt;
+    if (a.ambientTimer <= 0 && qualityRef.current.level > 0 && !a.reduced) {
+      if (w.rain.visible) {
+        a.ambientTimer = 0.14;
+        spawnRipple(w, a.rigPos.x + (Math.random() - 0.5) * 16, a.rigPos.z + (Math.random() - 0.5) * 12, 0.7, 0.9, 0.30);
+      } else if (phase === "waiting") {
+        a.ambientTimer = 3.5 + Math.random() * 4;
+        const rx = a.rigPos.x + (Math.random() - 0.5) * 20;
+        const rz = a.rigPos.z + (Math.random() - 0.5) * 14;
+        spawnRipple(w, rx, rz, 1.6, 1.8, 0.42);
+        spawnSplash(w, new THREE.Vector3(rx, 0, rz), 5, 0.35);
+      } else {
+        a.ambientTimer = 1.2;
+      }
     }
     {
       const end = inFight ? new THREE.Vector3(fishX, 0.05, fishZ) : new THREE.Vector3(a.rigPos.x + bobXOff, dangling || phase === "casting" ? a.rigPos.y : bobY + 0.12, a.rigPos.z);
