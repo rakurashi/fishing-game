@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228az">
+<link rel="stylesheet" href="theme.css?v=20261228ba">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -36,7 +36,33 @@ header{position:relative;z-index:20;display:flex;flex-wrap:wrap;align-items:cent
 #menu button{display:flex;align-items:center;gap:.625rem;border-radius:1rem;padding:.625rem 1rem;text-align:left;font-weight:900}
 #menu button svg{width:1.25rem;height:1.25rem;flex:0 0 auto}
 #menu button.on{background:var(--accent);color:#fff}
-@media(min-width:1024px){.pcNav{display:flex}.menuWrap{display:none}}
+.brandPc{display:none}
+/* PC: 上部を1本のメニューバーに。左にタイトル＋ステータス、右にナビ横並び。
+   バーは本文(64rem)より広く取り、本文幅は従来通り中央に保つ。 */
+@media(min-width:1024px){
+ .wrap{max-width:97.5rem}
+ main,#notice{max-width:64rem;margin-left:auto;margin-right:auto}
+ header{position:sticky;top:.5rem;flex-wrap:wrap;gap:.35rem .75rem;margin-top:.5rem;padding:.45rem .8rem;border:1px solid var(--border);border-radius:1rem;background:linear-gradient(160deg,rgba(13,42,70,.92),rgba(6,24,44,.9));box-shadow:0 14px 34px rgba(2,10,20,.5),inset 0 1px 0 rgba(255,255,255,.09);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+ .brandPc{display:flex;align-items:center;gap:.5rem;font-weight:900;font-size:1rem;letter-spacing:.04em;white-space:nowrap}
+ .brandPc:before{content:"";width:.28rem;height:1.15rem;border-radius:99px;background:linear-gradient(180deg,var(--accent),var(--gold))}
+ .brandFull{display:none}
+ #homeBtn{display:none!important}
+ header .chip.glass-panel{background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:.2rem .1rem}
+ #moneyChip{font-size:1rem;font-variant-numeric:tabular-nums}
+ header .statChip{display:none}
+ #sessionBtn{white-space:nowrap;font-size:.8rem!important;padding:.35rem .65rem!important}
+ .pcNav{display:flex;flex-wrap:nowrap;margin-left:auto;gap:.12rem}
+ .pcNav button{gap:.28rem;border:1px solid transparent;border-radius:.6rem;padding:.38rem .34rem;font-size:.82rem;white-space:nowrap}
+ .pcNav button.glass-panel{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+ .pcNav button:not(.on):hover{background:rgba(126,193,224,.16)}
+ .pcNav button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+ .pcNav svg{width:.95rem;height:.95rem;flex:0 0 auto}
+ .menuWrap{display:none}
+}
+@media(min-width:1024px) and (max-width:1279px){.pcNav svg{display:none}.pcNav button{padding:.4rem .38rem;font-size:.8rem}}
+@media(min-width:1024px) and (max-width:1439px){html[lang=en] .pcNav svg{display:none}html[lang=en] .pcNav button{padding:.4rem .38rem;font-size:.8rem}}
+@media(min-width:1440px){.brandFull{display:inline}.brandShort{display:none}html[lang=en] .brandFull{display:none}html[lang=en] .brandShort{display:inline}}
+@media(min-width:1600px){header .statChip{display:inline-flex;border-left:1px solid var(--border);border-radius:0;padding-left:.6rem}}
 @media(max-width:639px){.hideSm{display:none!important}}
 .screen{display:none;padding-bottom:2rem}
 .screen.active{display:block}
@@ -360,10 +386,11 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="backdropImg" aria-hidden="true"><img id="backdropThumb" alt=""></div>
 <div class="wrap">
 <header>
+  <span class="brandPc" aria-hidden="true"><span class="brandFull">日本全国釣り紀行</span><span class="brandShort">釣り紀行</span></span>
   <button id="homeBtn" class="chip glass-panel" style="display:none;font-weight:900" onclick="goTop()" aria-label="トップ画面に戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:1.125rem;height:1.125rem"><path d="M4 11.5 12 4l8 7.5M6.5 9.5V20h11V9.5M10 20v-5h4v5"/></svg>トップ</button>
   <span class="chip glass-panel" id="moneyChip" aria-label="所持金"></span>
-  <span class="chip glass-panel hideSm dim">累計 <b id="headTotal">0</b> 匹</span>
-  <span class="chip glass-panel hideSm dim">図鑑 <b id="headDex">0</b>/<span id="headDexTotal">120</span></span>
+  <span class="chip glass-panel hideSm dim statChip">累計 <b id="headTotal">0</b> 匹</span>
+  <span class="chip glass-panel hideSm dim statChip">図鑑 <b id="headDex">0</b>/<span id="headDexTotal">120</span></span>
   <button id="sessionBtn" style="display:none;border-radius:999px;background:var(--gold);color:#3a2a08;padding:.375rem .75rem;font-size:.875rem;font-weight:900" onclick="resumeSession()"></button>
   <nav class="pcNav" id="pcNav" aria-label="メインメニュー"></nav>
   <div class="menuWrap">
@@ -451,10 +478,10 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228az"></script>
-<script src="data.js?v=20261228az"></script>
-<script src="knowledge.js?v=20261228az"></script>
-<script src="i18n.js?v=20261228az"></script>
-<script src="game.js?v=20261228az"></script>
+<script src="assets-bg.js?v=20261228ba"></script>
+<script src="data.js?v=20261228ba"></script>
+<script src="knowledge.js?v=20261228ba"></script>
+<script src="i18n.js?v=20261228ba"></script>
+<script src="game.js?v=20261228ba"></script>
 </body>
 </html>
