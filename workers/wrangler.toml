@@ -10,7 +10,7 @@ workers_dev = true
 [[d1_databases]]
 binding = "DB"
 database_name = "fishing-game-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "cc6c4243-5551-468e-a314-bee2061dca1d"
 
 # 秘密情報はここに書かない。wrangler secret put で入れる:
 #   ADMIN_SECRET / MASTER_PASSWORD
