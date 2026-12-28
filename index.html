@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228z">
+<link rel="stylesheet" href="theme.css?v=20261228ab">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -301,6 +301,7 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="backdropImg" aria-hidden="true"><img id="backdropThumb" alt=""></div>
 <div class="wrap">
 <header>
+  <button id="homeBtn" class="chip glass-panel" style="display:none;font-weight:900" onclick="goTop()" aria-label="トップ画面に戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:1.125rem;height:1.125rem"><path d="M4 11.5 12 4l8 7.5M6.5 9.5V20h11V9.5M10 20v-5h4v5"/></svg>トップ</button>
   <span class="chip glass-panel" id="moneyChip" aria-label="所持金"></span>
   <span class="chip glass-panel hideSm dim">累計 <b id="headTotal">0</b> 匹</span>
   <span class="chip glass-panel hideSm dim">図鑑 <b id="headDex">0</b>/<span id="headDexTotal">120</span></span>
@@ -379,9 +380,9 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228z"></script>
-<script src="data.js?v=20261228z"></script>
-<script src="knowledge.js?v=20261228z"></script>
-<script src="game.js?v=20261228z"></script>
+<script src="assets-bg.js?v=20261228ab"></script>
+<script src="data.js?v=20261228ab"></script>
+<script src="knowledge.js?v=20261228ab"></script>
+<script src="game.js?v=20261228ab"></script>
 </body>
 </html>

@@ -177,6 +177,43 @@ async function initAccount(){
   }
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&API_BASE&&auth){clearTimeout(pushTimer);pushSave()}});
+/* --- アクセスカウンター（匿名IDのみ。IP等の個人情報は送らない） --- */
+let accessStats=null;
+function accessCounterText(){
+  return accessStats
+    ? `総アクセス ${Number(accessStats.total||0).toLocaleString()} ／ いま遊んでいる人 ${Number(accessStats.online||0).toLocaleString()}人`
+    : '総アクセス … ／ いま遊んでいる人 …人';
+}
+function renderAccessCounter(){
+  const el=document.querySelector('#accessCounter');
+  if(el)el.textContent=accessCounterText();
+}
+function visitorId(){
+  let id='';
+  try{id=localStorage.getItem('fishing-visitor-id')||''}catch(e){}
+  if(!/^[A-Za-z0-9_-]{16,64}$/.test(id)){
+    id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'visitor-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,18);
+    try{localStorage.setItem('fishing-visitor-id',id)}catch(e){}
+  }
+  return id;
+}
+async function pingAccess(countVisit){
+  if(!API_BASE)return;
+  try{
+    const r=await fetch(API_BASE+'/api/access/ping',{
+      method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+      body:JSON.stringify({visitorId:visitorId(),countVisit:!!countVisit})
+    });
+    if(!r.ok)return;
+    accessStats=await r.json();
+    renderAccessCounter();
+  }catch(e){/* カウンターが落ちてもゲームは止めない */}
+}
+function initAccessCounter(){
+  pingAccess(true);
+  setInterval(()=>{if(document.visibilityState==='visible')pingAccess(false)},60000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pingAccess(false)});
+}
 const spotDex=id=>FISH.filter(f=>f.spot===id&&S.dex[f.id]).length;
 const dexTotal=()=>FISH.filter(f=>S.dex[f.id]).length;
 const UNLOCK_PREV={towada:['mashu','tokyobay'],oirase:['towada'],ashino:['oirase'],suwa:['ashino'],kamikochi:['suwa'],setouchi:['kamikochi'],shimanto:['setouchi'],kerama:['shimanto'],ooma:['kerama']};
@@ -227,6 +264,7 @@ const loadTackle=()=>loadChunk('assets-tackle.js');
 const loadSpotBg=id=>id==='mashu'?Promise.resolve():loadChunk('assets-spot-'+id+'.js');
 /* --- アイコン（原本MenuIcon相当の線画SVG） --- */
 const ICONS={
+ home:'<path d="M4 11.5 12 4l8 7.5M6.5 9.5V20h11V9.5M10 20v-5h4v5"/>',
  pin:'<path d="M12 21s-6.5-5.3-6.5-10.2A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.8C18.5 15.7 12 21 12 21Z M12 13.2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8Z"/>',
  rod:'<path d="M4 20 17.5 5.5M17.5 5.5c1.8-.8 2.8-1.9 3.2-3.5M17.5 5.5c.4 2.2.2 4.4-.6 6.4M6.8 17.2l2 2M14.8 8.2l1.6 1.6M11.6 11.4l1.6 1.6"/>',
  shop:'<path d="M4 8.5 5.4 4h13.2L20 8.5M4 8.5h16M4 8.5V20h16V8.5M9.5 20v-5.5h5V20M4 8.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/>',
@@ -240,7 +278,7 @@ const ICONS={
  fish:'<path d="M3 12c3.5-4.5 8-7 12.5-7 2.8 0 5 .8 5.5 1.2-.6 1.8-.6 9.8 0 11.6-.5.4-2.7 1.2-5.5 1.2C11 19 6.5 16.5 3 12Z M15.5 5.5c1.2-1.6 3-2.6 5-2.8-.2 2-1 3.8-2.4 5.2 M7.5 10.2h.01"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||''}</svg>`;
 const NAV_GROUPS=[
- {title:'あそぶ',items:[['spots','釣り場','pin']]},
+ {title:'あそぶ',items:[['title','トップ','home'],['spots','釣り場','pin']]},
  {title:'そなえる',items:[['equip','装備','rod'],['shop','釣具屋','shop']]},
  {title:'ながめる',items:[['dex','図鑑','book'],['tank','水槽','tank'],['ranking','ランキング','trophy']]},
  {title:'その他',items:[['account','アカウント','user'],['manual','マニュアル','manual'],['settings','設定','gear'],['creator','作成者','pen']]}];
@@ -262,7 +300,13 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&settingsOpen){settingsOpen=false;renderSettings()}
 });
 let settingsOpen=false;
-function navClick(scr){if(scr==='settings'){settingsOpen=!settingsOpen;toggleMenu(false);renderSettings()}else{settingsOpen=false;const sp=$('#settingsPop');if(sp)sp.style.display='none';show(scr)}}
+function navClick(scr){if(scr==='settings'){settingsOpen=!settingsOpen;toggleMenu(false);renderSettings()}else if(scr==='title'){goTop()}else{settingsOpen=false;const sp=$('#settingsPop');if(sp)sp.style.display='none';show(scr)}}
+function goTop(){
+  toggleMenu(false);
+  if(curScreen==='fishing'&&phase!=='idle'){toast('釣りの途中はトップに戻れない。魚を取り込むか、逃がしてからにしよう。');return}
+  settingsOpen=false;const sp=$('#settingsPop');if(sp)sp.style.display='none';
+  show('title');
+}
 function renderNav(){
   $('#pcNav').innerHTML=NAV_ITEMS.map(([scr,label,ic])=>
     `<button class="${(scr==='settings'?settingsOpen:curScreen===scr)?'on':'glass-panel'}" ${scr==='settings'?`aria-expanded="${settingsOpen}" data-settings-btn="1"`:''} onclick="navClick('${scr}')">${icon(ic)}${label}</button>`).join('');
@@ -275,6 +319,7 @@ function renderHead(){
   $('#headDex').textContent=dexTotal();$('#headDexTotal').textContent=FISH.length;
   const sb=$('#sessionBtn');
   if(sb){const on=!!session&&curScreen!=='fishing';sb.style.display=on?'':'none';if(on)sb.textContent=`釣行中：残り${casts}投へ戻る`}
+  const hb=$('#homeBtn');if(hb)hb.style.display=curScreen==='title'?'none':'';
   renderNav();
 }
 function setBackdrop(spotId){
@@ -329,6 +374,7 @@ function renderTitle(){
     <button class="btn glass-chip" onclick="show('account')">アカウント画面で登録する</button>
   </div>
   <p class="centerNote">入場は無料。船代と装備代は、魚の売値で稼いでまかなっていく。釣った魚はその場で売るか、水槽で育てて大きくしてから売るか選べる。渓流では毛バリのドリフトとライズ合わせ、海では船に乗るほど大物率が上がる。朝まずめ・夕まずめと天候でも釣れ方が変わる。</p>
+  <p id="accessCounter" class="dim" style="margin:.75rem auto 0;text-align:center;font-size:.75rem;line-height:1.6;opacity:.85">${accessCounterText()}</p>
   <p class="dim" style="margin:.5rem auto 0;text-align:center;font-size:.75rem;line-height:1.6;opacity:.85">趣味で作っているゲームです。データが消えたり、突然閉鎖したりすることがあります。あらかじめご了承ください。バグや不明点は<a href="#" onclick="show('creator');return false" style="color:inherit;text-decoration:underline">作成者ページ</a>からメールでお知らせください。</p>`;
 }
 /* ================= 釣り場選択 ================= */
@@ -1976,4 +2022,4 @@ function saveChoice(){
     </div>`;
   document.body.appendChild(ov);
 }
-setBackdrop('mashu');renderHead();renderTitle();saveChoice();initAccount();
+setBackdrop('mashu');renderHead();renderTitle();saveChoice();initAccount();initAccessCounter();
