@@ -1268,8 +1268,8 @@ function startFight(){
   /* 合わせのタイミング：本アタリ直後の一瞬が完璧（感度の良い竿ほど窓が広い）。
      完璧は深く掛かってバレにくく、遅れると飲まれて糸が切れやすい */
   const hookDt=biteState&&biteState.biteAtMs?performance.now()-biteState.biteAtMs:600;
-  const perfectMs=360+effStats().sensitivity*35;
-  const hookGrade=hookDt<=perfectMs?'perfect':hookDt<=950?'good':'late';
+  const perfectMs=545+effStats().sensitivity*35;
+  const hookGrade=hookDt<=perfectMs?'perfect':hookDt<=1100?'good':'late';
   const hook={grade:hookGrade,dt:Math.round(hookDt),
     label:hookGrade==='perfect'?'完璧な合わせ！':hookGrade==='good'?'合わせ成功':'遅い合わせ…飲まれている',
     tensionMul:hookGrade==='perfect'?.9:hookGrade==='late'?1.12:1,
@@ -2726,7 +2726,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228av');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228aw');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
