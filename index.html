@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228af">
+<link rel="stylesheet" href="theme.css?v=20261228ag">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -164,9 +164,16 @@ header{position:relative;z-index:20;display:flex;flex-wrap:wrap;align-items:cent
 .careGrid h3{margin:0;font-size:1.125rem;font-weight:900}
 .careGrid p{flex:1;margin:.25rem 0 0;font-size:.875rem;line-height:1.625;color:var(--dim)}.careGrid .btn{margin-top:.75rem;padding:.75rem 1rem}
 /* fishing */
-#fishing{padding:0 0 .25rem}
-.stage{position:relative;height:min(81dvh,calc(100dvh - 6.9rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));min-height:360px;border-radius:1.6rem;overflow:hidden;border:1px solid var(--border);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 25px 50px rgba(2,10,20,.5)}
-@media(min-width:640px){.stage{height:min(80dvh,calc(100dvh - 6.9rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}}
+/* 釣り画面は端末の高さに合わせて伸縮する。固定dvhではなく、ヘッダーと
+   アクションボタンを除いた残り全部を3Dステージへ割り当てる。 */
+body.fishing-mode{height:100dvh;overflow:hidden;overscroll-behavior:none}
+body.fishing-mode .wrap{height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) max(.75rem,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(.75rem,env(safe-area-inset-left))}
+body.fishing-mode header{flex:0 0 auto}
+body.fishing-mode main{flex:1 1 auto;min-height:0;display:flex}
+#fishing{padding:0}
+#fishing.active{display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
+.stage{position:relative;flex:1 1 auto;min-height:0;border-radius:1.6rem;overflow:hidden;border:1px solid var(--border);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 25px 50px rgba(2,10,20,.5)}
+body.fishing-mode #actionBtn{flex:0 0 auto;margin-bottom:.25rem}
 #glHost{position:absolute;inset:0}
 #glHost canvas{width:100%;height:100%;display:block}
 #qualityBtn{position:absolute;z-index:6;left:.45rem;top:2.05rem;border-radius:999px;background:rgba(6,24,43,.36);padding:.08rem .45rem;font-size:9px;font-weight:700;color:rgba(255,255,255,.85);backdrop-filter:blur(4px)}
@@ -411,9 +418,9 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228af"></script>
-<script src="data.js?v=20261228af"></script>
-<script src="knowledge.js?v=20261228af"></script>
-<script src="game.js?v=20261228af"></script>
+<script src="assets-bg.js?v=20261228ag"></script>
+<script src="data.js?v=20261228ag"></script>
+<script src="knowledge.js?v=20261228ag"></script>
+<script src="game.js?v=20261228ag"></script>
 </body>
 </html>

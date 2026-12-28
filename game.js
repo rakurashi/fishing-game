@@ -475,6 +475,7 @@ function show(id){
   if(curScreen==='fishing'&&phase==='caught'&&pending&&id!=='catch'){toast('釣り上げた魚を「売る」か「水槽に入れる」か選んでね。');return}
   const nt=$('#notice');if(nt)nt.style.display='none';
   curScreen=id;
+  document.body.classList.toggle('fishing-mode',id==='fishing');
   $$('.screen').forEach(e=>e.classList.toggle('active',e.id===id));
   toggleMenu(false);renderHead();
   setBackdrop(id==='fishing'&&curSpot?curSpot.id:id==='prep'&&curSpot?curSpot.id:'mashu');
@@ -2381,7 +2382,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228af');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ag');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
