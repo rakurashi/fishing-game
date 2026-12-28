@@ -306,7 +306,6 @@ const ACHIEVEMENTS=[
  {id:'tankFull',cat:'funny',icon:'🐡',name:'満員御礼',cond:'水槽を満杯にする',goal:1,cur:()=>Math.max(achFlag('tankFull'),S.tank.length>=S.tankCap?1:0)},
  {id:'baito',cat:'funny',icon:'🧹',name:'バイトリーダー',cond:'釣具屋で手伝う',goal:1,cur:()=>histHas('釣具屋で手伝う')},
 ];
-const ACH_CATS=[['normal','実績'],['brutal','鬼畜実績'],['funny','ふざけた実績']];
 let achPopupQueue=[],achPopupShowing=false;
 function achProgress(a){const cur=Math.max(0,Math.floor(a.cur()||0));return{cur,goal:a.goal,done:!!(S.achievements&&S.achievements[a.id])}}
 function achFmt(a,v){return a.fmt==='yen'?yen(v):v.toLocaleString()+(a.unit||'')}
@@ -377,7 +376,7 @@ function renderAchievements(){
       <div style="display:flex;gap:.75rem;align-items:flex-start">
         <span style="font-size:2rem;line-height:1" aria-hidden="true">${a.icon}</span>
         <div style="flex:1;min-width:0">
-          <h3 class="font-mincho" style="margin:0;font-size:1.0625rem;font-weight:900">${esc(a.name)}${brutal?' <span class="badge badgeGold" style="font-size:11px">鬼畜</span>':''}${done?' <span class="badge" style="font-size:11px;background:#2e7d5b;color:#fff">達成済み</span>':''}</h3>
+          <h3 class="font-mincho" style="margin:0;font-size:1.0625rem;font-weight:900">${esc(a.name)}${done?' <span class="badge" style="font-size:11px;background:#2e7d5b;color:#fff">達成済み</span>':''}</h3>
           <p class="dim" style="margin:.25rem 0 0;font-size:.8125rem">${esc(a.cond)}</p>
           <div class="bar" style="margin-top:.5rem"><i style="width:${pct}%;${brutal?'background:linear-gradient(90deg,#e8b44a,#ffd97a)':''}"></i></div>
           <p style="margin:.375rem 0 0;font-size:.8125rem;font-weight:700">${achFmt(a,Math.min(cur,goal))} / ${achFmt(a,goal)}${done?` <span class="dim" style="font-weight:400">（${date}達成）</span>`:''}</p>
@@ -387,12 +386,10 @@ function renderAchievements(){
   };
   $('#achievements').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">実績</h2>
-  <p class="sub">達成 ${doneCount} / ${ACHIEVEMENTS.length} 個。報酬はない、称号だけ。鬼畜は金枠。</p>
-  ${ACH_CATS.map(([cat,label])=>`
-    <h3 class="font-mincho" style="margin:1.25rem 0 .625rem;font-size:1.25rem;font-weight:900">${label}</h3>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:.75rem">
-      ${ACHIEVEMENTS.filter(a=>a.cat===cat).map(card).join('')}
-    </div>`).join('')}`;
+  <p class="sub">達成 ${doneCount} / ${ACHIEVEMENTS.length} 個。報酬はない、称号だけ。</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:.75rem;margin-top:1rem">
+    ${ACHIEVEMENTS.map(card).join('')}
+  </div>`;
 }
 
 /* --- アセット遅延読み込み（base64チャンク） --- */
@@ -2416,7 +2413,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228aj');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ak');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
