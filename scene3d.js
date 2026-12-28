@@ -681,17 +681,40 @@ function buildEnvironment(spotId, kind, mode, bgSrc) {
   group.add(sky);
   const backdropTex = new THREE.TextureLoader().load(bgSrc);
   backdropTex.colorSpace = THREE.SRGBColorSpace;
-  backdropTex.wrapS = backdropTex.wrapT = THREE.RepeatWrapping;
-  backdropTex.repeat.set(-1, look.paintCrop);
-  backdropTex.offset.set(0.16, 1 - look.paintCrop);
+  /* Seamless panorama: the painted backdrop is one photo whose left
+     and right edges do not match (every spot has foliage/foreground
+     at the left edge), so plain RepeatWrapping showed a hard vertical
+     cut where the texture wrapped — on wide PC screens, especially
+     with the aim yawed, that seam sat inside the view as a floating
+     rectangle edge. MirroredRepeatWrapping makes the wrap continuous,
+     the arc is widened to 4.0 rad so the cylinder ends stay behind
+     the camera, repeat -1.6 keeps the old angular scale (one photo
+     width per 2.5 rad), and offset 1.3 puts the mirror seams at
+     ±62° to either side, outside the normal view even with the aim
+     yawed, with the photo centre (tex 0.5) facing the player. */
+  backdropTex.wrapS = THREE.MirroredRepeatWrapping;
+  backdropTex.wrapT = THREE.RepeatWrapping;
+  backdropTex.repeat.set(-1.6, look.paintCrop);
+  backdropTex.offset.set(1.3, 1 - look.paintCrop);
   backdropTex.anisotropy = 8;
-  const fadeTex = canvasTex(4, 128, (x) => {
+  const fadeTex = canvasTex(256, 128, (x) => {
     const fg = x.createLinearGradient(0, 0, 0, 128);
     fg.addColorStop(0, "#000000");
     fg.addColorStop(0.1, "#ffffff");
     fg.addColorStop(1, "#ffffff");
     x.fillStyle = fg;
-    x.fillRect(0, 0, 4, 128);
+    x.fillRect(0, 0, 256, 128);
+    /* also fade the far ends of the arc into the sky so no cylinder
+       edge can ever show as a hard line on ultrawide screens */
+    const hg = x.createLinearGradient(0, 0, 256, 0);
+    hg.addColorStop(0, "#000000");
+    hg.addColorStop(0.05, "#ffffff");
+    hg.addColorStop(0.95, "#ffffff");
+    hg.addColorStop(1, "#000000");
+    x.globalCompositeOperation = "multiply";
+    x.fillStyle = hg;
+    x.fillRect(0, 0, 256, 128);
+    x.globalCompositeOperation = "source-over";
   });
   fadeTex.wrapS = fadeTex.wrapT = THREE.ClampToEdgeWrapping;
   const backdropMat = new THREE.MeshBasicMaterial({
@@ -702,7 +725,7 @@ function buildEnvironment(spotId, kind, mode, bgSrc) {
     fog: false,
     depthWrite: false
   });
-  const backdrop = new THREE.Mesh(new THREE.CylinderGeometry(258, 258, 138, 56, 1, true, Math.PI - 1.25, 2.5), backdropMat);
+  const backdrop = new THREE.Mesh(new THREE.CylinderGeometry(258, 258, 138, 72, 1, true, Math.PI - 2, 4), backdropMat);
   backdrop.position.set(0, 68.6, -42);
   backdrop.renderOrder = -2;
   if (!offshore)
