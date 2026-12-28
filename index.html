@@ -42,10 +42,71 @@ header b{flex:1;text-align:center;white-space:nowrap;overflow:hidden}
 #glLoading .spin{width:44px;height:44px;border-radius:50%;border:5px solid #ffffff55;border-top-color:#fff;animation:glspin .8s linear infinite}
 @keyframes glspin{to{transform:rotate(360deg)}}
 @media(max-width:640px){.titleGrid{grid-template-columns:repeat(2,1fr)}.hero{padding:36px 16px}}
+
+/* --- space-version UI alignment --- */
+:root{--navy:#081a2e;--panel:rgba(13,38,64,.88);--line:#315d82;--gold:#f2c14e;--red:#e85d4a;--ink:#eef6ff;--sub:#b9d2e8}
+body{background:linear-gradient(180deg,#0a2138,#061525)}
+#title{padding-top:0}
+.hero{position:relative;min-height:min(72dvh,640px);display:flex;flex-direction:column;justify-content:flex-end;
+ padding:28px 26px 30px;border-radius:0 0 28px 28px;margin:0 -14px;overflow:hidden}
+.hero:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,16,30,.18) 0%,rgba(4,16,30,0) 38%,rgba(4,16,30,.55) 72%,rgba(4,16,30,.88) 100%)}
+.hero>*{position:relative;z-index:1}
+.hero .kicker{letter-spacing:.34em;font-size:13px;font-weight:700;color:#ffe9b0;text-shadow:0 2px 10px #000}
+.hero h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-weight:800;
+ font-size:clamp(52px,11vw,96px);line-height:1.08;margin:10px 0 12px;letter-spacing:.04em;
+ text-shadow:0 4px 24px #000c,0 1px 0 #000}
+.hero p{max-width:640px;color:#e8f3fd;text-shadow:0 2px 10px #000;margin:0 0 16px;line-height:1.7}
+.chipRow{display:flex;flex-wrap:wrap;gap:8px}
+.statChip{background:rgba(6,22,40,.72);border:1px solid #ffffff3d;border-radius:999px;
+ padding:8px 16px;font-weight:800;backdrop-filter:blur(4px)}
+.statChip .lbl{color:var(--sub);font-size:12px;margin-right:8px;letter-spacing:.12em}
+.statChip .val{color:var(--gold)}
+.startBtn{display:block;width:100%;margin:18px 0 4px;padding:20px;border:0;border-radius:999px;
+ background:linear-gradient(180deg,#f06a52,#cf3d28);color:#fff;font-size:20px;font-weight:800;
+ letter-spacing:.06em;box-shadow:0 10px 28px #c93b2a55;cursor:pointer}
+.startBtn:active{transform:translateY(1px)}
+.titleGrid button{background:var(--panel);border:1px solid var(--line);border-radius:18px;color:var(--ink)}
+.titleGrid button:active{background:#17456e}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px}
+h2{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;letter-spacing:.06em}
+.tabs button{border-radius:999px}
+button.on{background:var(--gold);color:#231600;border-color:var(--gold);font-weight:800}
+#money{color:var(--gold)}
+
+/* --- space tokens exact --- */
+:root{--bg:#06182b;--surface:rgba(9,30,52,.86);--surface2:rgba(20,52,82,.85);--text:#f4f7f2;--dim:#b7cfdb;--border:rgba(126,193,224,.32);--accent:#d64533;--gold:#e8b44a;--radius:14px}
+body{background:var(--bg);color:var(--text)}
+.card,button{background:linear-gradient(160deg,rgba(13,42,70,.88),rgba(6,24,44,.86));border:1px solid var(--border);border-radius:1.25rem;box-shadow:0 10px 28px rgba(2,10,20,.45),inset 0 1px 0 rgba(255,255,255,.09)}
+button{color:var(--text)}
+h2{font-size:30px;margin:18px 0 14px;position:relative;padding-bottom:12px}
+h2:after{content:"";position:absolute;left:0;bottom:0;width:64px;height:4px;border-radius:99px;background:linear-gradient(90deg,#d64533,#e8b44a)}
+.hero{min-height:38dvh;height:38dvh;min-height:300px;border-radius:1.6rem;margin:12px 0 0;border:1px solid var(--border);box-shadow:0 24px 48px rgba(2,10,20,.5);justify-content:flex-start;padding:20px 20px 64px}
+.hero:before{background:linear-gradient(180deg,rgba(4,24,46,.70),rgba(4,24,46,.25) 55%,transparent)}
+.hero .kicker{color:#bfe3f2;letter-spacing:.42em;font-size:12px}
+.hero h1{font-size:clamp(48px,9vw,60px);background:linear-gradient(180deg,#fff 20%,#cfeaf7 55%,#7fc4de);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 rgba(6,32,54,.85)) drop-shadow(0 8px 22px rgba(2,12,24,.65));text-shadow:none}
+.hero p{font-size:14px;font-weight:700;max-width:78%}
+.hero .chipRow{position:absolute;left:12px;bottom:12px;z-index:2}
+.statChip{background:linear-gradient(160deg,rgba(13,42,70,.88),rgba(6,24,44,.86));border:1px solid var(--border);border-radius:1.25rem;padding:8px 14px}
+.statChip .val{color:var(--gold);font-size:18px}
+.statChip .lbl{color:var(--dim)}
+.startBtn{background:linear-gradient(180deg,#e85a44,#c23a28);box-shadow:0 12px 28px rgba(194,58,40,.45);padding:16px;font-size:20px}
+button.gold{background:linear-gradient(180deg,#e8b44a,#c99634);color:#3a2a08}
+button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tabs button.on{background:var(--accent)}
+header{background:rgba(6,24,43,.88);backdrop-filter:blur(10px)}
+#money{background:linear-gradient(160deg,rgba(13,42,70,.88),rgba(6,24,44,.86));border:1px solid var(--border);border-radius:999px;padding:6px 14px;color:var(--gold);font-weight:900;font-size:14px}
+#menu{background:linear-gradient(160deg,rgba(13,42,70,.95),rgba(6,24,44,.95));border-right:1px solid var(--border)}
+#menu h3{font-size:11px;letter-spacing:.2em;color:var(--dim)}
+#menu button{border-radius:1rem;text-align:left;font-weight:700}
+.bossFrame{border:2px solid var(--gold);background:linear-gradient(160deg,rgba(66,48,10,.78),rgba(13,42,70,.9) 58%,rgba(6,24,44,.9));box-shadow:0 0 26px rgba(232,180,74,.45),inset 0 0 18px rgba(232,180,74,.25)}
+.spotArt{height:112px;border-radius:1rem}
+.shopBanner{height:176px;border-radius:1.6rem;border:1px solid var(--border)}
+.tankStage{height:52dvh;min-height:340px;border-radius:1.6rem;border:2px solid rgba(150,210,235,.45)}
+@media(min-width:640px){.shopBanner{height:224px}.hero h1{font-size:60px}}
 </style></head><body>
 <header><button id="burger" aria-label="メニュー" onclick="toggleMenu()">☰</button><b>日本全国釣り紀行</b><span id="money"></span></header><div id="backdrop" onclick="toggleMenu(false)"></div>
 <nav id="menu"><button class="closeX" aria-label="閉じる" onclick="toggleMenu(false)">×</button><h3>あそぶ</h3><button onclick="show('spots')">釣り場</button><button onclick="show('tank')">水槽</button><h3>そなえる</h3><button onclick="show('equip')">装備</button><button onclick="show('shop')">釣具屋</button><h3>ながめる</h3><button onclick="show('dex')">図鑑</button><button onclick="show('ranking')">ランキング</button><h3>その他</h3><button onclick="show('account')">アカウント</button><button onclick="show('manual')">マニュアル</button><button onclick="show('settings')">設定</button><button onclick="show('creator')">作成者</button></nav>
-<section id="title" class="screen active"><div class="hero"><div>北から南へ、竿一本</div><h1>日本全国<br>釣り紀行</h1><p>摩周湖と東京湾から、慶良間諸島、大間まで名所11か所。魚120種。</p></div><button class="big" style="background:linear-gradient(#e85d4a,#c93b2a);border:0" onclick="show('spots')">釣りに行く（釣り場を選ぶ）</button>
+<section id="title" class="screen active"><div class="hero"><div class="kicker">北から南へ、竿一本</div><h1>日本全国<br>釣り紀行</h1><p>摩周湖と東京湾から、慶良間諸島、大間まで名所11か所。魚120種。主クラス11種との勝負が待っている。</p><div class="chipRow"><span class="statChip"><span class="lbl">所持金</span><span class="val" id="titleMoney">¥50,000</span></span><span class="statChip"><span class="lbl">図鑑</span><span class="val" id="titleDex">0/120種</span></span><span class="statChip"><span class="lbl">釣り場</span><span class="val" id="titleSpots">2/11</span></span></div></div><button class="startBtn" onclick="show('spots')">釣りに行く（釣り場を選ぶ）</button>
 <div class="titleGrid">
 <button onclick="show('equip')"><span class="ic">SOUBI</span>装備</button><button onclick="show('shop')"><span class="ic">SHOP</span>釣具屋</button><button onclick="show('dex')"><span class="ic">ZUKAN</span>図鑑</button><button onclick="show('tank')"><span class="ic">SUISOU</span>水槽</button>
 <button onclick="show('ranking')"><span class="ic">RANK</span>ランキング</button><button onclick="show('account')"><span class="ic">ACCOUNT</span>アカウント</button><button onclick="show('manual')"><span class="ic">MANUAL</span>マニュアル</button><button onclick="show('creator')"><span class="ic">CREATOR</span>作成者</button></div>
