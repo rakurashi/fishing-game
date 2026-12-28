@@ -1,5 +1,6 @@
 /* tank3d.js — 日本全国釣り紀行 3D水槽
- * 魚イラスト（透過webp）を板ポリ＋頂点シェーダーのうねりで泳がせる。
+ * 魚はイラストのアルファ形状から体型プロファイルを抽出し、楕円断面の
+ * 立体メッシュにイラストを平面投影して泳がせる（板ポリではない）。
  * 環境はプロシージャル（砂底コースティクス・水草・岩・流木・光の筋・泡）。
  * three.js は同梱ファイル、CDN不使用。WebGL不可時は {failed:true} を返し
  * game.js 側が従来2D表示にフォールバックする。
@@ -47,6 +48,61 @@ void main(){
   float f=smoothstep(uFogNear,uFogFar,vDepth);
   c.rgb=mix(c.rgb,uFog,f*0.72);
   gl_FragColor=vec4(c.rgb,c.a*uAlpha);
+}`;
+
+/* 立体魚体：頂点で体全体がねじれるうねり＋法線回転近似 */
+const BODY_VERT=`
+uniform float uTime,uPhase,uFreq,uAmp;
+varying vec2 vUv; varying float vDepth; varying vec3 vNormal; varying float vLocalY;
+void main(){
+  vUv=uv;
+  vec3 p=position;
+  float t=clamp(p.x+0.5,0.0,1.0);
+  float bend=pow(t,1.7);
+  float ph=t*4.6-uTime*uFreq+uPhase;
+  p.z+=sin(ph)*uAmp*bend+sin(-uTime*uFreq+uPhase)*uAmp*0.16*(1.0-t);
+  p.y+=sin(t*2.8-uTime*uFreq*0.92+uPhase)*uAmp*0.20*bend;
+  float dzdx=cos(ph)*uAmp*(4.6*bend+1.7*pow(t,0.7)*0.4);
+  vec3 n=normal;
+  float ca=1.0/sqrt(1.0+dzdx*dzdx), sa=dzdx*ca;
+  n=vec3(n.x*ca-n.z*sa,n.y,n.x*sa+n.z*ca);
+  vNormal=normalize(normalMatrix*n);
+  vLocalY=position.y;
+  vec4 mv=modelViewMatrix*vec4(p,1.0);
+  vDepth=-mv.z;
+  gl_Position=projectionMatrix*mv;
+}`;
+const BODY_FRAG=`
+uniform sampler2D uTex;
+uniform float uBoss,uSel,uTime;
+uniform vec3 uColor,uFog; uniform float uFogNear,uFogFar;
+varying vec2 vUv; varying float vDepth; varying vec3 vNormal; varying float vLocalY;
+void main(){
+  vec4 tex=texture2D(uTex,vUv);
+  vec3 base=mix(uColor,tex.rgb,smoothstep(0.04,0.5,tex.a));
+  vec3 n=normalize(vNormal);
+  vec3 lightDir=normalize(vec3(0.35,0.85,0.45));
+  float diff=max(dot(n,lightDir),0.0);
+  float top=max(n.y,0.0);
+  vec3 col=base*(0.64+0.55*diff+0.16*top);
+  /* 背は深く、腹は明るく */
+  col*=1.0+clamp(-vLocalY*1.4,-0.16,0.20);
+  /* 水中らしい青緑の色かぶり */
+  col*=vec3(0.88,0.98,1.03);
+  /* 濡れた光沢と縁の光（立体感） */
+  vec3 viewDir=vec3(0.0,0.0,1.0);
+  float spec=pow(max(dot(reflect(-lightDir,n),viewDir),0.0),46.0);
+  col+=vec3(0.75,0.88,0.92)*spec*0.38;
+  float fres=pow(1.0-abs(dot(n,viewDir)),2.6);
+  col+=vec3(0.35,0.62,0.72)*fres*0.30;
+  if(uBoss>0.5){
+    float pulse=0.5+0.5*sin(uTime*2.2);
+    col=mix(col,col*vec3(1.20,1.06,0.70)+vec3(0.10,0.06,0.0),0.50+0.22*pulse);
+  }
+  if(uSel>0.5) col*=1.13;
+  float f=smoothstep(uFogNear,uFogFar,vDepth);
+  col=mix(col,uFog,f*0.72);
+  gl_FragColor=vec4(col,1.0);
 }`;
 const SIL_FRAG=`
 uniform sampler2D uTex; uniform vec3 uColor; uniform float uAlpha;
@@ -113,9 +169,10 @@ void main(){
 const PLANT_VERT=`
 uniform float uTime;
 attribute float aPhase;
-varying vec2 vUv; varying float vShade;
+attribute float aTint;
+varying vec2 vUv; varying float vShade; varying float vTint;
 void main(){
-  vUv=uv;
+  vUv=uv; vTint=aTint;
   vec3 p=position;
   float sway=sin(uTime*0.9+aPhase+uv.y*2.4)*0.16*uv.y*uv.y;
   p.x+=sway; p.z+=cos(uTime*0.7+aPhase*1.3+uv.y*2.0)*0.07*uv.y*uv.y;
@@ -123,9 +180,16 @@ void main(){
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);
 }`;
 const PLANT_FRAG=`
-varying vec2 vUv; varying float vShade;
+varying vec2 vUv; varying float vShade; varying float vTint;
 void main(){
   vec3 base=vec3(0.015,0.13,0.09), tip=vec3(0.08,0.34,0.19);
+  /* 赤系・黄緑系の水草を混ぜて密度と色味を出す */
+  vec3 rBase=vec3(0.16,0.03,0.045), rTip=vec3(0.48,0.13,0.10);
+  vec3 yBase=vec3(0.05,0.14,0.03), yTip=vec3(0.30,0.42,0.10);
+  float red=smoothstep(0.72,0.95,vTint);
+  float yel=smoothstep(0.45,0.65,vTint)*(1.0-red);
+  base=mix(mix(base,yBase,yel),rBase,red);
+  tip=mix(mix(tip,yTip,yel),rTip,red);
   vec3 c=mix(base,tip,vUv.y)*vShade;
   float edge=smoothstep(0.0,0.25,vUv.x)*smoothstep(1.0,0.75,vUv.x);
   gl_FragColor=vec4(c,0.92*edge+0.08);
@@ -237,16 +301,16 @@ export function mountTank3D(host,opts){
     }
     /* 水草（マージした帯ポリ） */
     const plantCount=Math.round(dims.plants*(quality==='low'?0.55:quality==='high'?1.25:1));
-    const pos=[],uv=[],phase=[],idx=[];let vi=0;
+    const pos=[],uv=[],phase=[],tint=[],idx=[];let vi=0;
     for(let i=0;i<plantCount;i++){
       const clusterX=(r()<0.72?(r()<0.5?-1:1)*(w-0.4-r()*2.6):(r()*2-1)*w*0.92);
       const bx=clusterX+(r()-0.5)*1.1,bz=-d+0.25+r()*(d*1.15),bh=1.5+r()*2.6,bw=0.10+r()*0.11;
-      const lean=(r()-0.5)*0.5,ph=r()*6.28,seg=6;
+      const lean=(r()-0.5)*0.5,ph=r()*6.28,seg=6,tn=r();
       for(let sIdx=0;sIdx<=seg;sIdx++){
         const t=sIdx/seg,y=-h-0.5+bh*t,half=bw*(1-t*0.75);
         const cx=bx+lean*t*t;
         pos.push(cx-half,y,bz,cx+half,y,bz);
-        uv.push(0,t,1,t);phase.push(ph,ph);
+        uv.push(0,t,1,t);phase.push(ph,ph);tint.push(tn,tn);
         if(sIdx<seg){const a=vi+sIdx*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}
       }
       vi+=(seg+1)*2;
@@ -255,6 +319,7 @@ export function mountTank3D(host,opts){
     pg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
     pg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
     pg.setAttribute('aPhase',new THREE.Float32BufferAttribute(phase,1));
+    pg.setAttribute('aTint',new THREE.Float32BufferAttribute(tint,1));
     pg.setIndex(idx);
     const plants=new THREE.Mesh(pg,new THREE.ShaderMaterial({vertexShader:PLANT_VERT,fragmentShader:PLANT_FRAG,
       transparent:true,side:THREE.DoubleSide,depthWrite:false,uniforms:{uTime:regTime({value:0})}}));
@@ -297,6 +362,43 @@ export function mountTank3D(host,opts){
         curve.getPoint(0.55).clone().add(new THREE.Vector3((r()-0.5)*2.4,1.5,0.5))]);
       envGroup.add(new THREE.Mesh(new THREE.TubeGeometry(branchCurve,10,0.07,6),woodMat));
     }
+    /* 水槽の文脈：上部照明・ガラス枠・木の台（光の方向を統一する） */
+    const frameMat=new THREE.MeshStandardMaterial({color:0x14202b,roughness:0.45,metalness:0.55});
+    const trimMat=new THREE.MeshStandardMaterial({color:0xc99634,roughness:0.35,metalness:0.8});
+    const fz=d+1.15,fx=w+0.55,fy=h+0.55;
+    [[0,fy,fx*2+0.16,0.13],[0,-fy,fx*2+0.16,0.13]].forEach(([x,y,sx,sy])=>{
+      const bar=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,0.13),frameMat);
+      bar.position.set(x,y,fz);envGroup.add(bar);
+    });
+    [-1,1].forEach(sd=>{
+      const bar=new THREE.Mesh(new THREE.BoxGeometry(0.13,fy*2+0.16,0.13),frameMat);
+      bar.position.set(sd*fx,0,fz);envGroup.add(bar);
+    });
+    const trim=new THREE.Mesh(new THREE.BoxGeometry(fx*2+0.2,0.045,0.16),trimMat);
+    trim.position.set(0,-fy-0.1,fz);envGroup.add(trim);
+    /* 照明器具（筐体＋発光面＋吊り下げ） */
+    const lightCase=new THREE.Mesh(new THREE.BoxGeometry(w*1.35,0.16,0.85),
+      new THREE.MeshStandardMaterial({color:0x1a2733,roughness:0.4,metalness:0.6}));
+    lightCase.position.set(0,h+0.66,d*0.25);envGroup.add(lightCase);
+    const lightGlow=new THREE.Mesh(new THREE.PlaneGeometry(w*1.28,0.7),
+      new THREE.MeshBasicMaterial({color:0xfff2d8,transparent:true,opacity:0.92,side:THREE.DoubleSide}));
+    lightGlow.rotation.x=Math.PI/2;lightGlow.position.set(0,h+0.57,d*0.25);envGroup.add(lightGlow);
+    const halo=new THREE.Mesh(new THREE.PlaneGeometry(w*1.7,1.5),
+      new THREE.ShaderMaterial({vertexShader:PLAIN_VERT,fragmentShader:RAY_FRAG,transparent:true,
+        depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+        uniforms:{uTime:regTime({value:0}),uSeed:{value:3.1}}}));
+    halo.position.set(0,h+0.18,d*0.25);envGroup.add(halo);
+    [-0.42,0.42].forEach(fx2=>{
+      const wire=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,1.6,5),frameMat);
+      wire.position.set(fx2*w*1.35,h+1.5,d*0.25);envGroup.add(wire);
+    });
+    /* 木の水槽台（前面下部） */
+    const standMat=new THREE.MeshStandardMaterial({color:0x3a2a1c,roughness:0.85});
+    const stand=new THREE.Mesh(new THREE.BoxGeometry(fx*2+0.5,0.62,1.5),standMat);
+    stand.position.set(0,-fy-0.34,fz-1.05);envGroup.add(stand);
+    const standTop=new THREE.Mesh(new THREE.BoxGeometry(fx*2+0.66,0.09,1.66),
+      new THREE.MeshStandardMaterial({color:0x4d3823,roughness:0.7}));
+    standTop.position.set(0,-fy-0.01,fz-1.05);envGroup.add(standTop);
     /* ガラス映り込み */
     const glass=new THREE.Mesh(new THREE.PlaneGeometry(w*2+8,h*2+4),
       new THREE.ShaderMaterial({vertexShader:PLAIN_VERT,fragmentShader:GLASS_FRAG,transparent:true,depthWrite:false,
@@ -351,37 +453,199 @@ export function mountTank3D(host,opts){
   let fishes=[]; /* {key,index,group,mesh,sil,glow,mat,pos,vel,flip,len,baseSpeed,depthY,phase,turnAt,dashUntil,seed} */
 
   function fishLen(size){return clamp(0.85+size*0.027,1.0,4.7)}
+  /* 魚種の体型パラメータ：厚み（体長比）とうねりの強さ */
+  const SHAPE_P={
+    small:{thick:0.040,amp:0.85},trout:{thick:0.058,amp:1.0},sea:{thick:0.068,amp:1.0},
+    carp:{thick:0.082,amp:0.9},round:{thick:0.088,amp:0.85},flat:{thick:0.026,amp:0.7},
+    long:{thick:0.046,amp:1.4},eel:{thick:0.040,amp:1.65}};
+  const shapeP=f=>SHAPE_P[f.shape]||SHAPE_P.sea;
+  const RINGS=quality==='low'?20:28,RADIAL=quality==='low'?10:14;
+
+  /* イラストのアルファ列から上下プロファイル（体長=1に正規化）を抽出する。
+     読めない場合は体型パラメータからの合成プロファイルで代用。 */
+  function synthProfile(f){
+    const sp=shapeP(f),tops=[],bots=[];
+    const hMax=f.shape==='round'||f.shape==='flat'?0.44:f.shape==='eel'||f.shape==='long'?0.15:0.30;
+    for(let i=0;i<RINGS;i++){
+      const u=(i+0.5)/RINGS;
+      let h=hMax*Math.pow(Math.sin(Math.PI*clamp((u-0.01)/0.92,0,1)),0.65);
+      if(u>0.86)h=Math.max(h,hMax*0.85*Math.sin((u-0.86)/0.14*Math.PI*0.85));
+      h=Math.max(h,0.02);
+      tops.push(h/2);bots.push(-h/2);
+    }
+    return{tops,bots,aspect:hMax*1.25,thick:sp.thick};
+  }
+  const profileCache=new Map();
+  function loadProfile(f){
+    const key=f.img+'|'+(f.shape||'');
+    if(profileCache.has(key))return profileCache.get(key);
+    const promise=new Promise(resolve=>{
+      const img=new Image();
+      img.onload=()=>{
+        try{
+          const W=176,H=Math.max(24,Math.round(W*img.naturalHeight/img.naturalWidth));
+          const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+          const cx=cv.getContext('2d',{willReadFrequently:true});
+          cx.drawImage(img,0,0,W,H);
+          const data=cx.getImageData(0,0,W,H).data;
+          const aspect=clamp(img.naturalHeight/img.naturalWidth,0.14,0.68);
+          const tops=[],bots=[];
+          for(let i=0;i<RINGS;i++){
+            const u=(i+0.5)/RINGS;
+            let top=-1,bot=-1;
+            const x0=Math.floor(u*W);
+            for(let dx=-1;dx<=1;dx++){
+              const x=clamp(x0+dx,0,W-1);
+              for(let y=0;y<H;y++){
+                if(data[(y*W+x)*4+3]>36){if(top<0||y<top)top=y;if(y>bot)bot=y}
+              }
+            }
+            if(top<0){tops.push(0.012);bots.push(-0.012);continue}
+            tops.push((0.5-top/H)*aspect);
+            bots.push((0.5-(bot+1)/H)*aspect);
+          }
+          /* 平滑化（2回）して段差を消す */
+          for(let pass=0;pass<2;pass++){
+            [tops,bots].forEach(arr=>{
+              const src=arr.slice();
+              for(let i=0;i<RINGS;i++){
+                const a=src[Math.max(0,i-1)],b=src[i],c=src[Math.min(RINGS-1,i+1)];
+                arr[i]=(a+b*2+c)/4;
+              }
+            });
+          }
+          for(let i=0;i<RINGS;i++){
+            if(tops[i]-bots[i]<0.024){const m=(tops[i]+bots[i])/2;tops[i]=m+0.012;bots[i]=m-0.012}
+          }
+          resolve({tops,bots,aspect,thick:shapeP(f).thick});
+        }catch(e){resolve(synthProfile(f))}
+      };
+      img.onerror=()=>resolve(synthProfile(f));
+      img.src=f.img;
+    });
+    profileCache.set(key,promise);
+    return promise;
+  }
+  /* プロファイルから楕円断面の魚体メッシュを生成（頭=-x、尾=+x） */
+  function bodyGeometry(prof){
+    const pos=[],uv=[],idx=[];
+    let maxH=0.001;
+    for(let i=0;i<RINGS;i++)maxH=Math.max(maxH,prof.tops[i]-prof.bots[i]);
+    for(let i=0;i<RINGS;i++){
+      const u=(i+0.5)/RINGS,x=u-0.5;
+      const top=prof.tops[i],bot=prof.bots[i],center=(top+bot)/2,halfH=(top-bot)/2;
+      /* 厚み：頭と尾びれで薄く、胴で最大 */
+      const bodyT=Math.pow(Math.sin(Math.PI*clamp((u-0.015)/0.88,0,1)),0.75);
+      const halfW=Math.max(0.0035,prof.thick*bodyT*Math.pow(halfH*2/maxH,0.45));
+      for(let j=0;j<RADIAL;j++){
+        const th=j/RADIAL*Math.PI*2;
+        const sy=Math.sin(th),cy=Math.cos(th);
+        const y=center+halfH*sy;
+        const z=halfW*Math.sign(cy)*Math.pow(Math.abs(cy),0.82);
+        pos.push(x,y,z);
+        uv.push(u,clamp(0.5+y/prof.aspect,0.01,0.99));
+      }
+    }
+    for(let i=0;i<RINGS-1;i++)for(let j=0;j<RADIAL;j++){
+      const a=i*RADIAL+j,b=i*RADIAL+(j+1)%RADIAL,c=(i+1)*RADIAL+j,d=(i+1)*RADIAL+(j+1)%RADIAL;
+      idx.push(a,c,b,b,c,d);
+    }
+    /* 頭・尾の蓋 */
+    const capStart=pos.length/3;
+    pos.push(-0.505,(prof.tops[0]+prof.bots[0])/2,0);uv.push(0.004,0.5);
+    pos.push(0.505,(prof.tops[RINGS-1]+prof.bots[RINGS-1])/2,0);uv.push(0.996,0.5);
+    for(let j=0;j<RADIAL;j++){
+      idx.push(capStart,(j+1)%RADIAL,j);
+      const base=(RINGS-1)*RADIAL;
+      idx.push(capStart+1,base+j,base+(j+1)%RADIAL);
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+  const geoCache=new Map();
+  function geometryFor(f){
+    const key=f.img+'|'+(f.shape||'');
+    if(geoCache.has(key))return geoCache.get(key);
+    const entry={geo:bodyGeometry(synthProfile(f)),aspect:synthProfile(f).aspect,ready:false};
+    geoCache.set(key,entry);
+    loadProfile(f).then(prof=>{
+      const old=entry.geo;
+      entry.geo=bodyGeometry(prof);entry.aspect=prof.aspect;entry.ready=true;
+      entry.listeners&&entry.listeners.forEach(fn=>fn(entry));
+      old.dispose();
+    });
+    return entry;
+  }
+  /* 胸びれ（左右）。羽ばたくように動いて立体感を出す */
+  function finGeometry(){
+    const shape=new THREE.Shape();
+    shape.moveTo(0,0);
+    shape.quadraticCurveTo(0.13,-0.015,0.20,-0.09);
+    shape.quadraticCurveTo(0.15,-0.16,0.045,-0.145);
+    shape.quadraticCurveTo(0.0,-0.07,0,0);
+    return new THREE.ShapeGeometry(shape,8);
+  }
+  const sharedFinGeo=finGeometry();
+
   function makeFish(f,index){
     const r=mulberry(hashStr(f.key));
     const len=fishLen(f.size);
     const group=new THREE.Group();
-    const geo=new THREE.PlaneGeometry(1,1,26,6);
-    const mat=new THREE.ShaderMaterial({vertexShader:FISH_VERT,fragmentShader:FISH_FRAG,transparent:true,
-      side:THREE.DoubleSide,depthWrite:false,
+    group.rotation.order='YXZ';
+    const body=new THREE.Group();
+    body.scale.setScalar(len);
+    group.add(body);
+    const entry=geometryFor(f);
+    const mat=new THREE.ShaderMaterial({vertexShader:BODY_VERT,fragmentShader:BODY_FRAG,
+      side:THREE.DoubleSide,
       uniforms:{uTex:{value:getTex(f.img)},uTime:{value:0},uPhase:{value:r()*6.28},
-        uFreq:{value:5.2},uAmp:{value:0.055},uFlip:{value:1},
-        uBoss:{value:f.boss?1:0},uSel:{value:0},uAlpha:{value:1},
+        uFreq:{value:5.2},uAmp:{value:0.04*shapeP(f).amp},
+        uBoss:{value:f.boss?1:0},uSel:{value:0},
+        uColor:{value:new THREE.Color(f.color||'#7fa8b8')},
         uFog:{value:new THREE.Color(0x0d3d5c)},uFogNear:{value:13},uFogFar:{value:30}}});
-    const mesh=new THREE.Mesh(geo,mat);
-    mesh.scale.set(len,len*0.34,1);mesh.renderOrder=10;mesh.userData.index=index;
-    /* 選択・主クラスの金色シルエット（少し大きく後ろに） */
+    const mesh=new THREE.Mesh(entry.geo,mat);
+    mesh.userData.index=index;
+    body.add(mesh);
+    /* 選択・主クラスの金色シルエット（イラスト形状の後光） */
     const silMat=new THREE.ShaderMaterial({vertexShader:FISH_VERT,fragmentShader:SIL_FRAG,transparent:true,
       side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending,
       uniforms:{uTex:{value:getTex(f.img)},uTime:mat.uniforms.uTime,uPhase:mat.uniforms.uPhase,
-        uFreq:mat.uniforms.uFreq,uAmp:mat.uniforms.uAmp,uFlip:{value:1},
+        uFreq:mat.uniforms.uFreq,uAmp:{value:0.05},uFlip:{value:1},
         uColor:{value:new THREE.Color(0xe8b44a)},uAlpha:{value:0}}});
-    const sil=new THREE.Mesh(geo,silMat);
-    sil.scale.set(len*1.07,len*0.34*1.16,1);sil.position.z=-0.06;sil.renderOrder=9;
-    group.add(sil);group.add(mesh);
+    const sil=new THREE.Mesh(new THREE.PlaneGeometry(1.06,1),silMat);
+    sil.scale.y=entry.aspect*1.14;sil.position.z=-0.07;sil.renderOrder=9;
+    body.add(sil);
+    /* 胸びれ */
+    const finMat=new THREE.MeshStandardMaterial({
+      color:new THREE.Color(f.accent||'#5a7d8c').lerp(new THREE.Color(f.color||'#7fa8b8'),0.45),
+      transparent:true,opacity:0.5,side:THREE.DoubleSide,roughness:0.6,depthWrite:false});
+    const fins=[-1,1].map(sd=>{
+      const fin=new THREE.Mesh(sharedFinGeo,finMat);
+      fin.position.set(-0.30,-entry.aspect*0.16,sd*shapeP(f).thick*0.72);
+      fin.userData.side=sd;fin.scale.setScalar(0.82);
+      body.add(fin);
+      return fin;
+    });
+    const applyEntry=e=>{
+      if(mesh.geometry!==e.geo)mesh.geometry=e.geo;
+      sil.scale.y=e.aspect*1.14;
+      fins.forEach(fin=>{fin.position.y=-e.aspect*0.16});
+    };
+    if(entry.ready)applyEntry(entry);
+    else{(entry.listeners=entry.listeners||[]).push(applyEntry)}
     const small=f.size<32;
     const depthY=f.boss?0.1:(small?0.55+r()*0.9:-0.3+r()*1.1);
-    const st={key:f.key,index,group,mesh,sil,mat,silMat,len,size:f.size,boss:!!f.boss,id:f.id,
+    const st={key:f.key,index,group,body,mesh,sil,fins,finMat,mat,silMat,len,size:f.size,boss:!!f.boss,id:f.id,
       pos:new THREE.Vector3((r()*2-1)*dims.w*0.7,depthY+(r()-0.5), (r()*2-1)*dims.d*0.7),
-      vel:new THREE.Vector3(r()<0.5?-1:1,0,0).multiplyScalar(0.6),
-      flip:r()<0.5?1:-1,phase:r()*6.28,seed:r()*100,
+      vel:new THREE.Vector3(r()<0.5?-1:1,0,(r()-0.5)*0.4).multiplyScalar(0.6),
+      yaw:0,yawVel:0,phase:r()*6.28,seed:r()*100,ampMul:shapeP(f).amp,
       baseSpeed:f.boss?0.5:clamp(1.55-f.size*0.008,0.55,1.45),
-      depthY,turnAt:elapsed+2+r()*5,dashUntil:0,wander:new THREE.Vector3(),aspect:0.34,img:f.img};
-    st.vel.x*=st.flip===1?-1:1;
+      depthY,turnAt:elapsed+2+r()*5,dashUntil:0,wander:new THREE.Vector3(),img:f.img};
+    st.yaw=Math.atan2(st.vel.z,-st.vel.x);
     st.wander.copy(st.pos);
     fishGroup.add(group);
     return st;
@@ -393,12 +657,13 @@ export function mountTank3D(host,opts){
       let st=old.get(f.key);
       if(st){old.delete(f.key);st.index=i;st.mesh.userData.index=i;
         const nl=fishLen(f.size);
-        if(Math.abs(nl-st.len)>0.01){st.len=nl;st.mesh.scale.set(nl,nl*st.aspect,1);st.sil.scale.set(nl*1.07,nl*st.aspect*1.16,1)}
+        if(Math.abs(nl-st.len)>0.01){st.len=nl;st.body.scale.setScalar(nl)}
         st.size=f.size;st.boss=!!f.boss;st.mat.uniforms.uBoss.value=f.boss?1:0;
       }else st=makeFish(f,i);
       next.push(st);
     });
-    old.forEach(st=>{fishGroup.remove(st.group);st.mesh.geometry.dispose();st.mat.dispose();st.silMat.dispose()});
+    old.forEach(st=>{fishGroup.remove(st.group);st.sil.geometry.dispose();
+      st.mat.dispose();st.silMat.dispose();st.finMat.dispose()});
     fishes=next;
     applySelected();
   }
@@ -533,22 +798,34 @@ export function mountTank3D(host,opts){
       f.pos.x=clamp(f.pos.x,-w+0.3,w-0.3);
       f.pos.y=clamp(f.pos.y,-h+0.55,h-0.3);
       f.pos.z=clamp(f.pos.z,-d,d);
-      /* 向き：進行方向へ反転（scale.xが0を跨ぐ＝方向転換の動き） */
-      const wantFlip=f.vel.x<-0.04?1:f.vel.x>0.04?-1:f.flip;
-      f.flip=lerp(f.flip,wantFlip,Math.min(1,dt*3.2));
-      if(Math.abs(f.flip)<0.12)f.flip=wantFlip*0.12;
-      const pitch=clamp(Math.atan2(f.vel.y,Math.max(0.25,Math.abs(f.vel.x))),-0.5,0.5);
+      /* 向き：進行方向へ体ごと回頭する（反転ではなく本物のターン） */
+      const horiz=Math.hypot(f.vel.x,f.vel.z);
+      if(horiz>0.05){
+        const targetYaw=Math.atan2(f.vel.z,-f.vel.x);
+        let dy=targetYaw-f.yaw;
+        while(dy>Math.PI)dy-=Math.PI*2;
+        while(dy<-Math.PI)dy+=Math.PI*2;
+        const turn=clamp(dy,-2.6*dt,2.6*dt)*(f.boss?0.7:1);
+        f.yaw+=turn;
+        f.yawVel=lerp(f.yawVel,dt>0?turn/dt:0,Math.min(1,dt*5));
+      }
+      const pitch=clamp(Math.asin(clamp(f.vel.y/Math.max(0.25,f.vel.length()),-1,1)),-0.55,0.55);
       f.group.position.copy(f.pos);
       f.group.position.y+=Math.sin(elapsed*1.7+f.phase)*0.045;
-      f.group.rotation.z=lerp(f.group.rotation.z,-Math.sign(f.flip)*pitch*0.75,Math.min(1,dt*3));
-      f.group.rotation.y=clamp(-f.vel.z*0.35,-0.4,0.4);
-      const bob=1+Math.sin(elapsed*2.1+f.phase)*0.012;
-      f.mesh.scale.x=f.len*f.flip*bob;
-      f.sil.scale.x=f.len*1.07*f.flip*bob;
+      f.group.rotation.y=f.yaw;
+      f.group.rotation.z=lerp(f.group.rotation.z,-pitch*0.85,Math.min(1,dt*3));
+      /* 回頭時のバンク（体を傾ける） */
+      f.group.rotation.x=lerp(f.group.rotation.x,clamp(f.yawVel*0.16,-0.4,0.4),Math.min(1,dt*4));
       const freq=(4.6+newSp*3.4)*(f.boss?0.62:1);
       f.mat.uniforms.uTime.value=elapsed;
       f.mat.uniforms.uFreq.value=freq;
-      f.mat.uniforms.uAmp.value=0.045+newSp*0.028;
+      f.mat.uniforms.uAmp.value=(0.030+newSp*0.020)*f.ampMul;
+      /* 胸びれの羽ばたき（速いとき・餌のときは大きく） */
+      const flap=Math.sin(elapsed*freq*0.85+f.phase)*(0.42+Math.min(0.3,newSp*0.14));
+      f.fins.forEach(fin=>{
+        const sd=fin.userData.side;
+        fin.rotation.set(sd*(0.55+flap),sd*0.25,sd*-0.15);
+      });
       if(f.boss)f.silMat.uniforms.uAlpha.value=(f.index===selected?0.55:0.20+0.08*Math.sin(elapsed*2.2));
     });
 
@@ -642,6 +919,7 @@ export function mountTank3D(host,opts){
         if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())}
       });
       texCache.forEach(t=>t.dispose());texCache.clear();
+      geoCache.forEach(e=>e.geo.dispose());geoCache.clear();profileCache.clear();sharedFinGeo.dispose();
       renderer.dispose();
       if(renderer.domElement.parentElement)renderer.domElement.parentElement.removeChild(renderer.domElement);
     }

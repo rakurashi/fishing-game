@@ -2882,7 +2882,7 @@ function tank3dOpts(){
   return{
     fish:S.tank.map((t,i)=>{const f=fishById(t.id);return f?{
       key:t.id+'|'+t.at+'|'+i,id:t.id,img:A(f.img),size:tankValue(t).grown,
-      boss:!!f.boss,rarity:f.rarity}:null}).filter(Boolean),
+      boss:!!f.boss,rarity:f.rarity,shape:f.shape,color:f.color,accent:f.accent}:null}).filter(Boolean),
     selected:tankSel,tierCap:S.tankCap,quality:S.quality||'auto',
     reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,
     onSelect:i=>{if(curScreen!=='tank')return;tankSel=i;tankConfirmSell=false;renderTank()}
@@ -2898,7 +2898,7 @@ function initTank3D(){
     if(tankFeedPending){tankFeedPending=false;tank3dHandle.feed()}
     return;
   }
-  if(!tank3dLoading)tank3dLoading=import('./tank3d.js?v=20261228bi').catch(()=>null);
+  if(!tank3dLoading)tank3dLoading=import('./tank3d.js?v=20261228bk').catch(()=>null);
   tank3dLoading.then(mod=>{
     if(curScreen!=='tank'||tank3dHandle)return;
     const host2=$('#tankGl'),stage2=$('#tankStage');
