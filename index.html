@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228ad">
+<link rel="stylesheet" href="theme.css?v=20261228ae">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -222,6 +222,35 @@ header{position:relative;z-index:20;display:flex;flex-wrap:wrap;align-items:cent
 #circle{position:absolute;z-index:6;left:50%;top:3.85rem;transform:translateX(-50%);width:8rem;height:8rem;display:none;pointer-events:none;filter:drop-shadow(0 8px 20px rgba(2,12,24,.55))}
 @media(min-width:640px){#circle{width:9rem;height:9rem}}
 #circle svg{display:block;width:100%;height:100%}
+
+/* ===== 釣り演出（ヒット/カットイン/釣り上げ） ===== */
+#fxLayer{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+.fxFlash{position:absolute;inset:0;background:radial-gradient(circle at 50% 55%,rgba(255,255,255,.95),rgba(180,225,255,.45) 45%,transparent 72%);animation:fxFlash .45s ease-out both}
+.fxFlash.gold{background:radial-gradient(circle at 50% 55%,rgba(255,246,200,.98),rgba(232,180,74,.55) 45%,transparent 74%)}
+@keyframes fxFlash{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+#glHost.punch{animation:fxPunch .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes fxPunch{0%{transform:scale(1)}30%{transform:scale(1.09)}100%{transform:scale(1)}}
+.stage.shakeFx{animation:fxShake .4s linear}
+@keyframes fxShake{0%,100%{transform:translate(0,0)}20%{transform:translate(-5px,2px)}40%{transform:translate(5px,-2px)}60%{transform:translate(-4px,-1px)}80%{transform:translate(3px,1px)}}
+.fxDrop{position:absolute;width:7px;height:11px;border-radius:50% 50% 60% 60%;background:linear-gradient(180deg,#eaf7ff,#8fd0f2);opacity:.95;animation:fxDrop .75s cubic-bezier(.2,.7,.4,1) both}
+@keyframes fxDrop{0%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(.35);opacity:0}}
+.fxRing{position:absolute;left:50%;top:62%;width:60px;height:22px;margin:-11px 0 0 -30px;border:3px solid rgba(220,245,255,.9);border-radius:50%;animation:fxRing .8s ease-out both}
+@keyframes fxRing{0%{transform:scale(.4);opacity:1}100%{transform:scale(4.2);opacity:0}}
+.cutin{position:absolute;left:-12%;top:34%;width:124%;transform:rotate(-4deg);padding:.7rem 0 .8rem;display:flex;align-items:center;justify-content:center;gap:1rem;background:linear-gradient(90deg,transparent,rgba(8,42,72,.92) 18%,rgba(10,64,104,.95) 50%,rgba(8,42,72,.92) 82%,transparent);border-top:2px solid rgba(160,220,255,.8);border-bottom:2px solid rgba(160,220,255,.8);animation:cutinSlide 1.25s cubic-bezier(.2,.9,.3,1) both}
+.cutin.boss{background:linear-gradient(90deg,transparent,rgba(58,38,4,.94) 18%,rgba(112,74,8,.96) 50%,rgba(58,38,4,.94) 82%,transparent);border-top-color:#e8b44a;border-bottom-color:#e8b44a;box-shadow:0 0 44px rgba(232,180,74,.55)}
+@keyframes cutinSlide{0%{transform:rotate(-4deg) translateX(-105%)}22%{transform:rotate(-4deg) translateX(0)}78%{transform:rotate(-4deg) translateX(0)}100%{transform:rotate(-4deg) translateX(105%)}}
+.cutin .sil{width:9.5rem;height:auto;flex:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.6));animation:cutinSwim .5s ease-in-out infinite alternate}
+@keyframes cutinSwim{from{transform:translateY(-3px) rotate(-2deg)}to{transform:translateY(3px) rotate(2deg)}}
+.cutin .ct{font-size:2rem;font-weight:900;letter-spacing:.14em;color:#fff;text-shadow:0 3px 12px rgba(0,0,0,.7);white-space:nowrap}
+.cutin.boss .ct{color:#ffd97a;font-size:2.3rem}
+.cutin .cs{display:block;font-size:.8rem;letter-spacing:.3em;color:rgba(220,240,255,.9);text-align:center}
+.catchPop{animation:catchPop .85s cubic-bezier(.18,1.55,.36,1) both}
+@keyframes catchPop{0%{transform:translateY(46%) scale(.55) rotate(-5deg);opacity:0}55%{opacity:1}100%{transform:translateY(0) scale(1) rotate(0);opacity:1}}
+.catchWrap .fishArt{position:relative}
+.catchWrap .fishArt.rareGlow{box-shadow:0 0 0 2px rgba(140,220,255,.85),0 0 38px rgba(87,196,232,.75)}
+.catchWrap .fishArt.bossGlowFx{box-shadow:0 0 0 3px #e8b44a,0 0 52px rgba(232,180,74,.9)}
+.catchRays{position:absolute;inset:-38%;border-radius:50%;pointer-events:none;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,222,120,.30) 0 7deg,transparent 7deg 16deg);animation:raysSpin 9s linear infinite;mask-image:radial-gradient(circle,#000 0%,transparent 68%);-webkit-mask-image:radial-gradient(circle,#000 0%,transparent 68%)}
+@media(prefers-reduced-motion:reduce){#glHost.punch,.stage.shakeFx,.cutin .sil,.catchPop{animation:none}}
 .catchWrap{text-align:center;padding-top:1rem}
 .catchWrap .fishArt img{max-width:min(420px,90%);max-height:46dvh;object-fit:contain}
 #toast{position:fixed;left:50%;bottom:6rem;transform:translate(-50%,20px);z-index:80;background:rgba(2,12,24,.92);border:1px solid var(--border);padding:.75rem 1.25rem;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;font-weight:700;max-width:92vw;text-align:center}
@@ -321,7 +350,7 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <section id="prep" class="screen"></section>
 <section id="fishing" class="screen">
   <div class="stage">
-    <div id="glFallback"></div><div id="glHost" aria-hidden="true"></div><div id="caughtFx"></div>
+    <div id="glFallback"></div><div id="glHost" aria-hidden="true"></div><div id="caughtFx"></div><div id="fxLayer" aria-hidden="true"></div>
     <button id="qualityBtn" type="button" aria-label="画質を切り替える（自動・高・中・低）" onclick="cycleQuality()">画質 自動（高）</button>
     <div id="glLoading"><div class="spin"></div><div>釣り場を読み込み中…</div></div>
     <span class="hudChip" id="fishTitle"></span>
@@ -382,9 +411,9 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228ad"></script>
-<script src="data.js?v=20261228ad"></script>
-<script src="knowledge.js?v=20261228ad"></script>
-<script src="game.js?v=20261228ad"></script>
+<script src="assets-bg.js?v=20261228ae"></script>
+<script src="data.js?v=20261228ae"></script>
+<script src="knowledge.js?v=20261228ae"></script>
+<script src="game.js?v=20261228ae"></script>
 </body>
 </html>

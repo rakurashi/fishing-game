@@ -112,9 +112,10 @@ const OLD_GEAR_MIG={};
 const STARTERS=['rod-starter','reel-starter','fly-starter','tackle-mimizu','tackle-kebari-basic','line-starter'];
 let S;
 try{S=JSON.parse(localStorage.getItem('fishing-save')||'null')}catch(e){S=null}
-const freshSave=()=>({money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[],repairTickets:0,bossRecords:[],catchRecords:[],achievements:{},achFlags:{},achStats:{},achInit:false,presets:{lakeSea:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu'},stream:{flyrod:'fly-starter',line:'line-starter',tackle:'tackle-kebari-basic'}}});
+const freshSave=()=>({money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.35,volBgm:.8,volSfx:1,history:[],repairTickets:0,bossRecords:[],catchRecords:[],achievements:{},achFlags:{},achStats:{},achInit:false,presets:{lakeSea:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu'},stream:{flyrod:'fly-starter',line:'line-starter',tackle:'tackle-kebari-basic'}}});
 if(!S||typeof S!=='object')S=freshSave();
 S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];S.catchRecords=S.catchRecords||[];S.achievements=S.achievements||{};S.achFlags=S.achFlags||{};S.achStats=S.achStats||{};
+if(!S.audioBoosted){S.audioBoosted=1;S.volAmb=Math.min(S.volAmb??.35,.4);S.volBgm=Math.max(S.volBgm??.8,.75);S.volSfx=Math.max(S.volSfx??.95,.95)}
 Object.entries(OLD_FISH_MIG).forEach(([o,n])=>{if(S.dex[o]&&!S.dex[n])S.dex[n]=S.dex[o]});
 S.tank.forEach(t=>{if(OLD_FISH_MIG[t.id])t.id=OLD_FISH_MIG[t.id]});
 S.owned=[...new Set((S.owned||[]).map(id=>OLD_GEAR_MIG[id]||id).filter(id=>gear(id)))];
@@ -158,6 +159,7 @@ function applyServerSave(sv){
   suppressPush=true;
   S={...freshSave(),...sv};
   S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];S.catchRecords=S.catchRecords||[];S.achievements=S.achievements||{};S.achFlags=S.achFlags||{};S.achStats=S.achStats||{};
+if(!S.audioBoosted){S.audioBoosted=1;S.volAmb=Math.min(S.volAmb??.35,.4);S.volBgm=Math.max(S.volBgm??.8,.75);S.volSfx=Math.max(S.volSfx??.95,.95)}
   S.owned=[...new Set((S.owned||[]).filter(id=>gear(id)))];
   STARTERS.forEach(id=>{if(!S.owned.includes(id))S.owned.push(id)});
   ['rod','reel','line','tackle','flyrod'].forEach(k=>{
@@ -346,6 +348,7 @@ function showAchPopup(a){
 function checkAchievements(opts){
   if(!S||typeof S!=='object')return [];
   S.achievements=S.achievements||{};S.achFlags=S.achFlags||{};S.achStats=S.achStats||{};
+if(!S.audioBoosted){S.audioBoosted=1;S.volAmb=Math.min(S.volAmb??.35,.4);S.volBgm=Math.max(S.volBgm??.8,.75);S.volSfx=Math.max(S.volSfx??.95,.95)}
   if(S.money<100&&(S.total>0||S.achInit))S.achFlags.broke=1;
   if(S.tank&&S.tankCap&&S.tank.length>=S.tankCap)S.achFlags.tankFull=1;
   const newly=[];
@@ -419,11 +422,12 @@ const ICONS={
  fish:'<path d="M3 12c3.5-4.5 8-7 12.5-7 2.8 0 5 .8 5.5 1.2-.6 1.8-.6 9.8 0 11.6-.5.4-2.7 1.2-5.5 1.2C11 19 6.5 16.5 3 12Z M15.5 5.5c1.2-1.6 3-2.6 5-2.8-.2 2-1 3.8-2.4 5.2 M7.5 10.2h.01"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||''}</svg>`;
 const NAV_GROUPS=[
- {title:'あそぶ',items:[['title','トップ','home'],['spots','釣り場','pin']]},
+ {title:'あそぶ',items:[['spots','釣り場','pin']]},
  {title:'そなえる',items:[['equip','装備','rod'],['shop','釣具屋','shop']]},
  {title:'ながめる',items:[['dex','図鑑','book'],['tank','水槽','tank'],['ranking','ランキング','trophy'],['achievements','実績','medal']]},
  {title:'その他',items:[['account','アカウント','user'],['manual','マニュアル','manual'],['settings','設定','gear'],['creator','作成者','pen']]}];
-const NAV_ITEMS=NAV_GROUPS.flatMap(g=>g.items);
+const NAV_TOP=['title','トップ','home'];
+const NAV_ITEMS=[NAV_TOP,...NAV_GROUPS.flatMap(g=>g.items)];
 let curScreen='title',curSpot=null,mode='pier',casts=0,phase='idle',hooked=null,gauge=0,gaugeDir=1,fight=null,pending=null,session=null,aimX=0;
 function toast(m){const t=$('#notice');if(!t)return;t.textContent=m;t.style.display='block'}
 function toggleMenu(force){
@@ -451,8 +455,8 @@ function goTop(){
 function renderNav(){
   $('#pcNav').innerHTML=NAV_ITEMS.map(([scr,label,ic])=>
     `<button class="${(scr==='settings'?settingsOpen:curScreen===scr)?'on':'glass-panel'}" ${scr==='settings'?`aria-expanded="${settingsOpen}" data-settings-btn="1"`:''} onclick="navClick('${scr}')">${icon(ic)}${label}</button>`).join('');
-  $('#menu').innerHTML=NAV_GROUPS.map(g=>`<h3>${g.title}</h3>`+g.items.map(([scr,label,ic])=>
-    `<button class="${(scr==='settings'?settingsOpen:curScreen===scr)?'on':'glass-chip'}" ${scr==='settings'?`aria-expanded="${settingsOpen}" data-settings-btn="1"`:''} onclick="navClick('${scr}')">${icon(ic)}${label}</button>`).join('')).join('');
+  const navBtn=([scr,label,ic])=>`<button class="${(scr==='settings'?settingsOpen:curScreen===scr)?'on':'glass-chip'}" ${scr==='settings'?`aria-expanded="${settingsOpen}" data-settings-btn="1"`:''} onclick="navClick('${scr}')">${icon(ic)}${label}</button>`;
+  $('#menu').innerHTML=navBtn(NAV_TOP)+NAV_GROUPS.map(g=>`<h3>${g.title}</h3>`+g.items.map(navBtn).join('')).join('');
 }
 function renderHead(){
   const mc=$('#moneyChip');mc.textContent=yen(S.money);mc.setAttribute('aria-label','所持金 '+yen(S.money));
@@ -657,7 +661,7 @@ function depart(m,cost,n,label){
   S.money-=cost;mode=m;casts=n;session={spot:curSpot,label};
   if(m==='half'||m==='full'||m==='offshore'){S.achFlags=S.achFlags||{};S.achFlags.boat=1}
   if(cost)S.history.unshift({label:curSpot.name+' '+label,amount:-cost,at:Date.now()});
-  save();show('fishing');init3D();setPhase('idle');
+  save();show('fishing');init3D();setPhase('idle');updateAmbient();
   $('#fishTitle').textContent=curSpot.name+'・'+timeBand()+'・'+weather;
   $('#msg').textContent='キャストしよう';updateHUD();
   toast(cost?'乗船料'+yen(cost)+'を支払った':'入場無料で釣行開始');
@@ -675,6 +679,8 @@ function setPhase(p){
   $('#msg').style.display=(p==='gauge'||p==='fight'||p==='circle')?'none':'block';
   const banner=$('#dirBanner');if(banner&&p!=='fight')banner.style.display='none';
   if(p==='fight')updateDragUI();
+  bgmHeatTarget={bite:.75,fight:.55,circle:.85,caught:.3,wait:.18,gauge:.25}[p]??.08;
+  if(p!=='fight')lineTone(0,false);
 }
 let gaugeTimer=null;
 function action(){
@@ -686,6 +692,98 @@ function action(){
   else if(phase==='gauge'){clearInterval(gaugeTimer);castDone()}
   else if(phase==='bite')startFight();
   else if(phase==='circle')circleTap();
+}
+
+/* ================= 釣り演出 ================= */
+const fxLow=()=>S.quality==='low';
+function fxEl(cls,html,ms){
+  const layer=$('#fxLayer');if(!layer)return null;
+  const el=document.createElement('div');el.className=cls;if(html)el.innerHTML=html;
+  layer.appendChild(el);setTimeout(()=>el.remove(),ms||900);return el;
+}
+function splashBurst(n,gold){
+  const layer=$('#fxLayer');if(!layer)return;
+  const count=fxLow()?Math.ceil(n/3):n;
+  for(let i=0;i<count;i++){
+    const d=document.createElement('i');d.className='fxDrop';
+    const ang=Math.random()*Math.PI,sp=70+Math.random()*190;
+    d.style.left=(38+Math.random()*24)+'%';d.style.top=(56+Math.random()*10)+'%';
+    d.style.setProperty('--dx',(Math.cos(ang)*sp*(Math.random()<.5?-1:1))+'px');
+    d.style.setProperty('--dy',(-Math.sin(ang)*sp*.85+90)+'px');
+    if(gold)d.style.background='linear-gradient(180deg,#fff6d8,#e8b44a)';
+    d.style.animationDelay=(Math.random()*.12)+'s';
+    layer.appendChild(d);setTimeout(()=>d.remove(),1000);
+  }
+  fxEl('fxRing','',850);
+}
+function stagePunch(shake){
+  const host=$('#glHost');
+  if(host){host.classList.remove('punch');void host.offsetWidth;host.classList.add('punch')}
+  if(shake){const st=document.querySelector('.stage');
+    if(st){st.classList.remove('shakeFx');void st.offsetWidth;st.classList.add('shakeFx')}}
+}
+function noiseBurst(dur=.35,vol=.5,freq=900){
+  if(!AC||S.sound===false)return;
+  const len=Math.floor(AC.sampleRate*dur),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+  const src=AC.createBufferSource();src.buffer=buf;
+  const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;f.Q.value=.7;
+  const gn=AC.createGain();gn.gain.setValueAtTime(vol,AC.currentTime);
+  gn.gain.exponentialRampToValueAtTime(.001,AC.currentTime+dur);
+  src.connect(f);f.connect(gn);gn.connect(sfxGain);src.start();
+}
+function hitSound(big){
+  noiseBurst(big?.55:.35,big?.8:.5,big?650:900);
+  sfx(big?180:240,.28,'triangle',.55);
+  setTimeout(()=>sfx(big?880:760,.22,'square',.28),60);
+  if(big)setTimeout(()=>{sfx(1174,.3,'square',.3);noiseBurst(.4,.5,1400)},150);
+}
+function hitFx(big){
+  fxEl('fxFlash'+(big?' gold':''),'',500);
+  stagePunch(true);splashBurst(big?46:26,big);hitSound(big);
+}
+const FISH_SIL='<svg class="sil" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2.6 12c3.6-4.7 8.2-7.2 12.7-7.2 2.9 0 5.1.8 5.7 1.2-.7 1.9-.7 10.1 0 12-.6.4-2.8 1.2-5.7 1.2C10.8 19.2 6.2 16.7 2.6 12Z M15.8 5.3c1.2-1.7 3-2.7 5.1-2.9-.2 2.1-1 4-2.5 5.4Z"/></svg>';
+function cutIn(kind){
+  /* 魚影シルエットのみ。正体は明かさない */
+  const boss=kind==='boss';
+  fxEl('cutin'+(boss?' boss':''),
+    `<span style="color:${boss?'#ffd97a':'#bfe6ff'}">${FISH_SIL}</span><span class="ct font-mincho">${boss?'主クラス！':'大物！'}<span class="cs">${boss?'桁違いの引きだ':'重い手応えだ'}</span></span>`,
+    1300);
+  if(S.vibe&&navigator.vibrate)navigator.vibrate(boss?[90,50,90,50,220]:[80,40,140]);
+}
+function fanfare(rare,boss){
+  const base=boss?523:rare?587:659;
+  [1,1.25,1.5,2].forEach((m,i)=>setTimeout(()=>sfx(base*m,.42,'triangle',.42),i*110));
+  if(rare||boss)[2.5,3,4].forEach((m,i)=>setTimeout(()=>sfx(base*m,.55,'triangle',.34),440+i*130));
+  noiseBurst(.5,.35,1800);
+}
+function confettiFx(n){
+  if(fxLow())return;
+  const colors=['#ff5f6d','#ffc371','#f9f871','#47e5bc','#4facfe','#c471f5','#ff8fab'];
+  for(let i=0;i<n;i++){
+    const c=document.createElement('div');c.className='confettiPiece';
+    const sz=6+Math.random()*8;
+    c.style.cssText=`left:${Math.random()*100}vw;width:${sz}px;height:${sz*(0.4+Math.random()*0.9)}px;background:${colors[i%colors.length]};animation-duration:${1.6+Math.random()*1.6}s;animation-delay:${Math.random()*0.4}s`;
+    document.body.appendChild(c);setTimeout(()=>c.remove(),3800);
+  }
+}
+/* テンションで唸る糸の音 */
+let lineOsc=null,lineGain=null;
+function lineTone(tensionRatio,active){
+  if(!AC||S.sound===false){active=false}
+  if(active&&!lineOsc){
+    lineOsc=AC.createOscillator();lineOsc.type='sawtooth';
+    const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=1400;f.Q.value=6;
+    lineGain=AC.createGain();lineGain.gain.value=0;
+    lineOsc.connect(f);f.connect(lineGain);lineGain.connect(sfxGain);lineOsc.start();
+    lineOsc._f=f;
+  }
+  if(lineOsc){
+    const t=AC.currentTime,r=Math.max(0,Math.min(1,tensionRatio));
+    lineOsc.frequency.setTargetAtTime(320+r*980,t,.06);
+    lineOsc._f.frequency.setTargetAtTime(900+r*1900,t,.06);
+    lineGain.gain.setTargetAtTime(active?Math.max(0,r-.25)*.16:0,t,.08);
+  }
 }
 let biteState=null;
 function castDone(){
@@ -715,7 +813,7 @@ function castDone(){
       sfx(900,.08,'sine',.12)}
     if(b.prog>=(b.isLure?b.biteAt:1)&&(!b.isLure||b.willHit)){clearInterval(iv);hooked=pickFish(b.crit);setPhase('bite');
       $('#msg').textContent=b.isFly?'ライズ！毛バリが消えた！':b.isLure?'ガツン！手応え！':'ウキが沈んだ！本アタリ！';
-      sfx(1200,.2,'square',.2);if(S.vibe&&navigator.vibrate)navigator.vibrate([80,40,120]);
+      hitFx(!!(hooked&&(hooked.boss||hooked.rarity>=4)));if(S.vibe&&navigator.vibrate)navigator.vibrate([80,40,120]);
       setTimeout(()=>{if(phase==='bite'){toast('逃げられた…');setPhase('idle')}},1400)}
     if(b.isLure&&b.prog>1.4){clearInterval(iv);toast(b.turned?'見切られた。投げ直し':'反応なし。巻き切った。投げ直し');setPhase('idle')}
   },100);
@@ -795,8 +893,11 @@ function startFight(){
     startedAt:now,fatigueMsgShown:false,staminaMsgShown:false,dangerWarned:false,autoDragAt:0};
   setPhase('fight');updateDragUI();
   $('#msg').textContent=boss?'主が現れた！桁違いに重い引きだ…慎重に寄せろ！':(size>=70||hooked.power>=8?'魚影が大きい…大物の気配！':size>=40||hooked.power>=6?'魚影はそこそこ大きい。何が来る？':size>=20?'魚影が見えてきた。まだ正体は分からない。':'魚影は小さめ。何がかかっているんだろう。');
-  if(boss){document.body.style.transition='filter .2s';document.body.style.filter='brightness(.55)';
-    setTimeout(()=>document.body.style.filter='',900)}
+  const bigFish=boss||hooked.rarity>=4||size>=hooked.max*.85||hooked.power>=8;
+  hitFx(bigFish);
+  if(boss)cutIn('boss');else if(bigFish)cutIn('big');
+  if(boss){document.body.style.transition='filter .2s';document.body.style.filter='brightness(.7)';
+    setTimeout(()=>document.body.style.filter='',700)}
 }
 function doEscape(reason){
   S.achStats=S.achStats||{};S.achStats.escapes=(S.achStats.escapes||0)+1;
@@ -805,6 +906,7 @@ function doEscape(reason){
   const text={linebreak:'糸が切れた！テンションをかけすぎた。',slack:'緩みすぎて針が外れた…',landing:'取り込みで暴れて逃げられた…あと一歩だった。'}[reason]||'逃げられた…';
   if(fight)fight.holding=false;
   wear();toast(text);$('#msg').textContent=text;setPhase('idle');
+  splashBurst(18,false);noiseBurst(.4,.4,500);[660,494,330].forEach((fr,i)=>setTimeout(()=>sfx(fr,.3,'triangle',.3),i*130));
   if(S.vibe&&navigator.vibrate)navigator.vibrate([240,90,240]);
 }
 const DRAG_LABEL=['','ゆるゆる','弱め','標準','強め','ガチガチ'];
@@ -875,7 +977,10 @@ setInterval(()=>{
     f.nextRun=f.runUntil+Math.max(900,2600-power*130)*(.7+Math.random()*.7);
   }
   if(now>=f.runUntil)f.dir=0;
+  if(struggling&&!f.wasStruggling){splashBurst(16,!!boss);stagePunch(true);noiseBurst(.3,.45,700);sfx(150,.22,'triangle',.4)}
   f.struggling=struggling;f.wasStruggling=struggling;f.tickCount++;
+  lineTone(f.tension/limit,f.holding||struggling);
+  bgmHeatTarget=.5+(f.tension/limit)*.5;
   const lean=dragX>26/60?1:dragX<-26/60?-1:0;
   const leanCorrect=f.dir!==0&&lean===f.dir,leanWrong=f.dir!==0&&lean===-f.dir;
   const leanTension=leanCorrect?.52:leanWrong?1.28:f.dir!==0?.92:1;
@@ -968,6 +1073,7 @@ function startCircle(){
   landing={misses:landing?landing.misses:0,angle:(zoneCenter+140+Math.random()*80)%360,
     zoneCenter,zoneDeg:diff.zoneDeg,niceDeg:diff.niceDeg,speed:diff.needleDegPerSec,laps:0};
   needle=landing.angle;
+  splashBurst(30,!!BOSS_FIGHT[hooked.id]);stagePunch(false);noiseBurst(.45,.55,800);sfx(988,.25,'square',.3);
   const C=527.8,z=$('#circleZone'),n=$('#circleNice');
   z.setAttribute('stroke-dasharray',`${landing.zoneDeg/360*C} ${C}`);
   z.setAttribute('transform',`rotate(${landing.zoneCenter-landing.zoneDeg/2-90} 100 100)`);
@@ -1159,7 +1265,7 @@ function land(bonus){
   if(isNew)chips.push('図鑑に新規登録！');
   $('#catchBody').innerHTML=`
     <h2 class="screenTitle font-mincho">${head}</h2>
-    <div class="fishArt ${hooked.boss?'boss-frame':''}" style="margin-top:1rem;padding:1rem;border-radius:1.5rem">${fishImgHTML(hooked)}</div>
+    <div class="fishArt catchPop ${hooked.boss?'boss-frame bossGlowFx':hooked.rarity>=4?'rareGlow':''}" style="margin-top:1rem;padding:1rem;border-radius:1.5rem">${(hooked.boss||hooked.rarity>=4)&&!fxLow()?'<div class="catchRays"></div>':''}${fishImgHTML(hooked)}</div>
     <p class="stars" style="font-size:1rem">${'★'.repeat(hooked.rarity)}<span class="off">${'★'.repeat(5-hooked.rarity)}</span> ${RARITY_LABEL[hooked.rarity]}${hooked.boss?' <span class="badge badgeGold">主クラス</span>':''}</p>
     <h3 class="font-mincho" style="margin:.25rem 0;font-size:2rem;font-weight:900">${hooked.name}</h3>
     <p>${fight.size.toFixed(1)}cm・売値 <b class="gold">${yen(price)}</b>${bonus>1?'（取り込みボーナス込み）':''}</p>
@@ -1172,7 +1278,8 @@ function land(bonus){
       <button class="btn glass-chip" style="flex:1;padding:.75rem;font-size:1rem;font-weight:700" onclick="shareCatchImage(this)" aria-label="釣果のシェア画像を作って共有する">画像でシェア</button>
     </div>
     <p class="dim" style="font-size:.8125rem">水槽で育てると売値は釣った時の+5%まで上がる。図鑑にはどちらでも記録される。<br>選択前に閉じたり更新したりすると、自動で売ったことになる。放流はない。</p>`;
-  show('catch');sfx(hooked.boss?520:880,.35,'triangle',.3);
+  show('catch');fanfare(hooked.rarity>=4,hooked.boss);
+  if(hooked.boss)confettiFx(90);else if(hooked.rarity>=4)confettiFx(45);
   if(S.vibe&&navigator.vibrate)navigator.vibrate(hooked.boss?[120,60,200]:120);
 }
 function sellPending(auto){
@@ -2119,11 +2226,11 @@ function renderSettings(){
     <label class="f" style="display:flex;align-items:center;justify-content:space-between">
       <span style="margin:0">バイブレーション（対応端末のみ）</span>
       <input type="checkbox" aria-label="バイブレーションのオンオフ" ${S.vibe?'checked':''} style="width:1.25rem;height:1.25rem;accent-color:#d64533" onchange="S.vibe=this.checked;save()"></label>
-    ${[['volAmb','環境音（水・風・鳥）'],['volBgm','BGM（控えめ）'],['volSfx','効果音（アタリ・ドラグ等）']].map(([id,label])=>`
+    ${[['volBgm','BGM'],['volSfx','効果音（アタリ・ドラグ等）'],['volAmb','環境音（水・風・鳥・船）']].map(([id,label])=>`
     <label class="f"><span style="display:flex;justify-content:space-between"><span>${label}</span><span style="color:var(--dim)">${Math.round((S[id]??0.5)*100)===0?'オフ':Math.round((S[id]??0.5)*100)+'%'}</span></span>
       <input type="range" min="0" max="1" step=".01" value="${S[id]??0.5}" aria-label="${label}の音量"
         oninput="S.${id}=+this.value;save();applyVolumes()" onchange="renderSettings()"></label>`).join('')}
-    <p class="sub" style="margin-top:.75rem;font-size:.75rem;line-height:1.625">環境音は釣り場で変わる（湖は水音と鳥、海は波、渓流はせせらぎ、船上は波と船の軋み）。音は最初のタップ以降に始まる。音量はこの端末に保存される。</p>`;
+    <p class="sub" style="margin-top:.75rem;font-size:.75rem;line-height:1.625">環境音は釣り場で変わる（湖は水音と鳥、海は波、渓流はせせらぎ、船上はエンジン音・船体に当たる波・きしみ）。ファイト中はBGMと糸の音が盛り上がる。音は最初のタップ以降に始まる。音量はこの端末に保存される。</p>`;
   renderNav();
 }
 function renderCreator(){
@@ -2212,7 +2319,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ac');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ae');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
@@ -2243,13 +2350,14 @@ async function init3D(){
   }catch(e){console.error('3D init error',e);glFallback()}
 }
 /* ================= 音 ================= */
-let AC=null,ambGain,bgmGain,sfxGain,bgmTimer=null;
+let AC=null,ambGain,bgmGain,sfxGain,bgmTimer=null,bgmHeat=0,bgmHeatTarget=.08;
+let ambFilter=null,ambLfo=null,ambLfoGain=null,boatNodes=null,creakTimer=null;
 function applyVolumes(){
   if(!AC)return;
   const on=S.sound!==false?1:0;
-  ambGain.gain.value=on*(S.volAmb??.7)*.5;
-  bgmGain.gain.value=on*(S.volBgm??.25)*.18;
-  sfxGain.gain.value=on*(S.volSfx??.8);
+  ambGain.gain.value=on*(S.volAmb??.35)*.34;
+  bgmGain.gain.value=on*(S.volBgm??.8)*.55;
+  sfxGain.gain.value=on*(S.volSfx??1);
 }
 function initAudio(){
   if(AC)return;
@@ -2262,20 +2370,101 @@ function initAudio(){
     const len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
     let last=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;last=(last+.02*w)/1.02;d[i]=last*3.2}
     const src=AC.createBufferSource();src.buffer=buf;src.loop=true;
-    const filt=AC.createBiquadFilter();filt.type='lowpass';
-    filt.frequency.value=curSpot&&curSpot.kind==='stream'?1400:curSpot&&curSpot.kind==='sea'?700:450;
-    const lfo=AC.createOscillator(),lg=AC.createGain();
-    lfo.frequency.value=curSpot&&curSpot.kind==='sea'?.12:.05;lg.gain.value=.18;
-    const ag=AC.createGain();ag.gain.value=.55;lfo.connect(lg);lg.connect(ag.gain);
-    src.connect(filt);filt.connect(ag);ag.connect(ambGain);src.start();lfo.start();
-    const chords=[[261,329,392],[220,261,329],[174,220,261],[196,246,293]];let ci=0;
-    const playChord=()=>{if(!AC)return;chords[ci++%4].forEach(fr=>{
-      const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=fr;
-      g.gain.setValueAtTime(0,AC.currentTime);g.gain.linearRampToValueAtTime(.16,AC.currentTime+1.2);
-      g.gain.linearRampToValueAtTime(0,AC.currentTime+4.4);
-      o.connect(g);g.connect(bgmGain);o.start();o.stop(AC.currentTime+4.6)})};
-    playChord();bgmTimer=setInterval(playChord,4600);
+    ambFilter=AC.createBiquadFilter();ambFilter.type='lowpass';ambFilter.frequency.value=450;
+    ambLfo=AC.createOscillator();ambLfoGain=AC.createGain();
+    ambLfo.frequency.value=.05;ambLfoGain.gain.value=.18;
+    const ag=AC.createGain();ag.gain.value=.55;ambLfo.connect(ambLfoGain);ambLfoGain.connect(ag.gain);
+    src.connect(ambFilter);ambFilter.connect(ag);ag.connect(ambGain);src.start();ambLfo.start();
+    /* BGM：コード進行＋ベース＋アルペジオ。ファイトで熱くなる */
+    const PROG=[[110,220,261.6,329.6],[87.3,174.6,220,261.6],[130.8,196,261.6,329.6],[98,196,246.9,293.7]];
+    const ARP=[1,2,3,2,1,2,3,4,3,2,1,2,3,2,1,0];
+    let step=0;
+    const note=(fr,dur,type,vol,when=0)=>{const o=AC.createOscillator(),gn=AC.createGain();
+      o.type=type;o.frequency.value=fr;const t0=AC.currentTime+when;
+      gn.gain.setValueAtTime(0,t0);gn.gain.linearRampToValueAtTime(vol,t0+.02);
+      gn.gain.exponentialRampToValueAtTime(.001,t0+dur);
+      o.connect(gn);gn.connect(bgmGain);o.start(t0);o.stop(t0+dur+.05)};
+    const tickBgm=()=>{
+      if(!AC)return;
+      bgmHeat+=(bgmHeatTarget-bgmHeat)*.08;
+      const bar=Math.floor(step/16)%4,s=step%16,ch=PROG[bar],heat=bgmHeat;
+      if(s===0)ch.slice(1).forEach(fr=>note(fr,2.6,'triangle',.10+heat*.05));
+      if(s%4===0)note(ch[0],.5,'sine',.34+heat*.22);
+      if(heat>.35&&s%4===2)note(ch[0]*1.5,.3,'sine',.22);
+      const ai=ARP[s];
+      if(ai>0&&(heat>.18||s%2===0))note(ch[ai]*(heat>.65?2:1),.34,heat>.5?'square':'triangle',.07+heat*.09);
+      if(heat>.55&&s%2===1)noiseBurstBgm();
+      step++;
+      bgmTimer=setTimeout(tickBgm,heat>.5?138:heat>.25?172:215);
+    };
+    const noiseBurstBgm=()=>{ /* ハイハット代わり（BGM側へ） */
+      const len=Math.floor(AC.sampleRate*.05),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+      for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+      const src=AC.createBufferSource();src.buffer=buf;
+      const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=6000;
+      const gn=AC.createGain();gn.gain.value=.10;
+      src.connect(f);f.connect(gn);gn.connect(bgmGain);src.start();
+    };
+    tickBgm();
+    updateAmbient();
   }catch(e){}
+}
+
+/* 環境音を場所・船/桟橋/渓流で切り替える。船はエンジン＋船体に当たる波＋きしみ */
+function updateAmbient(){
+  if(!AC||!ambFilter)return;
+  const onBoat=mode==='half'||mode==='full'||mode==='offshore';
+  const kind=curSpot?curSpot.kind:'lake',t=AC.currentTime;
+  ambFilter.frequency.setTargetAtTime(onBoat?520:kind==='stream'?1400:kind==='sea'?700:450,t,.6);
+  if(ambLfo)ambLfo.frequency.setTargetAtTime(onBoat?.16:kind==='sea'?.12:.05,t,.6);
+  if(ambLfoGain)ambLfoGain.gain.setTargetAtTime(onBoat?.30:.18,t,.6);
+  if(onBoat&&!boatNodes){
+    const g=AC.createGain();g.gain.value=0;g.connect(ambGain);
+    /* エンジン：低いうなり＋回転の脈動 */
+    const eng=AC.createOscillator();eng.type='sawtooth';eng.frequency.value=52;
+    const eng2=AC.createOscillator();eng2.type='sine';eng2.frequency.value=104;
+    const engF=AC.createBiquadFilter();engF.type='lowpass';engF.frequency.value=220;
+    const engG=AC.createGain();engG.gain.value=.5;
+    const pulse=AC.createOscillator();pulse.frequency.value=8.5;
+    const pulseG=AC.createGain();pulseG.gain.value=.16;
+    pulse.connect(pulseG);pulseG.connect(engG.gain);
+    eng.connect(engF);eng2.connect(engF);engF.connect(engG);engG.connect(g);
+    /* 波が船体に当たる音：帯域ノイズが周期的に寄せる */
+    const len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+    const hull=AC.createBufferSource();hull.buffer=buf;hull.loop=true;
+    const hullF=AC.createBiquadFilter();hullF.type='bandpass';hullF.frequency.value=420;hullF.Q.value=.8;
+    const hullG=AC.createGain();hullG.gain.value=.16;
+    const swell=AC.createOscillator();swell.frequency.value=.14;
+    const swellG=AC.createGain();swellG.gain.value=.13;
+    swell.connect(swellG);swellG.connect(hullG.gain);
+    hull.connect(hullF);hullF.connect(hullG);hullG.connect(g);
+    eng.start();eng2.start();pulse.start();hull.start();swell.start();
+    boatNodes={g,osc:[eng,eng2,pulse,hull,swell]};
+    g.gain.setTargetAtTime(.5,t,1.2);
+    /* きしみ：時々ギシッと鳴る */
+    const creak=()=>{
+      if(!boatNodes)return;
+      if(S.sound!==false&&curScreen==='fishing'){
+        const o=AC.createOscillator(),gn=AC.createGain(),f=AC.createBiquadFilter();
+        o.type='sawtooth';const f0=180+Math.random()*160,t0=AC.currentTime;
+        o.frequency.setValueAtTime(f0,t0);
+        o.frequency.linearRampToValueAtTime(f0*(1.3+Math.random()*.5),t0+.16);
+        o.frequency.linearRampToValueAtTime(f0*.9,t0+.34);
+        f.type='bandpass';f.frequency.value=900;f.Q.value=9;
+        gn.gain.setValueAtTime(0,t0);gn.gain.linearRampToValueAtTime(.05,t0+.1);
+        gn.gain.linearRampToValueAtTime(0,t0+.38);
+        o.connect(f);f.connect(gn);gn.connect(ambGain);o.start(t0);o.stop(t0+.42);
+      }
+      creakTimer=setTimeout(creak,3500+Math.random()*6000);
+    };
+    creakTimer=setTimeout(creak,1800);
+  }else if(!onBoat&&boatNodes){
+    const bn=boatNodes;boatNodes=null;
+    if(creakTimer){clearTimeout(creakTimer);creakTimer=null}
+    bn.g.gain.setTargetAtTime(0,t,.5);
+    setTimeout(()=>{bn.osc.forEach(o=>{try{o.stop()}catch(e){}});try{bn.g.disconnect()}catch(e){}},1600);
+  }
 }
 document.addEventListener('pointerdown',()=>{initAudio();if(AC&&AC.state==='suspended')AC.resume()});
 function sfx(fr,dur=.15,type='sine',vol=.3){

@@ -2428,17 +2428,17 @@ function Scene3D(props) {
         spawnRipple(w, a.rigPos.x, a.rigPos.z, 1.5, 1.3, 0.7);
       }
       if (phase === "bite") {
-        spawnSplash(w, a.rigPos, isLure ? 30 : 16, isLure ? 1 : 0.6);
+        spawnSplash(w, a.rigPos, isLure ? 54 : 34, isLure ? 1.35 : 0.9);
         spawnRipple(w, a.rigPos.x, a.rigPos.z, 2.2, 1.2, 0.75);
-        a.shake = Math.max(a.shake, 0.35);
+        a.shake = Math.max(a.shake, 0.6);
       }
       if (phase === "fight" && prev !== "landing") {
-        spawnSplash(w, a.rigPos, 42, 1.25);
-        a.shake = Math.max(a.shake, 0.6);
+        spawnSplash(w, a.rigPos, 76, 1.6);
+        a.shake = Math.max(a.shake, 0.9);
       }
       if (phase === "caught") {
         const pos = new THREE.Vector3(-0.6, 0, -5.5);
-        spawnSplash(w, pos, 90, 1.9);
+        spawnSplash(w, pos, 130, 2.3);
         spawnRipple(w, pos.x, pos.z, 4.2, 2, 0.8);
         a.shake = Math.max(a.shake, 0.5);
       }
@@ -2453,7 +2453,7 @@ function Scene3D(props) {
     a.prevFake = p.fakeDip;
     a.fakeDipT += dt;
     const tensionN = clamp(p.tension / 100, 0, 1);
-    const bendTarget = phase === "fight" || phase === "landing" ? tensionN : phase === "bite" ? isLure ? 0.72 : 0.5 : phase === "waiting" && isLure && p.holding ? 0.24 : phase === "casting" ? 0.78 : phase === "gauge" ? 0.48 : phase === "caught" ? 0.35 : 0.1;
+    const bendTarget = phase === "fight" || phase === "landing" ? Math.min(1.18, tensionN * 1.18) : phase === "bite" ? isLure ? 0.98 : 0.82 : phase === "waiting" && isLure && p.holding ? 0.24 : phase === "casting" ? 0.78 : phase === "gauge" ? 0.48 : phase === "caught" ? 0.35 : 0.1;
     a.bend = lerp(a.bend, bendTarget, Math.min(1, dt * (phase === "casting" ? 14 : 7)));
     const swingTarget = phase === "gauge" ? -0.62 : phase === "casting" ? 0.34 : 0;
     a.swing = lerp(a.swing, swingTarget, Math.min(1, dt * (phase === "casting" ? 16 : phase === "gauge" ? 5 : 4)));
@@ -2598,11 +2598,27 @@ function Scene3D(props) {
         w.goldRing.scale.set(pulse, pulse, 1);
       }
       a.splashTimer -= dt;
+      const splashEvery = qualityRef.current.level === 0 ? 0.3 : 0.15;
       if (p.struggling && a.splashTimer <= 0) {
-        a.splashTimer = 0.28;
-        spawnSplash(w, new THREE.Vector3(fishX, 0, fishZ), 18, 0.75 + sizeScale * 0.4);
-        spawnRipple(w, fishX, fishZ, 2.4 * sizeScale, 1.3, 0.6);
-        a.shake = Math.max(a.shake, 0.22);
+        a.splashTimer = splashEvery;
+        spawnSplash(w, new THREE.Vector3(fishX, 0, fishZ), qualityRef.current.level === 0 ? 14 : 32, 1 + sizeScale * 0.55);
+        spawnRipple(w, fishX, fishZ, 2.8 * sizeScale, 1.3, 0.7);
+        a.shake = Math.max(a.shake, 0.38);
+      }
+      /* 取り込み：魚影が水面を割って跳ねる */
+      if (phase === "landing") {
+        const cyc = (a.phaseT % 1.15) / 1.15;
+        const leap = Math.sin(cyc * Math.PI);
+        w.shadow.position.y = 0.035 + leap * leap * 1.25 * sizeScale;
+        w.shadow.rotation.x = -leap * 0.85;
+        if (cyc < dt / 1.15 + 0.02 && a.splashTimer <= 0) {
+          a.splashTimer = 0.5;
+          spawnSplash(w, new THREE.Vector3(fishX, 0, fishZ), 44, 1.5);
+          spawnRipple(w, fishX, fishZ, 3.4 * sizeScale, 1.4, 0.8);
+          a.shake = Math.max(a.shake, 0.45);
+        }
+      } else {
+        w.shadow.rotation.x = 0;
       }
     } else {
       w.shadow.visible = false;
@@ -2682,8 +2698,8 @@ function Scene3D(props) {
     w.camera.lookAt(a.lookX, phase === "gauge" ? 1.55 : 0.8, -26);
     if (onBoat && !a.reduced)
       w.camera.rotation.z += Math.sin(t * 0.75 + 0.6) * 0.012;
-    const fovTarget = phase === "bite" ? 54 : phase === "waiting" ? 58 - approach * 3 : phase === "landing" ? 55 : phase === "fight" ? 58 - fightT * 5 : phase === "caught" ? 57 : phase === "gauge" ? 60 : phase === "casting" ? 63 : 62;
-    a.fov = lerp(a.fov, fovTarget, Math.min(1, dt * 3.2));
+    const fovTarget = phase === "bite" ? 48 : phase === "waiting" ? 58 - approach * 3 : phase === "landing" ? 55 : phase === "fight" ? 57 - fightT * 7 : phase === "caught" ? 57 : phase === "gauge" ? 60 : phase === "casting" ? 63 : 62;
+    a.fov = lerp(a.fov, fovTarget, Math.min(1, dt * (phase === "bite" || phase === "fight" ? 6.5 : 3.2)));
     if (Math.abs(w.camera.fov - a.fov) > 0.01) {
       w.camera.fov = a.fov;
       w.camera.updateProjectionMatrix();
