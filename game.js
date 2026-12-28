@@ -1118,34 +1118,51 @@ async function doReset(){
   }
   localStorage.removeItem('fishing-save');localStorage.removeItem('fishing-save-chosen');location.reload();
 }
+let equipSummaryOpen={};
+function toggleEquipSummary(key){
+  equipSummaryOpen[key]=!equipSummaryOpen[key];
+  const d=document.getElementById('equipSummary-'+key);
+  if(d)d.style.display=equipSummaryOpen[key]?'block':'none';
+  const c=document.getElementById('equipChevron-'+key);
+  if(c)c.textContent=equipSummaryOpen[key]?'▲':'▼';
+  const b=document.getElementById('equipToggle-'+key);
+  if(b)b.setAttribute('aria-expanded',equipSummaryOpen[key]?'true':'false');
+}
 function renderEquip(cat){
   equipCat=cat;
   const owned=GEAR.filter(g=>g.cat===cat&&S.owned.includes(g.id));
   const total=S.owned.length;
-  const summary=[['装備中の竿',gear(S.equip.rod)],['装備中のリール',gear(S.equip.reel)],['装備中の糸',gear(S.equip.line)]];
-  const fly=gear(S.equip.flyrod),tackle=gear(S.equip.tackle);
+  const summary=[['rod','装備中の竿',gear(S.equip.rod)],['reel','装備中のリール',gear(S.equip.reel)],['line','装備中の糸',gear(S.equip.line)],['flyrod','装備中のフライロッド（渓流用）',gear(S.equip.flyrod)],['tackle','装備中の餌・ルアー・毛バリ',gear(S.equip.tackle)]];
   $('#equip').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">装備</h2>
   <p class="sub">購入した釣り具の一覧（${total}点）。装備の変更ができる。耐久が減った竿・リール・毛バリ竿・糸は釣具屋で修理（糸は巻き替え）できる。修理チケット ${S.repairTickets}枚（使うと修理が無料）。不要な装備は「売る」ボタンで売却できる（売値は定価の70%×耐久率、装備中と入門セットは売れない）。</p>
   <div class="glass-panel panel" style="margin-top:.75rem">
-    <div class="grid" style="margin-top:0;grid-template-columns:1fr" id="equipSummary">
-    ${summary.map(([label,g])=>`<div>
-      <p style="margin:0;font-size:.75rem;font-weight:900;letter-spacing:.08em;color:var(--dim)">${label}</p>
-      <div style="display:flex;gap:.75rem;align-items:flex-start;margin-top:.375rem">
-        <div style="width:6rem;height:4rem;flex:0 0 auto;border:1px solid var(--border);border-radius:1rem;overflow:hidden">${itemArtHTML(g,'art')}</div>
-        <div style="min-width:0;flex:1">${badgesHTML(g,true)}
-          <p class="font-mincho" style="margin:.25rem 0 0;font-size:1rem;font-weight:900">${esc(g.name)}</p>
-          ${statsHTML(g)}${durabilityHTML(g)}
+    <div id="equipSummary">
+    ${summary.map(([key,label,g],i)=>{const open=!!equipSummaryOpen[key];return `<div style="${i?'border-top:1px solid var(--border);':''}">
+      <button type="button" id="equipToggle-${key}" class="btn" aria-expanded="${open}" aria-controls="equipSummary-${key}" aria-label="${label}の詳細を${open?'閉じる':'開く'}" onclick="toggleEquipSummary('${key}')" style="display:flex;align-items:center;gap:.625rem;width:100%;padding:.5rem .25rem;background:none;border:none;color:inherit;text-align:left;cursor:pointer">
+        <span style="width:3.5rem;height:2.25rem;flex:0 0 auto;border:1px solid var(--border);border-radius:.625rem;overflow:hidden;display:block">${itemArtHTML(g,'art')}</span>
+        <span style="min-width:0;flex:1">
+          <span style="display:block;font-size:.6875rem;font-weight:900;letter-spacing:.08em;color:var(--dim)">${label}</span>
+          <span class="font-mincho" style="display:block;font-size:.9375rem;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.name)}</span>
+        </span>
+        ${g.cat!=='tackle'?`<span style="flex:0 0 auto;font-size:.6875rem;font-weight:700;color:${(S.dur[g.id]??100)<=0?'#ff7a66':(S.dur[g.id]??100)<50?'#e8b44a':'var(--dim)'}">耐久 ${S.dur[g.id]??100}/100</span>`:''}
+        <span id="equipChevron-${key}" aria-hidden="true" style="flex:0 0 auto;font-size:.75rem;color:var(--dim)">${open?'▲':'▼'}</span>
+      </button>
+      <div id="equipSummary-${key}" style="display:${open?'block':'none'};padding:.25rem .25rem .75rem">
+        <div style="display:flex;gap:.75rem;align-items:flex-start">
+          <div style="width:6rem;height:4rem;flex:0 0 auto;border:1px solid var(--border);border-radius:1rem;overflow:hidden">${itemArtHTML(g,'art')}</div>
+          <div style="min-width:0;flex:1">${badgesHTML(g,true)}
+            <p class="font-mincho" style="margin:.25rem 0 0;font-size:1rem;font-weight:900">${esc(g.name)}</p>
+            ${statsHTML(g)}${durabilityHTML(g)}
+          </div>
         </div>
-      </div></div>`).join('')}
+      </div></div>`}).join('')}
     </div>
-    <p style="margin:.75rem 0 0;border-top:1px solid var(--border);padding-top:.5rem;font-size:.75rem;font-weight:700;color:var(--dim)">渓流用：${esc(fly.fullName)} ／ 餌・毛バリ：${esc(tackle.name)}（${waterBadge(tackle)[0]}）</p>
   </div>
   <p style="margin:.75rem 0 0;font-size:.875rem;font-weight:700;color:#bfe3f2">フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。釣り場に合わない餌・毛バリのままだと出発できないので、準備画面で付け替えよう。</p>
   ${tabsHTML(cat,'renderEquip',true)}
   <div class="grid grid3" role="tabpanel">${owned.length?owned.map(g=>itemCardHTML(g,'equip')).join(''):`<p class="glass-panel panel" style="font-size:.875rem;font-weight:700;color:var(--dim)">${cat==='flyrod'?'フライロッド':SHOP_TABS.find(t=>t[0]===cat)[1]}はまだ持っていない。釣具屋で買おう。</p>`}</div>
   <button class="btn btnRed btnBlock" style="margin-top:1.5rem;padding:.875rem" onclick="show('shop')">釣具屋で新しい道具を見る・修理する</button>`;
-  const es=$('#equipSummary');if(innerWidth>=640)es.style.gridTemplateColumns='repeat(3,1fr)';
   renderHead();
 }
 /* 装備変更モーダル（準備画面から、原本EquipPicker準拠） */
