@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228ba">
+<link rel="stylesheet" href="theme.css?v=20261228bb">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -38,10 +38,12 @@ header{position:relative;z-index:20;display:flex;flex-wrap:wrap;align-items:cent
 #menu button.on{background:var(--accent);color:#fff}
 .brandPc{display:none}
 /* PC: 上部を1本のメニューバーに。左にタイトル＋ステータス、右にナビ横並び。
-   バーは本文(64rem)より広く取り、本文幅は従来通り中央に保つ。 */
+   バーは本文(64rem)より広く取り、本文幅は従来通り中央に保つ。
+   mainにはwidth:100%必須。釣り画面は.wrapがflex縦並びのため、
+   横margin:autoだけだとmainの幅が内容（チップ）まで縮み、ステージが細い縦棒になる。 */
 @media(min-width:1024px){
  .wrap{max-width:97.5rem}
- main,#notice{max-width:64rem;margin-left:auto;margin-right:auto}
+ main,#notice{width:100%;max-width:64rem;margin-left:auto;margin-right:auto}
  header{position:sticky;top:.5rem;flex-wrap:wrap;gap:.35rem .75rem;margin-top:.5rem;padding:.45rem .8rem;border:1px solid var(--border);border-radius:1rem;background:linear-gradient(160deg,rgba(13,42,70,.92),rgba(6,24,44,.9));box-shadow:0 14px 34px rgba(2,10,20,.5),inset 0 1px 0 rgba(255,255,255,.09);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
  .brandPc{display:flex;align-items:center;gap:.5rem;font-weight:900;font-size:1rem;letter-spacing:.04em;white-space:nowrap}
  .brandPc:before{content:"";width:.28rem;height:1.15rem;border-radius:99px;background:linear-gradient(180deg,var(--accent),var(--gold))}
@@ -195,10 +197,10 @@ header{position:relative;z-index:20;display:flex;flex-wrap:wrap;align-items:cent
 body.fishing-mode{height:100dvh;overflow:hidden;overscroll-behavior:none}
 body.fishing-mode .wrap{height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) max(.75rem,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(.75rem,env(safe-area-inset-left))}
 body.fishing-mode header{flex:0 0 auto}
-body.fishing-mode main{flex:1 1 auto;min-height:0;display:flex}
+body.fishing-mode main{flex:1 1 auto;min-height:0;display:flex;width:100%}
 #fishing{padding:0}
-#fishing.active{display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
-.stage{position:relative;flex:1 1 auto;min-height:0;border-radius:1.6rem;overflow:hidden;border:1px solid var(--border);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 25px 50px rgba(2,10,20,.5)}
+#fishing.active{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;width:100%;min-width:0}
+.stage{position:relative;flex:1 1 auto;min-height:0;width:100%;min-width:0;border-radius:1.6rem;overflow:hidden;border:1px solid var(--border);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 25px 50px rgba(2,10,20,.5)}
 body.fishing-mode #actionBtn{flex:0 0 auto;margin-bottom:.25rem}
 #glHost{position:absolute;inset:0}
 #glHost canvas{width:100%;height:100%;display:block}
@@ -478,10 +480,10 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228ba"></script>
-<script src="data.js?v=20261228ba"></script>
-<script src="knowledge.js?v=20261228ba"></script>
-<script src="i18n.js?v=20261228ba"></script>
-<script src="game.js?v=20261228ba"></script>
+<script src="assets-bg.js?v=20261228bb"></script>
+<script src="data.js?v=20261228bb"></script>
+<script src="knowledge.js?v=20261228bb"></script>
+<script src="i18n.js?v=20261228bb"></script>
+<script src="game.js?v=20261228bb"></script>
 </body>
 </html>
