@@ -999,7 +999,55 @@ function gacha(n){
   }
   const news=results.filter(r=>!r.dup),dups=n-news.length;
   S.history.unshift({label:'装備ガチャ'+(n===10?' 10連':'')+(n===1?'（'+results[0].g.fullName+(results[0].dup?'・被り→修理チケット':'')+'）':'（新規'+news.length+'点・修理チケット'+dups+'枚）'),amount:-cost,at:Date.now()});
-  save();renderShop(shopCat);showGachaResult(results);
+  save();renderShop(shopCat);playGachaAnim(results,()=>showGachaResult(results));
+}
+/* ガチャ演出：カプセルが落ちて揺れ、レア度の色（入門=青/中級=銀/上級=金/旗艦・マグロ=虹）で光って開く。タップでスキップ。 */
+const GACHA_COLORS={1:['#8fd0ff','#4facfe','#1d6fb8'],2:['#ffffff','#cfd8e3','#7d8ea3'],3:['#ffe9a8','#e8b44a','#a8741a'],4:null,5:null};
+/* 被りの旗艦・マグロは虹で煽らない（金止まり）。新規の時だけ虹。 */
+const gachaTeaseRank=r=>(r.dup&&r.g.rank>=4)?3:r.g.rank;
+function playGachaAnim(results,done){
+  if(document.querySelector('.gachaStage'))return done();
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const best=Math.max(...results.map(gachaTeaseRank));
+  const stage=document.createElement('div');stage.className='gachaStage';
+  stage.setAttribute('role','dialog');stage.setAttribute('aria-label','装備ガチャ演出中。タップでスキップ');
+  const capSize=results.length===1?'8.5rem':'4.6rem';
+  const caps=results.map((r,i)=>{
+    const rank=gachaTeaseRank(r),c=GACHA_COLORS[rank],rb=rank>=4;
+    const vars=rb?'--gc:#ffd76d':`--gcL:${c[0]};--gc:${c[1]};--gcD:${c[2]}`;
+    return `<div class="gachaCapWrap" style="--cap:${capSize};${vars}"><div class="gachaAura ${rb?'rainbow':''}" style="animation-delay:${i*0.09+0.55}s,${i*0.09+0.55}s"></div><div class="gachaCapGlow ${rb?'rainbow':''}" style="animation-delay:${i*0.09+0.6}s"></div><div class="gachaCap ${rb?'rainbow':''}" style="animation-delay:${i*0.09}s"><div class="capHalf capTop"></div><div class="capHalf capBot"></div></div></div>`;
+  }).join('');
+  const bc=GACHA_COLORS[best];
+  stage.innerHTML=`<div class="gachaBurst ${best>=4?'rainbow':''}" style="${bc?`--gc:${bc[1]}`:''}"></div><div class="gachaCapsRow">${caps}</div><div class="gachaMsg">${best>=4?'……！？':'開封中'}</div><div class="gachaSkip">タップでスキップ</div>`;
+  document.body.appendChild(stage);
+  const timers=[];let finished=false;
+  const later=(ms,fn)=>timers.push(setTimeout(fn,reduced?Math.min(ms,60):ms));
+  const vibe=p=>{if(S.vibe&&navigator.vibrate)navigator.vibrate(p)};
+  /* 落下音（10連はパラパラ） */
+  results.forEach((r,i)=>later(430+i*90,()=>{sfx(150+Math.random()*40,.12,'sine',.35);vibe(18)}));
+  /* 溜め：揺れ＋ラトル */
+  later(980,()=>{stage.classList.add('shaking');stage.querySelector('.gachaMsg').textContent=best>=3?'……！！':'……'});
+  for(let i=0;i<6;i++)later(1000+i*105,()=>sfx(900+Math.random()*700,.05,'square',.07));
+  later(1050,()=>vibe([25,45,25,45,25]));
+  /* 開封：光の爆発＋火花＋ファンファーレ（レア度で音程） */
+  later(1680,()=>{
+    stage.classList.remove('shaking');stage.classList.add('opening');
+    stage.querySelector('.gachaMsg').textContent=best>=4?'🌈 虹色！！':best===3?'金色だ！':best===2?'銀色！':'開いた！';
+    const colors=best>=4?['#ff5f6d','#ffc371','#f9f871','#47e5bc','#4facfe','#c471f5']:best===3?['#ffe9a8','#e8b44a','#fff6d8']:best===2?['#ffffff','#cfd8e3','#9fc3d8']:['#8fd0ff','#4facfe','#dff2fb'];
+    for(let i=0;i<30;i++){
+      const sp=document.createElement('div');sp.className='gachaSpark';
+      const ang=Math.random()*Math.PI*2,dist=90+Math.random()*190;
+      sp.style.cssText=`background:${colors[i%colors.length]};box-shadow:0 0 10px ${colors[i%colors.length]};--sx:${Math.cos(ang)*dist}px;--sy:${Math.sin(ang)*dist-40}px`;
+      stage.appendChild(sp);
+    }
+    const base=[523,587,698,880,1047][best-1];
+    [1,1.25,1.5,2].forEach((m,i)=>later(i*95,()=>sfx(base*m,.34,'triangle',.32)));
+    if(best>=4)[2.5,3].forEach((m,i)=>later(380+i*110,()=>sfx(base*m,.5,'triangle',.3)));
+    vibe(best>=4?[60,40,60,40,140]:best===3?[50,40,90]:45);
+  });
+  const finish=()=>{if(finished)return;finished=true;timers.forEach(clearTimeout);stage.remove();done()};
+  stage.addEventListener('pointerdown',finish);
+  later(2450,finish);
 }
 function showGachaResult(results){
   let ov=$('#gachaResult');
@@ -1007,7 +1055,7 @@ function showGachaResult(results){
   ov.style.cssText='position:fixed;inset:0;z-index:45;background:rgba(2,13,26,.78);padding:4rem .75rem .75rem;overflow-y:auto';
   const news=results.filter(r=>!r.dup).length,dups=results.length-news;
   const hasRainbow=results.some(r=>!r.dup&&r.g.rank>=4);
-  const card=({g,dup})=>`<article class="itemCard glass-panel anim-pop ${!dup&&g.rank>=4?'gachaRainbow':''}" style="${dup?'opacity:.75':g.rank===3?'border-color:var(--gold)':''}">
+  const card=({g,dup},i)=>`<article class="itemCard glass-panel gachaCardIn ${!dup&&g.rank>=4?'gachaRainbow':'gachaR'+gachaTeaseRank({g,dup})}" style="animation-delay:${(i*0.18).toFixed(2)}s;${dup?'opacity:.75':''}">
     ${itemArtHTML(g)}
     <div class="itemBody">${badgesHTML(g,true)}
       <h4 class="font-mincho" style="font-weight:900">${esc(g.name)}</h4>
@@ -1020,7 +1068,7 @@ function showGachaResult(results){
       <button class="btn glass-chip" style="width:2.25rem;height:2.25rem;padding:0" aria-label="結果を閉じる" onclick="closeGachaResult()">×</button>
     </div>
     <p class="sub">新規${news}点${dups?'／被り'+dups+'点は修理チケットに変換（所持'+S.repairTickets+'枚）':''}。所持金 ${yen(S.money)}。</p>
-    <div class="grid" style="grid-template-columns:1fr" id="gachaGrid">${results.map(card).join('')}</div>
+    <div class="grid gachaReveal" style="grid-template-columns:1fr" id="gachaGrid">${results.map(card).join('')}</div>
     <button class="btn btnRed btnBlock" style="margin-top:1rem;padding:.875rem" onclick="closeGachaResult()">閉じる</button>
   </div>`;
   ov.onclick=e=>{if(e.target===ov)closeGachaResult()};
@@ -1034,9 +1082,10 @@ function showGachaResult(results){
       c.style.cssText=`left:${Math.random()*100}vw;width:${sz}px;height:${sz*(0.4+Math.random()*0.9)}px;background:${colors[i%colors.length]};animation-duration:${1.6+Math.random()*1.6}s;animation-delay:${Math.random()*0.5}s;transform:rotate(${Math.random()*360}deg)`;
       document.body.appendChild(c);setTimeout(()=>c.remove(),3900);
     }
-    if(navigator.vibrate)navigator.vibrate([60,40,60,40,120]);
+    if(S.vibe&&navigator.vibrate)navigator.vibrate([60,40,60,40,120]);
   }
   const gg=$('#gachaGrid');if(results.length>1&&innerWidth>=640)gg.style.gridTemplateColumns='repeat(2,1fr)';
+  setTimeout(()=>gg.classList.remove('gachaReveal'),results.length*180+650);
 }
 function closeGachaResult(){const ov=$('#gachaResult');if(ov)ov.remove()}
 function gachaEquip(id){const g=gear(id);S.equip[g.cat]=id;save();closeGachaResult();renderShop(g.cat);toast('装備を変更した。')}
