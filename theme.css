@@ -360,3 +360,91 @@ p,li,dd{line-height:1.72}
 @media(prefers-reduced-motion:reduce){.cookSteam,.cookSpark{animation:none;opacity:0}}
 
 #cookStage img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;pointer-events:none}
+
+/* ---------- お手本原則の適用（2026-12-28 UI垢抜け） ----------
+   参考: godly / landdding / motionin 等の原則のみ（見た目コピーなし）
+   - 彩度の高い色は画面に1つ（主ボタン=朱）だけ。金は差し色に留める
+   - ニュートラルは全部、紺の色相から混ぜる（影・境界・文字の灰も青寄り）
+   - 境界はヘアライン、影は柔らかく大きく、角丸は一段小さく
+   - 文字階層：見出しは字間を広げ、小さいラベルは字間＋大文字的扱い、数字は等幅
+   - 余白を増やし、画面切替とカード出現は短いフェード＋上昇（reduced-motion尊重） */
+:root{
+  --border:rgba(148,196,226,.24);
+  --dim:#a9c4d6;
+  --ease:cubic-bezier(.22,.61,.21,1);
+}
+body .glass-panel{
+  border:1px solid rgba(155,205,235,.22);
+  border-radius:1.1rem;
+  box-shadow:0 18px 44px rgba(2,12,26,.46),inset 0 1px 0 rgba(220,242,255,.13);
+}
+body .glass-chip{
+  border:1px solid rgba(155,205,235,.20);
+  box-shadow:0 8px 22px rgba(2,12,26,.34),inset 0 1px 0 rgba(220,242,255,.12);
+}
+body .screen{padding-top:.35rem}
+body .screen.active{animation:uiScreenIn .38s var(--ease) both}
+@keyframes uiScreenIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+body .screenTitle{letter-spacing:.08em;font-weight:800}
+body .sub{font-size:.82rem;line-height:1.7;color:var(--dim);margin-top:.45rem}
+body .kicker{letter-spacing:.5em;font-size:.68rem;font-weight:700}
+body .hero{border-radius:1.35rem;border-color:rgba(155,205,235,.28)}
+body .hero .heroText{padding:1.6rem 1.5rem 0}
+body .hero h1{letter-spacing:.07em;line-height:1.14}
+body .hero .lead{font-weight:600;line-height:1.8;max-width:82%}
+body .hero .meta{letter-spacing:.06em;font-weight:600;color:#cfe9f6}
+body .heroStats{gap:.45rem;margin:auto .9rem .9rem}
+body .stat{padding:.55rem .95rem}
+body .stat .num{font-variant-numeric:tabular-nums;letter-spacing:.02em}
+body .stat .lbl{letter-spacing:.14em;font-weight:600}
+body .btn{
+  letter-spacing:.07em;font-weight:800;
+  transition:transform .16s var(--ease),filter .16s var(--ease),box-shadow .16s var(--ease);
+}
+body .btnRed{
+  background:linear-gradient(180deg,#e0573f,#c23a28 62%,#a93222);
+  box-shadow:inset 0 1px 0 rgba(255,235,220,.35),inset 0 0 0 1px rgba(255,210,170,.18),0 14px 30px rgba(160,44,28,.38);
+}
+body .btnGold{
+  background:linear-gradient(180deg,#eec25e,#d9a83f 62%,#c08f2e);
+  box-shadow:inset 0 1px 0 rgba(255,250,230,.55),0 12px 26px rgba(150,105,25,.32);
+}
+body .btnBlue{background:linear-gradient(180deg,#2f8fb8,#1a6d94 62%,#155d80)}
+body .btnGreen{background:linear-gradient(180deg,#4da562,#337a44 62%,#2a683a)}
+body .startBtn{padding:1.05rem;font-size:1.16rem;margin-top:.9rem}
+body .titleMenu{gap:.6rem;margin-top:.9rem}
+body .titleMenu button{padding:1rem .25rem;border-radius:1.05rem;font-weight:700;color:#cfe6f2}
+body .titleMenu span{letter-spacing:.1em;font-weight:700}
+body .noticeGold{border-color:rgba(232,180,74,.45);background:linear-gradient(165deg,rgba(66,48,10,.35),rgba(10,36,60,.55));border-radius:1.1rem;padding:1rem 1.1rem}
+body .chip{padding:.32rem .72rem;font-size:.78rem;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+body .badge{font-weight:700;letter-spacing:.08em;padding:.18rem .65rem}
+body .tabs{gap:.45rem}
+body .tabs button{padding:.55rem 1.05rem;font-weight:700;letter-spacing:.06em;border:1px solid rgba(155,205,235,.18)}
+body .tabs button.on{background:linear-gradient(180deg,#e0573f,#b93424);border-color:rgba(255,210,170,.35);box-shadow:0 8px 20px rgba(160,44,28,.35),inset 0 1px 0 rgba(255,235,220,.3)}
+body .spotCard,body .itemCard,body .dexCard,body .modeCard{border-radius:1.15rem}
+body .spotBody{padding:1.15rem 1.2rem 1.2rem}
+body .spotBody h3{letter-spacing:.06em;font-weight:800;margin-top:.3rem}
+body .spotBody p{line-height:1.72;color:#d7e8f2}
+body .prefLine{letter-spacing:.22em;font-weight:700;color:#9fc2d8}
+body .timeline ol{gap:1.15rem}
+body .grid{gap:.95rem}
+body .itemBody{padding:1.05rem 1.1rem}
+body .itemBody h4{letter-spacing:.04em;font-weight:800}
+body .dexCard{padding:1.05rem}
+body .panel{padding:1.2rem}
+body .careGrid{gap:.95rem}
+body .hudChip{letter-spacing:.05em;font-variant-numeric:tabular-nums;border-radius:999px}
+body #menu{border-radius:1.15rem;padding:.6rem}
+body #menu button{border-radius:.8rem;font-weight:700;letter-spacing:.05em}
+body #menu button.on{background:linear-gradient(180deg,#e0573f,#b93424)}
+body .pcNav button{letter-spacing:.05em;font-weight:700}
+body .pcNav button.on{background:linear-gradient(180deg,#e0573f,#b93424);box-shadow:inset 0 1px 0 rgba(255,235,220,.3)}
+body ::selection{background:rgba(232,180,74,.4)}
+@media(hover:hover){
+  body .spotCard:hover,body .itemCard:hover,body .dexCard:hover{transform:translateY(-3px)}
+  body .btn:hover{filter:brightness(1.06)}
+}
+@media(prefers-reduced-motion:reduce){
+  body .screen.active{animation:none}
+  body .btn{transition:none}
+}
