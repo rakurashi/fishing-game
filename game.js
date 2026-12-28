@@ -909,10 +909,22 @@ function cutIn(kind){
   const art=maguro
     ?`<img class="cutinImg" src="${A('assets/boss-cutin-maguro.webp')}" alt="" aria-hidden="true">`
     :`<span style="color:${boss?'#ffd97a':'#bfe6ff'}">${FISH_SIL}</span>`;
+  noiseBurst(boss?.5:.4,boss?.7:.5,boss?520:760);
+  sfx(boss?196:262,.32,'triangle',.5);
+  setTimeout(()=>sfx(boss?784:659,.26,'square',.26),70);
   fxEl('cutin'+(boss?' boss':''),
     `${art}<span class="ct font-mincho">${boss?'主クラス！':'大物！'}<span class="cs">${boss?'桁違いの引きだ':'重い手応えだ'}</span></span>`,
     boss?1500:1300);
   if(S.vibe&&navigator.vibrate)navigator.vibrate(boss?[90,50,90,50,220]:[80,40,140]);
+}
+/* かかった瞬間の「HIT!!」カットイン。待ち→ファイトの切り替えをはっきり見せる。
+   大物・主の時は短めに出して、続けて大物／主カットインへつなぐ */
+function hitCutIn(big,boss,hookGrade){
+  const sub=hookGrade==='perfect'?'完璧な合わせ！':hookGrade==='late'?'遅い合わせ…':'かかった！';
+  fxEl('hitCutin'+(big?' big short':''),
+    `<span class="hitText">HIT!!</span><span class="hitSub">${sub}</span>`,
+    big?700:950);
+  if(S.vibe&&navigator.vibrate)navigator.vibrate(big?[80,40,130]:[60,30,90]);
 }
 function fanfare(rare,boss){
   const base=boss?523:rare?587:659;
@@ -1273,9 +1285,10 @@ function startFight(){
   $('#msg').textContent=boss?'主が現れた！桁違いに重い引きだ…慎重に寄せろ！':(size>=70||(hooked.power>=8&&size>=50)?'魚影が大きい…大物の気配！':size>=40||hooked.power>=6?'魚影はそこそこ大きい。何が来る？':size>=20?'魚影が見えてきた。まだ正体は分からない。':'魚影は小さめ。何がかかっているんだろう。');
   const bigFish=boss||isBigCatch(hooked,size)||(hooked.power>=8&&size>=50);
   hitFx(bigFish);
-  if(boss)cutIn('boss');else if(bigFish)cutIn('big');
-  if(boss){document.body.style.transition='filter .2s';document.body.style.filter='brightness(.7)';
-    setTimeout(()=>document.body.style.filter='',700)}
+  hitCutIn(bigFish,boss,hookGrade);
+  if(boss||bigFish)setTimeout(()=>cutIn(boss?'boss':'big'),620);
+  if(boss)setTimeout(()=>{document.body.style.transition='filter .2s';document.body.style.filter='brightness(.7)';
+    setTimeout(()=>document.body.style.filter='',700)},620);
 }
 function doEscape(reason){
   S.achStats=S.achStats||{};S.achStats.escapes=(S.achStats.escapes||0)+1;
@@ -2710,7 +2723,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228aq');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ar');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
