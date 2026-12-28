@@ -94,7 +94,7 @@ const loadedChunks=new Set(['assets-bg.js']);
 function loadChunk(name){
   if(loadedChunks.has(name))return Promise.resolve();
   loadedChunks.add(name);
-  return new Promise(res=>{const s=document.createElement('script');s.src=name+'?v=20261228e';s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)});
+  return new Promise(res=>{const s=document.createElement('script');s.src=name+'?v=20261228f';s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)});
 }
 const loadFish=()=>loadChunk('assets-fish.js');
 const loadTackle=()=>loadChunk('assets-tackle.js');
@@ -127,13 +127,21 @@ function toggleMenu(force){
   $('#burger').setAttribute('aria-label','メニューを開く');
 }
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('.menuWrap'))toggleMenu(false)});
+document.addEventListener('pointerdown',e=>{
+  if(settingsOpen&&!e.target.closest('#settingsPop')&&!e.target.closest('[data-settings-btn]')){
+    settingsOpen=false;renderSettings();
+  }
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&settingsOpen){settingsOpen=false;renderSettings()}
+});
 let settingsOpen=false;
 function navClick(scr){if(scr==='settings'){settingsOpen=!settingsOpen;toggleMenu(false);renderSettings()}else{settingsOpen=false;const sp=$('#settingsPop');if(sp)sp.style.display='none';show(scr)}}
 function renderNav(){
   $('#pcNav').innerHTML=NAV_ITEMS.map(([scr,label,ic])=>
-    `<button class="${(scr==='settings'?settingsOpen:curScreen===scr)?'on':'glass-panel'}" ${scr==='settings'?`aria-expanded="${settingsOpen}"`:''} onclick="navClick('${scr}')">${icon(ic)}${label}</button>`).join('');
+    `<button class="${(scr==='settings'?settingsOpen:curScreen===scr)?'on':'glass-panel'}" ${scr==='settings'?`aria-expanded="${settingsOpen}" data-settings-btn="1"`:''} onclick="navClick('${scr}')">${icon(ic)}${label}</button>`).join('');
   $('#menu').innerHTML=NAV_GROUPS.map(g=>`<h3>${g.title}</h3>`+g.items.map(([scr,label,ic])=>
-    `<button class="${(scr==='settings'?settingsOpen:curScreen===scr)?'on':scr==='spots'?'hot':'glass-chip'}" ${scr==='settings'?`aria-expanded="${settingsOpen}"`:''} onclick="navClick('${scr}')">${icon(ic)}${label}</button>`).join('')).join('');
+    `<button class="${(scr==='settings'?settingsOpen:curScreen===scr)?'on':'glass-chip'}" ${scr==='settings'?`aria-expanded="${settingsOpen}" data-settings-btn="1"`:''} onclick="navClick('${scr}')">${icon(ic)}${label}</button>`).join('')).join('');
 }
 function renderHead(){
   const mc=$('#moneyChip');mc.textContent=yen(S.money);mc.setAttribute('aria-label','所持金 '+yen(S.money));
@@ -364,7 +372,7 @@ function castDone(){
   const crit=gauge>88;
   toast(crit?'クリティカル！遠くへ飛んだ':'キャスト！');sfx(600,.2,'sine',.15);setPhase('wait');
   const kind=tackleKindOf(gear(S.equip.tackle));
-  biteState={crit,isLure:kind==='lure'&&curSpot.kind!=='stream',isFly:curSpot.kind==='stream',prog:0,pre:0,retrieving:false,drift:0};
+  biteState={crit,isLure:kind==='lure'&&curSpot.kind!=='stream',isFly:curSpot.kind==='stream',prog:0,pre:0,retrieving:false,drift:0,preStyle:null,castAt:performance.now()};
   $('#msg').textContent=biteState.isFly?'毛バリが流れている…':biteState.isLure?'長押しで巻いて誘う':'ウキが流れていく…';
   const iv=setInterval(()=>{
     if(phase!=='wait'||!biteState){clearInterval(iv);return}
@@ -373,8 +381,8 @@ function castDone(){
     else if(b.isFly){b.drift+=.008;b.prog+=.006;$('#msg').textContent='毛バリが自然に流れている…';
       if(b.drift>1){clearInterval(iv);toast('流し切った。投げ直し');setPhase('idle');return}}
     else{b.drift+=.005;b.prog+=.007;$('#msg').textContent='ウキが少しずつ流れていく…'}
-    if(b.prog>.45&&b.pre===0){b.pre=1;
-      $('#msg').textContent=['チョンチョン…前アタリだ。まだ合わせるな。','モゾモゾ沈む…前アタリ。魚が餌を咥え直している。','ウキが横に走る…前アタリ。魚が餌を引いている。'][Math.floor(Math.random()*3)];
+    if(b.prog>.45&&b.pre===0){b.pre=1;b.preStyle=['chon','mozo','yoko'][Math.floor(Math.random()*3)];
+      $('#msg').textContent={chon:'チョンチョン…前アタリだ。まだ合わせるな。',mozo:'モゾモゾ沈む…前アタリ。魚が餌を咥え直している。',yoko:'ウキが横に走る…前アタリ。魚が餌を引いている。'}[b.preStyle];
       sfx(900,.08,'sine',.12)}
     if(b.prog>=1){clearInterval(iv);hooked=pickFish(b.crit);setPhase('bite');
       $('#msg').textContent=b.isFly?'ライズ！毛バリが消えた！':b.isLure?'ガツン！手応え！':'ウキが沈んだ！本アタリ！';
@@ -964,7 +972,7 @@ function renderSettings(){
     <p style="margin:.75rem 0 0;font-size:.875rem;font-weight:700">画質（3D釣り画面）</p>
     <div style="display:flex;gap:.375rem;margin-top:.375rem" role="group" aria-label="画質の選択">
       ${[['auto','自動'],['high','高'],['mid','中'],['low','低']].map(([v,label])=>
-        `<button class="${S.quality===v?'on':'glass-chip'}" aria-pressed="${S.quality===v}" aria-label="画質を${label}にする" style="flex:1;border-radius:999px;padding:.5rem;font-size:.875rem;font-weight:900;${S.quality===v?'background:var(--accent);color:#fff':''}" onclick="S.quality='${v}';save();renderSettings()">${label}</button>`).join('')}
+        `<button class="${S.quality===v?'on':'glass-chip'}" aria-pressed="${S.quality===v}" aria-label="画質を${label}にする" style="flex:1;border-radius:999px;padding:.5rem;font-size:.875rem;font-weight:900;${S.quality===v?'background:var(--accent);color:#fff':''}" onclick="S.quality='${v}';save();syncQualityToScene();renderSettings()">${label}</button>`).join('')}
     </div>
     <p style="margin:.125rem 0 0;font-size:11px;color:rgba(255,255,255,.75)">釣り画面の画質ボタンと連動する。自動は端末の速さに合わせて調整する。</p>
     <label class="f" style="display:flex;align-items:center;justify-content:space-between">
@@ -991,67 +999,107 @@ function renderCreator(){
     <p class="sub" style="text-align:center;font-size:.75rem;font-weight:700">※ 外部サイト「AI秘書と暮らす日々」へ移動します</p>
   </div>`;
 }
-/* ================= 3D（scene3d.js、今回は据え置き） ================= */
-let renderer,scene,camera,rodMesh,animId,glOK=false,glTried=false;
+/* ================= 3D（scene3d.js：スペース版原本 scene3d.tsx 移植） =================
+   写真背景を下に敷き、3D描画が始まったら切り替える。失敗時は写真のまま
+   （絶対に無地にしない）。three.js は同梱ファイル、CDN不使用。 */
+let sceneHandle=null,sceneLoading=null,glOK=false,propsRaf=null;
+const QUALITY_TO_SCENE={auto:'auto',high:'2',mid:'1',low:'0'};
+const QUALITY_FROM_SCENE={auto:'auto','2':'high','1':'mid','0':'low'};
+function syncQualityToScene(){
+  const v=QUALITY_TO_SCENE[S.quality]||'auto';
+  try{localStorage.setItem('fishing-quality',v)}catch(e){}
+  window.dispatchEvent(new CustomEvent('fishing-quality-change',{detail:v}));
+}
+function cycleQuality(){if(sceneHandle)sceneHandle.cycleQuality()}
 function glLoading(on){const el=$('#glLoading');if(el)el.style.display=on?'flex':'none'}
 function glFallback(){
   glOK=false;glLoading(false);
-  const fb=$('#glFallback'),c=$('#gl');
+  const fb=$('#glFallback'),host=$('#glHost'),qb=$('#qualityBtn');
   if(fb&&curSpot){fb.style.backgroundImage=`linear-gradient(rgba(5,20,38,.05),rgba(5,20,38,.35)),url(${A(curSpot.bg)})`;fb.style.display='block'}
-  if(c)c.style.visibility='hidden';
+  if(host)host.style.visibility='hidden';
+  if(qb)qb.style.display='none';
   const m=$('#msg');if(m&&phase==='idle')m.textContent='3D表示が使えないため、写真背景で表示中';
 }
-function sizeGL(){
-  const c=$('#gl');if(!c||!renderer||!camera)return false;
-  const w=c.clientWidth||c.parentElement.clientWidth||innerWidth;
-  const h=c.clientHeight||c.parentElement.clientHeight||Math.max(320,innerHeight-58);
-  if(w<10||h<10)return false;
-  renderer.setSize(w,h,false);
-  const q=S.quality;renderer.setPixelRatio(q==='low'?1:q==='mid'?Math.min(1.5,devicePixelRatio||1):Math.min(2,devicePixelRatio||1));
-  camera.aspect=w/h;camera.updateProjectionMatrix();return true;
+function sceneProps(){
+  const isStream=curSpot.kind==='stream';
+  const rodItem=gear(S.equip[isStream?'flyrod':'rod']);
+  const reelItem=gear(S.equip.reel);
+  const b=biteState;
+  let vp={idle:'idle',gauge:'gauge',wait:'waiting',bite:'bite',fight:'fight',circle:'landing',caught:'caught'}[phase]||'idle';
+  if(phase==='wait'&&b&&performance.now()-b.castAt<720)vp='casting';
+  const kind=tackleKindOf(gear(S.equip.tackle));
+  return {
+    spot:{id:curSpot.id,kind:curSpot.kind},
+    phase:vp,
+    bobberX:44+gauge*0.36,
+    fakeDip:false,
+    tension:fight?fight.tension:phase==='bite'?55:10,
+    progress:fight?fight.prog:0,
+    hooked:hooked?{def:{rarity:hooked.rarity,maxSize:hooked.max},sizeCm:fight?fight.size:hooked.min}:null,
+    struggling:!!(fight&&fight.holding),
+    weather,timeBand:timeBand(),
+    mode:{pier:'shore',stream:'free',half:'boat-half',full:'boat-full',offshore:'boat-offshore'}[mode]||'shore',
+    flyDrift:b?b.drift:0,
+    holding:!!((fight&&fight.holding)||(b&&b.retrieving)),
+    rodRank:rodItem?rodItem.rank:1,
+    reelRank:isStream?(rodItem?rodItem.rank:1):(reelItem?reelItem.rank:1),
+    tackleKind:isStream?'kebari':kind,
+    preBiteStyle:phase==='wait'&&b&&b.pre?b.preStyle:null,
+    sinkStyle:hooked?(hooked.bite==='繊細'?'slow':hooked.bite==='豪快'?'fast':'normal'):'normal',
+    runDir:fight?fight.dir:0,
+    rodLean:dragX>0.2?1:dragX<-0.2?-1:0,
+    approach:phase==='wait'&&b?Math.min(1,b.prog):0,
+    lureRetrieve:b&&b.isLure?Math.min(1,b.prog):0,
+    rigDrift:b?b.drift*10:0,
+    rodItemId:rodItem?rodItem.id:undefined,
+    reelItemId:reelItem?reelItem.id:undefined,
+    qualityControl:true,
+    bgSrc:A(curSpot.bg),
+  };
 }
-function startLoop(){
-  if(animId)return;let t=0,frames=0;
-  (function loop(){animId=requestAnimationFrame(loop);t+=.016;
-    try{
-      if(window.updateScene3D)updateScene3D(t,phase,dragX);
-      camera.position.y=2+Math.sin(t*1.3)*.05;renderer.render(scene,camera);
-      if(++frames===3){glOK=true;glLoading(false);const fb=$('#glFallback');if(fb)fb.style.display='none';$('#gl').style.visibility='visible'}
-    }catch(e){cancelAnimationFrame(animId);animId=null;glFallback()}
-  })();
+function startPropsLoop(){
+  if(propsRaf)return;
+  const step=()=>{propsRaf=requestAnimationFrame(step);
+    if(sceneHandle&&curScreen==='fishing'){try{sceneHandle.update(sceneProps())}catch(e){glFallback()}}};
+  propsRaf=requestAnimationFrame(step);
 }
-function init3D(){
-  const c=$('#gl');glLoading(true);
-  const fb=$('#glFallback');if(fb)fb.style.display='none';c.style.visibility='visible';
-  if(!window.THREE){
-    if(!glTried){glTried=true;const s=document.createElement('script');
-      s.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
-      s.onload=()=>init3D();s.onerror=()=>glFallback();document.head.appendChild(s);
-      setTimeout(()=>{if(!window.THREE&&!glOK)glFallback()},6000);return}
-    glFallback();return;
-  }
+async function init3D(){
+  const host=$('#glHost'),fb=$('#glFallback'),qb=$('#qualityBtn');
+  if(!host||!curSpot)return;
+  /* 写真背景を先に敷く（読み込み中も無地にしない） */
+  if(fb){fb.style.backgroundImage=`linear-gradient(rgba(5,20,38,.05),rgba(5,20,38,.35)),url(${A(curSpot.bg)})`;fb.style.display='block'}
+  host.style.visibility='hidden';glLoading(true);
+  syncQualityToScene();
   try{
-    if(!renderer){
-      renderer=new THREE.WebGLRenderer({canvas:c,antialias:true});
-      scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(60,1,.1,500);
-      c.addEventListener('webglcontextlost',e=>{e.preventDefault();glFallback()});
-      window.addEventListener('resize',()=>sizeGL());
-      if(window.ResizeObserver)new ResizeObserver(()=>sizeGL()).observe(c.parentElement);
-    }
-    buildScene();
-    requestAnimationFrame(()=>{requestAnimationFrame(()=>{
-      if(!sizeGL()){setTimeout(()=>{if(!sizeGL())glFallback();else startLoop()},300);return}
-      startLoop();setTimeout(()=>{if(!glOK)glFallback()},5000);
-    })});
-  }catch(e){glFallback()}
-}
-function buildScene(){
-  camera.position.set(0,2,8);camera.lookAt(0,1,-30);
-  scene.background=new THREE.Color(curSpot.sky[0]);
-  if(window.buildScene3D){
-    const h=buildScene3D(scene,curSpot,mode,THREE,{gearRank:gear(S.equip[curSpot.kind==='stream'?'flyrod':'rod']).rank,timeBand:timeBand(),weather,quality:S.quality});
-    rodMesh=h.rod;renderer.shadowMap.enabled=h.rendererHints.shadowMap;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-  }
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228f');
+    const mod=await sceneLoading;
+    if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
+    host.innerHTML='';
+    let firstFrame=true;
+    sceneHandle=mod.mountScene3D(host,sceneProps(),st=>{
+      if(st.failed){glFallback();return}
+      const qbtn=$('#qualityBtn');if(qbtn)qbtn.textContent=st.qualityLabel;
+      const saved=(()=>{try{return localStorage.getItem('fishing-quality')}catch(e){return null}})();
+      if(saved&&QUALITY_FROM_SCENE[saved]&&S.quality!==QUALITY_FROM_SCENE[saved]){S.quality=QUALITY_FROM_SCENE[saved];save()}
+    });
+    if(sceneHandle.failed){glFallback();return}
+    if(qb){qb.style.display='';qb.textContent=sceneHandle.qualityLabel}
+    startPropsLoop();
+    /* 描画が始まってから写真を外す。5秒描けなければ写真フォールバック */
+    const t0=performance.now();
+    (function check(){
+      const cv=host.querySelector('canvas');
+      if(cv&&cv.width>10&&cv.height>10){
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          glOK=true;glLoading(false);host.style.visibility='visible';
+          if(fb)fb.style.display='none';
+        }));
+        return;
+      }
+      if(performance.now()-t0>5000){glFallback();return}
+      setTimeout(check,120);
+    })();
+  }catch(e){console.error('3D init error',e);glFallback()}
 }
 /* ================= 音 ================= */
 let AC=null,ambGain,bgmGain,sfxGain,bgmTimer=null;
