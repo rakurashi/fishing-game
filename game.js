@@ -2726,7 +2726,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228au');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228av');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
@@ -2782,27 +2782,34 @@ function initAudio(){
     ambLfo.frequency.value=.05;ambLfoGain.gain.value=.18;
     const ag=AC.createGain();ag.gain.value=.55;ambLfo.connect(ambLfoGain);ambLfoGain.connect(ag.gain);
     src.connect(ambFilter);ambFilter.connect(ag);ag.connect(ambGain);src.start();ambLfo.start();
-    /* BGM：コード進行＋ベース＋アルペジオ。ファイトで熱くなる */
-    const PROG=[[110,220,261.6,329.6],[87.3,174.6,220,261.6],[130.8,196,261.6,329.6],[98,196,246.9,293.7]];
-    const ARP=[1,2,3,2,1,2,3,4,3,2,1,2,3,2,1,0];
+    /* BGM：爽やかなCメジャー進行（Cadd9→G→Am7→Fmaj9）＋跳ねるベース＋ベル風アルペジオ。ファイトで熱くなる */
+    const PROG=[[130.8,261.6,329.6,392,587.3],[98,246.9,293.7,392,493.9],[110,261.6,329.6,392,523.3],[87.3,220,261.6,329.6,392]];
+    const ARP=[1,2,3,4,3,4,2,3,1,2,3,4,3,2,4,0];
     let step=0;
     const note=(fr,dur,type,vol,when=0)=>{const o=AC.createOscillator(),gn=AC.createGain();
       o.type=type;o.frequency.value=fr;const t0=AC.currentTime+when;
       gn.gain.setValueAtTime(0,t0);gn.gain.linearRampToValueAtTime(vol,t0+.02);
       gn.gain.exponentialRampToValueAtTime(.001,t0+dur);
       o.connect(gn);gn.connect(bgmGain);o.start(t0);o.stop(t0+dur+.05)};
+    const bell=(fr,dur,vol)=>{ /* ベル／ピアノ風：基音＋倍音を重ねて澄んだ音色に */
+      note(fr,dur,'sine',vol);note(fr*2,dur*.55,'sine',vol*.35);note(fr*3.01,dur*.3,'sine',vol*.12)};
     const tickBgm=()=>{
       if(!AC)return;
       bgmHeat+=(bgmHeatTarget-bgmHeat)*.08;
       const bar=Math.floor(step/16)%4,s=step%16,ch=PROG[bar],heat=bgmHeat;
-      if(s===0)ch.slice(1).forEach(fr=>note(fr,2.6,'triangle',.10+heat*.05));
-      if(s%4===0)note(ch[0],.5,'sine',.34+heat*.22);
+      if(s===0)ch.slice(1,4).forEach(fr=>note(fr,2.2,'triangle',.055+heat*.04));
+      if(s%8===0)note(ch[0],.45,'sine',.32+heat*.22);
+      if(s===12)note(ch[0]*1.5,.3,'sine',.18+heat*.1);
       if(heat>.35&&s%4===2)note(ch[0]*1.5,.3,'sine',.22);
       const ai=ARP[s];
-      if(ai>0&&(heat>.18||s%2===0))note(ch[ai]*(heat>.65?2:1),.34,heat>.5?'square':'triangle',.07+heat*.09);
+      if(ai>0&&(heat>.18||s%2===0)){
+        bell(ch[ai]*(heat>.65?2:1),.5,.075+heat*.08);
+        if(heat>.5)note(ch[ai],.3,'square',.035);
+      }
+      if(s===14&&heat<.5)bell(ch[4]*2,.7,.04); /* 小節終わりのきらめき */
       if(heat>.55&&s%2===1)noiseBurstBgm();
       step++;
-      bgmTimer=setTimeout(tickBgm,heat>.5?138:heat>.25?172:215);
+      bgmTimer=setTimeout(tickBgm,heat>.5?132:heat>.25?158:182);
     };
     const noiseBurstBgm=()=>{ /* ハイハット代わり（BGM側へ） */
       const len=Math.floor(AC.sampleRate*.05),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
