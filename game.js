@@ -22,14 +22,15 @@ const spotDex=id=>FISH.filter(f=>f.spot===id&&S.dex[f.id]).length;
 const unlocked=i=>i<2||spotDex(SPOTS[i-1].id)>=Math.ceil(SPOTS[i-1].fish.length*.55);
 let curSpot=null,mode='pier',casts=0,phase='idle',hooked=null,gauge=0,gaugeDir=1,fight=null,pending=null;
 function toast(m){let t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
-function show(id){$$('.screen').forEach(e=>e.classList.remove('active'));$('#'+id).classList.add('active');$('#menu').classList.remove('open');renderHead();if(id==='spots')renderSpots();if(id==='shop')renderShop('rod');if(id==='equip')renderEquip('rod');if(id==='dex')renderDex(SPOTS[0].id);if(id==='tank')renderTank();}
+function toggleMenu(force){let m=$('#menu'),b=$('#backdrop');let open=force!==undefined?force:!m.classList.contains('open');m.classList.toggle('open',open);if(b)b.classList.toggle('open',open)}
+function show(id){$$('.screen').forEach(e=>e.classList.remove('active'));$('#'+id).classList.add('active');toggleMenu(false);renderHead();if(id==='spots')renderSpots();if(id==='shop')renderShop('rod');if(id==='equip')renderEquip('rod');if(id==='dex')renderDex(SPOTS[0].id);if(id==='tank')renderTank();}
 function renderHead(){$('#money').textContent=yen(S.money)}
 function fishSVG(f,size=120){let c=`hsl(${f.hue} 45% 55%)`,c2=`hsl(${f.hue} 60% 35%)`;return `<svg viewBox="0 0 220 90" width="${size}"><path d="M15 45 Q70 5 145 18 Q195 28 205 45 Q195 62 145 72 Q70 85 15 45Z" fill="${c}"/><path d="M15 45 L0 20 Q18 28 28 45 Q18 62 0 70Z" fill="${c2}"/><path d="M85 18 Q105 2 130 16 Q105 24 85 18Z" fill="${c2}"/><circle cx="178" cy="38" r="5" fill="#102"/><path d="M60 30 Q75 45 60 60 M95 25 Q110 45 95 65 M130 25 Q145 45 130 65" stroke="${c2}" fill="none" opacity=".5"/></svg>`}
 const FISH_IMG={"ウグイ": "assets/fish/ウグイ.webp", "ヒメマス": "assets/fish/ヒメマス.webp", "ニジマス": "assets/fish/ニジマス.webp", "アメマス": "assets/fish/アメマス.webp", "ブラウントラウト": "assets/fish/ブラウントラウト.webp", "ワカサギ": "assets/fish/ワカサギ.webp", "フナ": "assets/fish/フナ.webp", "コイ": "assets/fish/コイ.webp", "サクラマス": "assets/fish/サクラマス.webp", "アジ": "assets/fish/アジ.webp", "サバ": "assets/fish/サバ.webp", "イワシ": "assets/fish/イワシ.webp", "カサゴ": "assets/fish/カサゴ.webp", "メバル": "assets/fish/メバル.webp", "シーバス": "assets/fish/シーバス.webp", "タチウオ": "assets/fish/タチウオ.webp", "マダイ": "assets/fish/マダイ.webp", "ヒラメ": "assets/fish/ヒラメ.webp", "アナゴ": "assets/fish/アナゴ.webp", "カレイ": "assets/fish/カレイ.webp", "クロダイ": "assets/fish/クロダイ.webp", "トラフグ": "assets/fish/トラフグ.webp", "ヤマメ": "assets/fish/ヤマメ.webp", "イワナ": "assets/fish/イワナ.webp", "カジカ": "assets/fish/カジカ.webp", "ブラックバス": "assets/fish/ブラックバス.webp", "ブルーギル": "assets/fish/ブルーギル.webp", "ドジョウ": "assets/fish/ドジョウ.webp", "ナマズ": "assets/fish/ナマズ.webp", "ヘラブナ": "assets/fish/ヘラブナ.webp", "ウナギ": "assets/fish/ウナギ.webp", "カワマス": "assets/fish/カワマス.webp", "レイクトラウト": "assets/fish/レイクトラウト.webp", "アオリイカ": "assets/fish/アオリイカ.webp", "チヌ": "assets/fish/チヌ.webp", "ブリ": "assets/fish/ブリ.webp", "サワラ": "assets/fish/サワラ.webp", "アユ": "assets/fish/アユ.webp", "オイカワ": "assets/fish/オイカワ.webp", "ヨシノボリ": "assets/fish/ヨシノボリ.webp", "アカメ": "assets/fish/アカメ.webp", "グルクン": "assets/fish/グルクン.webp", "ミーバイ": "assets/fish/ミーバイ.webp", "タマン": "assets/fish/タマン.webp", "アカジン": "assets/fish/アカジン.webp", "イラブチャー": "assets/fish/イラブチャー.webp", "カツオ": "assets/fish/カツオ.webp", "シイラ": "assets/fish/シイラ.webp", "GT": "assets/fish/GT.webp", "ハマフエフキ": "assets/fish/ハマフエフキ.webp", "アイナメ": "assets/fish/アイナメ.webp", "ソイ": "assets/fish/ソイ.webp", "タラ": "assets/fish/タラ.webp", "ヒラマサ": "assets/fish/ヒラマサ.webp", "キハダマグロ": "assets/fish/キハダマグロ.webp", "メバチマグロ": "assets/fish/メバチマグロ.webp", "本マグロ": "assets/fish/本マグロ.webp", "摩周湖の主イトウ": "assets/fish/摩周湖の主イトウ.webp", "十和田湖の主ヒメマス": "assets/fish/十和田湖の主ヒメマス.webp", "奥入瀬の主イワナ": "assets/fish/奥入瀬の主イワナ.webp", "芦ノ湖の主ブラウントラウト": "assets/fish/芦ノ湖の主ブラウントラウト.webp", "諏訪湖の主ナマズ": "assets/fish/諏訪湖の主ナマズ.webp", "上高地の主イワナ": "assets/fish/上高地の主イワナ.webp", "瀬戸内の主マダイ": "assets/fish/瀬戸内の主マダイ.webp", "四万十の主アカメ": "assets/fish/四万十の主アカメ.webp", "慶良間の主・竜宮のGT": "assets/fish/慶良間の主・竜宮のGT.webp", "大間の主・巨大本マグロ": "assets/fish/大間の主・巨大本マグロ.webp", "尺ヤマメ": "assets/fish/尺ヤマメ.webp", "尺イワナ": "assets/fish/尺イワナ.webp", "沖の大キハダマグロ": "assets/fish/沖の大キハダマグロ.webp", "マグロ": "assets/fish/マグロ.webp", "イトウ": "assets/fish/イトウ.webp"};
 const A=p=>(window.ASSETS&&window.ASSETS[p])||p;
 function fishImg(f,size=150){let src=FISH_IMG[f.name];return src?`<img src="${A(src)}" width="${size}" alt="${f.name}" loading="lazy" style="max-width:100%">`:fishSVG(f,size)}
 function gearImg(g){return `<img src="${A(g.img||('assets/gear/'+g.id+'.webp'))}" width="120" loading="lazy" alt="" onerror="this.remove()" style="max-width:100%">`}
-function renderSpots(){$('#spotList').innerHTML=(S.money<3000?`<div class="card warn">資金が心もとない…桟橋は無料、船は半日¥1,200から。<button class="big gold" onclick="S.money+=3000;S.history.unshift('釣具屋で手伝う 日当 ¥3,000');save();renderSpots();renderHead();toast('日当¥3,000をもらった')">釣具屋で手伝う（日当¥3,000）</button></div>`:'')+SPOTS.map((sp,i)=>{let un=unlocked(i),need=i?Math.ceil(SPOTS[i-1].fish.length*.55):0;return `<div class="card ${un?'':'locked'}" onclick="${un?`prep(${i})`:''}"><div class="spotArt" style="background:linear-gradient(rgba(0,0,0,.05),rgba(0,0,0,.45)),url(${A('assets/bg/'+sp.id+'.webp')}) center/cover"><span>${sp.name}</span></div><b>${i+1}. ${sp.name}</b><small>${sp.catch||''}</small><small>${sp.pref}・${sp.type==='stream'?'渓流（毛バリ）':sp.offshoreOnly?'海（遠洋船のみ）':'海・湖'}・図鑑 ${spotDex(sp.id)}/${sp.fish.length}種</small>${un?'':`<small class="warn">解放：${SPOTS[i-1].name}の図鑑 ${need}/${SPOTS[i-1].fish.length}種（5割半）</small>`}</div>`}).join('')}
+function renderSpots(){$('#spotList').innerHTML=(S.money<3000?`<div class="card warn">資金が心もとない…桟橋は無料、船は半日¥1,200から。<button class="big gold" onclick="S.money+=3000;S.history.unshift('釣具屋で手伝う 日当 ¥3,000');save();renderSpots();renderHead();toast('日当¥3,000をもらった')">釣具屋で手伝う（日当¥3,000）</button></div>`:'')+SPOTS.map((sp,i)=>{let un=unlocked(i),need=i?Math.ceil(SPOTS[i-1].fish.length*.55):0;return `<div class="card ${un?'':'locked'}" onclick="${un?`prep(${i})`:''}"><div class="spotArt" style="background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.18)),url(${A('assets/bg/'+sp.id+'.webp')}) center/cover">${un?'':'<span class="lockBadge">未解放</span>'}</div><b>${i+1}. ${sp.name}</b><small>${sp.catch||''}</small><small>${sp.pref}・${sp.type==='stream'?'渓流（毛バリ）':sp.offshoreOnly?'海（遠洋船のみ）':'海・湖'}・図鑑 ${spotDex(sp.id)}/${sp.fish.length}種</small>${un?'':`<small class="warn">解放：${SPOTS[i-1].name}の図鑑 ${need}/${SPOTS[i-1].fish.length}種（5割半）</small>`}</div>`}).join('')}
 function prep(i){curSpot=SPOTS[i];show('prep');let opts=curSpot.type==='stream'?[['stream','渓流',0,20]]:curSpot.offshoreOnly?[['offshore','遠洋・沖合便',38000,20]]:[['pier','桟橋',0,20],['half','船・半日便',curSpot.boat[0],15],['full','船・1日便',curSpot.boat[1],30],...(curSpot.boat[2]?[['offshore','沖合便',curSpot.boat[2],20]]:[])];
 $('#prepBody').innerHTML=`<h2>${curSpot.name}</h2><p>${curSpot.pref}・図鑑 ${spotDex(curSpot.id)}/${curSpot.fish.length}種</p><p>装備：${curSpot.type==='stream'?gear(S.equip.flyrod).name+' / '+gear(S.equip.fly).name:gear(S.equip.rod).name+' / '+gear(S.equip.reel).name+' / '+gear(S.equip.line).name}</p>`+opts.map(o=>`<button class="big" onclick="depart('${o[0]}',${o[2]},${o[3]})">${o[1]}　${o[2]?yen(o[2]):'無料'}・${o[3]}投</button>`).join('')+`<button onclick="show('equip')">装備を変更</button>`}
 function depart(m,cost,n){if(S.money<cost)return toast('お金が足りない');S.money-=cost;mode=m;casts=n;save();show('fishing');init3D();setPhase('idle');$('#fishTitle').textContent=curSpot.name+'・'+({pier:'桟橋',half:'船 半日便',full:'船 1日便',offshore:'沖合便',stream:'渓流'})[m];updateHUD()}
@@ -71,29 +72,65 @@ $('#catchBody').innerHTML=`<div class="${hooked.boss?'bossFrame':''}">${fishImg(
 function sellPending(){S.money+=pending.price;S.history.unshift(pending.fish.name+' '+yen(pending.price));save();pending=null;show('fishing');setPhase('idle')}
 function tankPending(){if(S.tank.length>=S.tankCap)return toast('水槽がいっぱい');S.tank.push({id:pending.fish.id,size:pending.size,base:pending.price,at:Date.now()});save();pending=null;show('fishing');setPhase('idle')}
 function tabs(el,cat,fn){el.innerHTML=[['rod','竿'],['reel','リール'],['line','糸'],['lure','餌・ルアー'],['flyrod','フライ竿'],['fly','毛バリ']].map(t=>`<button class="${t[0]===cat?'on':''}" onclick="${fn}('${t[0]}')">${t[1]}</button>`).join('')}
-function renderShop(cat){tabs($('#shopTabs'),cat,'renderShop');$('#shopList').innerHTML=GEAR.filter(g=>g.cat===cat).sort((a,b)=>a.price-b.price).map(g=>{let owned=S.owned.includes(g.id);return `<div class="card">${gearImg(g)}<b>${g.name}</b><small>性能 ${g.power.toFixed(1)}・耐久 ${S.dur[g.id]??100}%</small><div>${owned?'所有済み':yen(g.price)}</div>${owned?`<button onclick="repair('${g.id}')">修理 ${yen((100-(S.dur[g.id]??100))*20)}</button>`:`<button onclick="buy('${g.id}')">買う</button>`}</div>`}).join('')}
+function renderShop(cat){tabs($('#shopTabs'),cat,'renderShop');$('#shopList').innerHTML=GEAR.filter(g=>g.cat===cat).sort((a,b)=>a.price-b.price).map(g=>{let owned=S.owned.includes(g.id);return `<div class="card gearCard"><div class="gimg">${gearImg(g)}</div><b>${g.name}</b><small>性能 ${g.power.toFixed(1)}・耐久 ${S.dur[g.id]??100}%</small><div>${owned?'所有済み':yen(g.price)}</div>${owned?`<button onclick="repair('${g.id}')">修理 ${yen((100-(S.dur[g.id]??100))*20)}</button>`:`<button onclick="buy('${g.id}')">買う</button>`}</div>`}).join('')}
 function buy(id){let g=gear(id);if(S.money<g.price)return toast('お金が足りない');S.money-=g.price;S.owned.push(id);save();renderShop(g.cat);renderHead()}
 function repair(id){let c=(100-(S.dur[id]??100))*20;if(S.money<c)return toast('お金が足りない');S.money-=c;S.dur[id]=100;save();renderShop(gear(id).cat)}
 function renderEquip(cat){tabs($('#equipTabs'),cat,'renderEquip');let eq=gear(S.equip[cat]);$('#equipHead').innerHTML=`装備中：${eq.name}（性能 ${eq.power.toFixed(1)}・耐久 ${S.dur[eq.id]??100}%）`;
-$('#equipList').innerHTML=GEAR.filter(g=>g.cat===cat&&S.owned.includes(g.id)).map(g=>`<div class="card">${gearImg(g)}<b>${g.name}</b><small>性能 ${g.power.toFixed(1)}・耐久 ${S.dur[g.id]??100}%</small><button onclick="S.equip.${cat}='${g.id}';save();renderEquip('${cat}')">${S.equip[cat]===g.id?'装備中':'装備する'}</button></div>`).join('')||'<p>所有なし</p>'}
+$('#equipList').innerHTML=GEAR.filter(g=>g.cat===cat&&S.owned.includes(g.id)).map(g=>`<div class="card gearCard"><div class="gimg">${gearImg(g)}</div><b>${g.name}</b><small>性能 ${g.power.toFixed(1)}・耐久 ${S.dur[g.id]??100}%</small><button onclick="S.equip.${cat}='${g.id}';save();renderEquip('${cat}')">${S.equip[cat]===g.id?'装備中':'装備する'}</button></div>`).join('')||'<p>所有なし</p>'}
 function renderDex(spotId){$('#dexTabs').innerHTML=SPOTS.map(sp=>`<button class="${sp.id===spotId?'on':''}" onclick="renderDex('${sp.id}')">${sp.name} ${spotDex(sp.id)}/${sp.fish.length}</button>`).join('');
-$('#dexList').innerHTML=FISH.filter(f=>f.spot===spotId).sort((a,b)=>a.rarity-b.rarity).map(f=>{let got=S.dex[f.id];return `<div class="card ${f.boss?'bossFrame':''}" onclick="dexDetail('${f.id}')"><div class="${got?'':'silhouette'}">${fishImg(f,170)}</div><b>${got?f.name:'？？？'}</b><small>${'★'.repeat(f.rarity)}${f.boss?' 主クラス':''}${got?'・最大 '+got.toFixed(1)+'cm':''}</small></div>`}).join('')}
+$('#dexList').innerHTML=FISH.filter(f=>f.spot===spotId).sort((a,b)=>a.rarity-b.rarity).map(f=>{let got=S.dex[f.id];return `<div class="card dexCard ${f.boss?'bossFrame':''}" onclick="dexDetail('${f.id}')"><div class="fimg ${got?'':'silhouette'}">${fishImg(f,170)}</div><b>${got?f.name:'？？？'}</b><small>${'★'.repeat(f.rarity)}${f.boss?' 主クラス':''}${got?'・最大 '+got.toFixed(1)+'cm':''}</small></div>`}).join('')}
 function dexDetail(id){let f=FISH.find(x=>x.id===id),sp=SPOTS.find(s=>s.id===f.spot);if(!S.dex[id])return toast('未登録。'+sp.name+'で釣れる');let k=(window.FISH_KNOWLEDGE||{})[f.name]||{};$('#dexBody').innerHTML=`<div class="${f.boss?'bossFrame':''}">${fishImg(f,320)}</div><h2>${f.name}</h2><p>${sp.name}（${sp.pref}）で釣れる。${f.boatOnly?'船で狙う魚。':'桟橋からも狙える。'}大きさ ${f.min}〜${f.max}cm。最大記録 ${S.dex[id].toFixed(1)}cm。</p><p><b>分類</b>：${f.boss?'主クラス（幻）':'レア度'+'★'.repeat(f.rarity)}</p><p><b>どこで釣れるか</b>：${k.where||sp.name}</p><p><b>時期</b>：${k.season||'通年'}</p><p><b>釣りのコツ</b>：${k.tip||''}</p><p><b>生態</b>：${k.eco||''}</p><p><b>味・食べ方</b>：${k.taste||''}</p><p><b>豆知識</b>：${k.trivia||''}</p>`;show('dexDetail')}
 function renderTank(){$('#tankList').innerHTML=S.tank.map((t,i)=>{let f=FISH.find(x=>x.id===t.id);let grown=t.size*(1+Math.min(.05,(Date.now()-t.at)/86400000*.005));let price=Math.min(Math.round(t.base*1.05),Math.round(t.base*grown/t.size));return `<div class="card">${fishImg(f,170)}<b>${f.name}</b><small>${grown.toFixed(1)}cm・売値 ${yen(price)}（上限+5%）</small><button onclick="feed(${i})">餌やり ¥100（+0.5%）</button><button onclick="sellTank(${i},${price})">売る</button></div>`}).join('')+`<div class="card"><b>水槽の大きさ</b><small>現在 ${S.tankCap}匹まで（小型5→大型12→巨大30）</small><button onclick="tankUpgrade()">${S.tankCap>=30?'最大の水槽':'水槽を大きくする'}</button><small>ろ過装置で成長が速くなる。魚は死なない。餌やり1回+0.5%、放置でも育つ。</small></div>`}
 function tankUpgrade(){let next=S.tankCap<12?{cap:12,cost:30000,name:'大型水槽'}:S.tankCap<30?{cap:30,cost:80000,name:'巨大水槽'}:null;if(!next)return toast('最大の水槽');if(S.money<next.cost)return toast('お金が足りない');S.money-=next.cost;S.tankCap=next.cap;save();renderTank();renderHead();toast(next.name+'にした')}
 function feed(i){if(S.money<100)return toast('お金が足りない');S.money-=100;S.tank[i].size*=1.005;save();renderTank();renderHead()}
 function sellTank(i,p){S.money+=p;S.tank.splice(i,1);save();renderTank();renderHead()}
 // 3D
-let renderer,scene,camera,rodMesh,animId;
-function init3D(){let c=$('#gl');if(!window.THREE){draw2D();return}
-if(renderer){buildScene();return}
-renderer=new THREE.WebGLRenderer({canvas:c,antialias:true});scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(60,1,.1,500);
-buildScene();let resize=()=>{let w=c.clientWidth,h=c.clientHeight;renderer.setSize(w,h,false);let q=S.quality;renderer.setPixelRatio(q==='low'?1:q==='mid'?Math.min(1.5,devicePixelRatio):Math.min(2,devicePixelRatio));camera.aspect=w/h;camera.updateProjectionMatrix()};resize();window.onresize=resize;
-let t=0;(function loop(){animId=requestAnimationFrame(loop);t+=.016;if(window.updateScene3D)updateScene3D(t,phase,dragX);camera.position.y=2+Math.sin(t*1.3)*.05;renderer.render(scene,camera)})()}
+let renderer,scene,camera,rodMesh,animId,glOK=false,glTried=false;
+function glLoading(on){let el=$('#glLoading');if(el)el.style.display=on?'flex':'none'}
+function glFallback(){glOK=false;glLoading(false);let fb=$('#glFallback'),c=$('#gl');
+ if(fb&&curSpot){fb.style.backgroundImage=`linear-gradient(rgba(5,20,38,.05),rgba(5,20,38,.35)),url(${A('assets/bg/'+curSpot.id+'.webp')})`;fb.style.display='block'}
+ if(c)c.style.visibility='hidden';
+ let m=$('#msg');if(m&&phase==='idle')m.textContent='3D表示が使えないため、写真背景で表示中'}
+function sizeGL(){let c=$('#gl');if(!c||!renderer||!camera)return false;
+ let w=c.clientWidth||c.parentElement.clientWidth||innerWidth;
+ let h=c.clientHeight||c.parentElement.clientHeight||Math.max(320,innerHeight-58);
+ if(w<10||h<10)return false;
+ renderer.setSize(w,h,false);
+ let q=S.quality;renderer.setPixelRatio(q==='low'?1:q==='mid'?Math.min(1.5,devicePixelRatio||1):Math.min(2,devicePixelRatio||1));
+ camera.aspect=w/h;camera.updateProjectionMatrix();return true}
+function startLoop(){if(animId)return;let t=0,frames=0;
+ (function loop(){animId=requestAnimationFrame(loop);t+=.016;
+  try{if(window.updateScene3D)updateScene3D(t,phase,dragX);
+   camera.position.y=2+Math.sin(t*1.3)*.05;renderer.render(scene,camera);
+   if(++frames===3){glOK=true;glLoading(false);let fb=$('#glFallback');if(fb)fb.style.display='none';$('#gl').style.visibility='visible'}
+  }catch(e){cancelAnimationFrame(animId);animId=null;glFallback()}})()}
+function init3D(){let c=$('#gl');glLoading(true);
+ let fb=$('#glFallback');if(fb)fb.style.display='none';c.style.visibility='visible';
+ if(!window.THREE){
+   if(!glTried){glTried=true;let s=document.createElement('script');
+     s.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+     s.onload=()=>init3D();s.onerror=()=>glFallback();document.head.appendChild(s);
+     setTimeout(()=>{if(!window.THREE&&!glOK)glFallback()},6000);return}
+   glFallback();return}
+ try{
+  if(!renderer){
+   renderer=new THREE.WebGLRenderer({canvas:c,antialias:true});
+   scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(60,1,.1,500);
+   c.addEventListener('webglcontextlost',e=>{e.preventDefault();glFallback()});
+   window.addEventListener('resize',()=>sizeGL());
+   if(window.ResizeObserver)new ResizeObserver(()=>sizeGL()).observe(c.parentElement);
+  }
+  buildScene();
+  requestAnimationFrame(()=>{requestAnimationFrame(()=>{
+    if(!sizeGL()){setTimeout(()=>{if(!sizeGL())glFallback();else startLoop()},300);return}
+    startLoop();
+    setTimeout(()=>{if(!glOK)glFallback()},5000);
+  })});
+ }catch(e){glFallback()}}
 function buildScene(){camera.position.set(0,2,8);camera.lookAt(0,1,-30);
-if(window.buildScene3D){let h=buildScene3D(scene,curSpot,mode,THREE,{gearRank:gear(S.equip[curSpot.type==='stream'?'flyrod':'rod']).rank,timeBand:typeof timeBand==='function'?timeBand():'昼',weather:weather,quality:S.quality});rodMesh=h.rod;renderer.shadowMap.enabled=h.rendererHints.shadowMap;renderer.shadowMap.type=THREE.PCFSoftShadowMap;return}
-scene.background=new THREE.Color(curSpot.sky[0])}
-function draw2D(){let c=$('#gl'),x=c.getContext('2d');c.width=c.clientWidth;c.height=c.clientHeight;let g=x.createLinearGradient(0,0,0,c.height);g.addColorStop(0,curSpot.sky[0]);g.addColorStop(.55,curSpot.sky[1]);g.addColorStop(.56,'#17607f');g.addColorStop(1,'#0d3d5c');x.fillStyle=g;x.fillRect(0,0,c.width,c.height)}
+ scene.background=new THREE.Color(curSpot.sky[0]);
+ if(window.buildScene3D){let h=buildScene3D(scene,curSpot,mode,THREE,{gearRank:gear(S.equip[curSpot.type==='stream'?'flyrod':'rod']).rank,timeBand:typeof timeBand==='function'?timeBand():'昼',weather:weather,quality:S.quality});rodMesh=h.rod;renderer.shadowMap.enabled=h.rendererHints.shadowMap;renderer.shadowMap.type=THREE.PCFSoftShadowMap}}
+function draw2D(){glFallback()}
 renderHead();
 
 // --- Audio: ambient + quiet BGM (Web Audio) ---
@@ -166,10 +203,10 @@ let m=c.textContent.match(/性能 ([\d.]+)/);if(m){let v=Math.min(10,parseFloat(
 // tank swimming animation
 const _renderTank=renderTank;
 renderTank=function(){_renderTank();let stage=document.createElement('div');
-stage.style.cssText='position:relative;height:320px;border-radius:18px;overflow:hidden;background:linear-gradient(rgba(10,60,90,.25),rgba(5,30,60,.55)),url('+A('assets/bg/kerama.webp')+') center/cover;margin-bottom:12px';
+stage.className='tankStage';
 S.tank.slice(0,12).forEach((t,i)=>{let f=FISH.find(x=>x.id===t.id);let el=document.createElement('div');
 el.innerHTML=fishImg(f,110);el.style.cssText=`position:absolute;left:${5+((i*37)%70)}%;top:${10+((i*23)%65)}%;animation:swim ${6+i}s ease-in-out infinite alternate;cursor:pointer;${f.boss?'filter:drop-shadow(0 0 10px gold)':''}`;
 el.title=f.name;stage.appendChild(el)});
-if(!S.tank.length)stage.innerHTML='<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">まだ魚がいない。釣った魚を入れよう。</div>';
+if(!S.tank.length)stage.innerHTML='<div class="tankEmpty">まだ魚がいない。釣った魚を入れよう。</div>';
 let list=$('#tankList');list.insertAdjacentElement('beforebegin',stage);
 if(!document.querySelector('#swimStyle')){let st=document.createElement('style');st.id='swimStyle';st.textContent='@keyframes swim{from{transform:translateX(0) scaleX(1)}49%{transform:translateX(60px) scaleX(1)}50%{transform:translateX(60px) scaleX(-1)}to{transform:translateX(-40px) scaleX(-1)}}';document.head.appendChild(st)}};
