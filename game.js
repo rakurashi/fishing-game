@@ -572,7 +572,19 @@ function wear(){
   save();
 }
 let needle=0,circleTimer=null;
-function startCircle(){needle=0;circleTimer=setInterval(()=>{needle=(needle+4+hooked.rarity)%360;$('#needle').style.transform=`rotate(${needle}deg)`},30)}
+function startCircle(){
+  needle=0;
+  /* 成功ゾーンは円周上の帯（SVG stroke）。中心270°（左）、幅は判定の±zone×2、
+     中央の金ゾーンはナイス判定±10°×2。針もSVG回転で同じ角度系に揃える。 */
+  const zoneDeg=(hooked.boss?28:55-hooked.rarity*6)*2,niceDeg=20,C=527.8;
+  const z=$('#circleZone'),n=$('#circleNice');
+  z.setAttribute('stroke-dasharray',`${zoneDeg/360*C} ${C}`);
+  z.setAttribute('transform',`rotate(${270-zoneDeg/2-90} 100 100)`);
+  n.setAttribute('stroke-dasharray',`${niceDeg/360*C} ${C}`);
+  n.setAttribute('transform',`rotate(${270-niceDeg/2-90} 100 100)`);
+  $('#needle').setAttribute('transform','rotate(0 100 100)');
+  circleTimer=setInterval(()=>{needle=(needle+4+hooked.rarity)%360;$('#needle').setAttribute('transform',`rotate(${needle} 100 100)`)},30);
+}
 function circleTap(){
   clearInterval(circleTimer);
   const zone=hooked.boss?28:55-hooked.rarity*6;
