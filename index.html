@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228ag">
+<link rel="stylesheet" href="theme.css?v=20261228ah">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -176,22 +176,26 @@ body.fishing-mode main{flex:1 1 auto;min-height:0;display:flex}
 body.fishing-mode #actionBtn{flex:0 0 auto;margin-bottom:.25rem}
 #glHost{position:absolute;inset:0}
 #glHost canvas{width:100%;height:100%;display:block}
-#qualityBtn{position:absolute;z-index:6;left:.45rem;top:2.05rem;border-radius:999px;background:rgba(6,24,43,.36);padding:.08rem .45rem;font-size:9px;font-weight:700;color:rgba(255,255,255,.85);backdrop-filter:blur(4px)}
+/* 上部UIは絶対配置の積み重ねをやめ、フロー配置のコンテナで縦に並べる。
+   フォント拡大や端末差で各パーツの高さが変わっても重ならない。 */
+.stageTop{position:absolute;z-index:6;top:.45rem;left:.45rem;right:.45rem;display:flex;flex-direction:column;gap:.35rem;pointer-events:none}
+.stageTopRow{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+#qualityBtn{pointer-events:auto;flex:0 0 auto;border-radius:999px;background:rgba(6,24,43,.36);padding:.08rem .45rem;font-size:9px;line-height:1.5;font-weight:700;color:rgba(255,255,255,.85);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 #caughtFx{position:absolute;inset:0;z-index:5;pointer-events:none;display:none}
 #glFallback{position:absolute;inset:0;background-size:cover;background-position:center;display:none}
 #glLoading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:linear-gradient(#7db8e8,#17607f);z-index:5;color:#fff;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.5)}
 #glLoading .spin{width:44px;height:44px;border-radius:50%;border:5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:glspin .8s linear infinite}
 @keyframes glspin{to{transform:rotate(360deg)}}
-.hudChip{position:absolute;z-index:6;border-radius:999px;background:rgba(6,24,43,.42);padding:.16rem .6rem;font-size:.7rem;font-weight:700;color:rgba(255,255,255,.95);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
-#fishTitle{top:.45rem;left:.45rem;max-width:58%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#casts{top:.45rem;right:.45rem}
-#msg{position:absolute;z-index:6;left:.45rem;top:3.85rem;width:min(62%,300px);border-radius:.85rem;background:rgba(6,24,43,.42);padding:.4rem .55rem;font-size:.8rem;font-weight:900;line-height:1.35;color:#fff;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
-#dirBanner{position:absolute;z-index:7;top:2rem;left:57%;transform:translateX(-50%);white-space:nowrap;border-radius:999px;padding:.18rem .6rem;font-size:.78rem;font-weight:900;color:#fff;background:#d64533;box-shadow:0 8px 20px rgba(2,12,24,.45);display:none;pointer-events:none}
+.hudChip{border-radius:999px;background:rgba(6,24,43,.42);padding:.16rem .6rem;font-size:.7rem;line-height:1.5;font-weight:700;color:rgba(255,255,255,.95);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
+#fishTitle{max-width:62%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#casts{margin-left:auto;flex:0 0 auto}
+#msg{align-self:flex-start;max-width:min(72%,320px);border-radius:.85rem;background:rgba(6,24,43,.42);padding:.4rem .55rem;font-size:.8rem;font-weight:900;line-height:1.35;color:#fff;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
+#dirBanner{margin-left:auto;white-space:nowrap;border-radius:999px;padding:.18rem .6rem;font-size:.78rem;line-height:1.5;font-weight:900;color:#fff;background:#d64533;box-shadow:0 8px 20px rgba(2,12,24,.45);display:none;pointer-events:none}
 #dirBanner.ok{background:#2e9a6c}
 #actionBtn{display:block;width:100%;margin-top:.4rem;padding:.55rem 1rem;border-radius:999px;font-size:1rem;font-weight:900;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 10px 24px rgba(2,10,20,.4)}
-#gaugeWrap,#fightHud{position:absolute;z-index:6;top:3.85rem;border-radius:.85rem;background:rgba(6,24,43,.4);padding:.38rem .55rem;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
-#gaugeWrap{left:.45rem;width:min(64%,300px)}
-#fightHud{left:.45rem;right:.45rem}
+#gaugeWrap,#fightHud{border-radius:.85rem;background:rgba(6,24,43,.4);padding:.38rem .55rem;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
+#gaugeWrap{align-self:flex-start;width:min(72%,320px)}
+#fightHud{align-self:stretch}
 .gaugeLab{display:flex;justify-content:space-between;white-space:nowrap;font-size:10px;font-weight:700;color:var(--dim);margin-bottom:.25rem}
 .gaugeLab .crit{color:var(--gold)}
 .gaugeBar{position:relative;height:.75rem;border-radius:99px;background:linear-gradient(90deg,#7ac4d9,#2e7fa3 55%,#0b2a3f);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
@@ -226,7 +230,7 @@ body.fishing-mode #actionBtn{flex:0 0 auto;margin-bottom:.25rem}
 .dragTrack{position:relative;height:1rem;border-radius:99px;background:rgba(255,255,255,.1);box-shadow:inset 0 1px 3px rgba(0,0,0,.4);margin-top:.3rem}
 .dragTrack:before{content:"";position:absolute;left:50%;top:.125rem;height:1rem;width:2px;transform:translateX(-50%);border-radius:99px;background:rgba(255,255,255,.3)}
 #dragKnob{position:absolute;top:50%;left:50%;width:1rem;height:1rem;transform:translate(-50%,-50%);border-radius:999px;background:#3d5a6b;color:#fff;font-size:10px;font-weight:900;font-style:normal;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(2,12,24,.45)}
-#circle{position:absolute;z-index:6;left:50%;top:3.85rem;transform:translateX(-50%);width:8rem;height:8rem;display:none;pointer-events:none;filter:drop-shadow(0 8px 20px rgba(2,12,24,.55))}
+#circle{align-self:center;width:8rem;height:8rem;display:none;pointer-events:none;filter:drop-shadow(0 8px 20px rgba(2,12,24,.55))}
 @media(min-width:640px){#circle{width:9rem;height:9rem}}
 #circle svg{display:block;width:100%;height:100%}
 
@@ -358,11 +362,16 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <section id="fishing" class="screen">
   <div class="stage">
     <div id="glFallback"></div><div id="glHost" aria-hidden="true"></div><div id="caughtFx"></div><div id="fxLayer" aria-hidden="true"></div>
-    <button id="qualityBtn" type="button" aria-label="画質を切り替える（自動・高・中・低）" onclick="cycleQuality()">画質 自動（高）</button>
     <div id="glLoading"><div class="spin"></div><div>釣り場を読み込み中…</div></div>
-    <span class="hudChip" id="fishTitle"></span>
-    <span class="hudChip" id="casts"></span>
-    <div id="dirBanner" role="status"></div>
+    <div class="stageTop">
+    <div class="stageTopRow">
+      <span class="hudChip" id="fishTitle"></span>
+      <span class="hudChip" id="casts"></span>
+    </div>
+    <div class="stageTopRow">
+      <button id="qualityBtn" type="button" aria-label="画質を切り替える（自動・高・中・低）" onclick="cycleQuality()">画質 自動（高）</button>
+      <div id="dirBanner" role="status"></div>
+    </div>
     <div id="msg" role="status">キャストしよう</div>
     <div id="gaugeWrap" style="display:none">
       <div class="gaugeLab"><span>浅場</span><span>中層</span><span>深場</span><span class="crit">クリティカル＝最遠</span></div>
@@ -398,6 +407,7 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
         <text x="100" y="106" text-anchor="middle" font-size="15" font-weight="900" fill="#ffffff">押す！</text>
       </svg>
     </div>
+    </div>
   </div>
   <button id="actionBtn" class="btnRed" onclick="action()">投げる</button>
 </section>
@@ -418,9 +428,9 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228ag"></script>
-<script src="data.js?v=20261228ag"></script>
-<script src="knowledge.js?v=20261228ag"></script>
-<script src="game.js?v=20261228ag"></script>
+<script src="assets-bg.js?v=20261228ah"></script>
+<script src="data.js?v=20261228ah"></script>
+<script src="knowledge.js?v=20261228ah"></script>
+<script src="game.js?v=20261228ah"></script>
 </body>
 </html>
