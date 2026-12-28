@@ -2527,7 +2527,7 @@ function initTank3D(){
     if(tankFeedPending){tankFeedPending=false;tank3dHandle.feed()}
     return;
   }
-  if(!tank3dLoading)tank3dLoading=import('./tank3d.js?v=20261228bg').catch(()=>null);
+  if(!tank3dLoading)tank3dLoading=import('./tank3d.js?v=20261228bh').catch(()=>null);
   tank3dLoading.then(mod=>{
     if(curScreen!=='tank'||tank3dHandle)return;
     const host2=$('#tankGl'),stage2=$('#tankStage');
@@ -2861,7 +2861,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228bg');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228bh');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';

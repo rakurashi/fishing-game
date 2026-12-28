@@ -280,3 +280,73 @@
     user-select: none;
   }
 
+
+/* ---------- ガラス質感の洗練（2026-12-28 UI作り込み） ----------
+   このゲームの個性（深い紺・金の差し色・明朝見出し）はそのままに、
+   透明感・ぼかし・縁の光・余白と文字の階層だけを磨く。 */
+:root{
+  --border:rgba(150,205,235,.38);
+  --dim:#c3d9e6;
+}
+.glass-panel{
+  background:linear-gradient(165deg,rgba(20,56,90,.72),rgba(8,30,54,.78) 55%,rgba(5,20,38,.84));
+  border:1px solid rgba(160,214,242,.34);
+  box-shadow:0 16px 38px rgba(2,10,20,.48),inset 0 1px 0 rgba(255,255,255,.16),inset 0 -18px 32px rgba(4,18,36,.35);
+  backdrop-filter:blur(14px) saturate(1.25);
+  -webkit-backdrop-filter:blur(14px) saturate(1.25);
+}
+.glass-chip{
+  background:linear-gradient(165deg,rgba(26,66,102,.66),rgba(10,36,60,.72));
+  border:1px solid rgba(160,214,242,.32);
+  box-shadow:0 6px 18px rgba(2,10,20,.36),inset 0 1px 0 rgba(255,255,255,.15);
+  backdrop-filter:blur(10px) saturate(1.2);
+  -webkit-backdrop-filter:blur(10px) saturate(1.2);
+}
+.screen-title{letter-spacing:.06em}
+.screen-title::after{width:72px;height:3px;margin-top:9px;box-shadow:0 2px 10px rgba(232,180,74,.35)}
+.font-mincho{letter-spacing:.03em}
+p,li,dd{line-height:1.72}
+.sub{line-height:1.65}
+.btn{
+  position:relative;letter-spacing:.04em;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -10px 18px rgba(0,0,0,.14),0 10px 24px rgba(2,10,20,.38);
+  transition:transform .12s ease,filter .12s ease,box-shadow .12s ease;
+}
+.btn:hover{filter:brightness(1.07)}
+.btn:active{transform:translateY(1px) scale(.99);filter:brightness(.97)}
+.btn:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.btnRed{background:linear-gradient(180deg,#ef6a52,#c93e2a 58%,#b03322)}
+.btnGold{background:linear-gradient(180deg,#f4c95f,#dfa83e 58%,#c99634)}
+.btnBlue{background:linear-gradient(180deg,#3dadd6,#1d7ba6 58%,#176a94)}
+.btnGreen{background:linear-gradient(180deg,#67c47a,#3f9152 58%,#357a44)}
+.panel{padding:1.15rem}
+.badge{letter-spacing:.05em;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.chip{letter-spacing:.02em}
+#moneyChip{font-variant-numeric:tabular-nums}
+.gold{font-variant-numeric:tabular-nums}
+.hero,.prepHero,.shopBanner,.tankStage,.stage{
+  border-color:rgba(160,214,242,.42);
+  box-shadow:0 24px 54px rgba(2,10,20,.52),inset 0 1px 0 rgba(255,255,255,.14);
+}
+.hero h1{letter-spacing:.05em;text-shadow:0 4px 26px rgba(2,12,24,.75)}
+.kicker{color:#d8eef9}
+.titleMenu button{transition:transform .12s ease,background .12s ease}
+.titleMenu button:hover{transform:translateY(-2px)}
+.titleMenu button:active{transform:translateY(0) scale(.98)}
+.tabs button,.pcNav button,#menu button{transition:background .15s ease,color .15s ease,transform .12s ease}
+.tabs button:active,#menu button:active{transform:scale(.97)}
+.itemCard,.dexCard,.spotCard,.modeCard{transition:transform .15s ease,box-shadow .15s ease}
+@media(hover:hover){
+  .itemCard:hover,.dexCard:hover,.spotCard:hover{transform:translateY(-2px);box-shadow:0 20px 44px rgba(2,10,20,.52),inset 0 1px 0 rgba(255,255,255,.18)}
+}
+.hudChip,#msg,#gaugeWrap,#fightHud{
+  background:linear-gradient(165deg,rgba(10,36,60,.52),rgba(5,20,38,.58));
+  border:1px solid rgba(170,220,245,.28);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 8px 20px rgba(2,10,20,.32);
+  backdrop-filter:blur(8px) saturate(1.2);
+  -webkit-backdrop-filter:blur(8px) saturate(1.2);
+}
+@media(prefers-reduced-motion:reduce){
+  .btn,.titleMenu button,.itemCard,.dexCard,.spotCard,.modeCard{transition:none}
+  .titleMenu button:hover,.itemCard:hover,.dexCard:hover,.spotCard:hover{transform:none}
+}
