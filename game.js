@@ -112,10 +112,11 @@ const OLD_GEAR_MIG={};
 const STARTERS=['rod-starter','reel-starter','fly-starter','tackle-mimizu','tackle-kebari-basic','line-starter'];
 let S;
 try{S=JSON.parse(localStorage.getItem('fishing-save')||'null')}catch(e){S=null}
-const freshSave=()=>({money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.35,volBgm:.8,volSfx:1,history:[],repairTickets:0,bossRecords:[],catchRecords:[],achievements:{},achFlags:{},achStats:{},achInit:false,presets:{lakeSea:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu'},stream:{flyrod:'fly-starter',line:'line-starter',tackle:'tackle-kebari-basic'}}});
+const freshSave=()=>({money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.35,volBgm:.5,volSfx:1,history:[],repairTickets:0,bossRecords:[],catchRecords:[],achievements:{},achFlags:{},achStats:{},achInit:false,presets:{lakeSea:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu'},stream:{flyrod:'fly-starter',line:'line-starter',tackle:'tackle-kebari-basic'}}});
 if(!S||typeof S!=='object')S=freshSave();
 S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];S.catchRecords=S.catchRecords||[];S.achievements=S.achievements||{};S.achFlags=S.achFlags||{};S.achStats=S.achStats||{};
-if(!S.audioBoosted){S.audioBoosted=1;S.volAmb=Math.min(S.volAmb??.35,.4);S.volBgm=Math.max(S.volBgm??.8,.75);S.volSfx=Math.max(S.volSfx??.95,.95)}
+if(!S.audioBoosted){S.audioBoosted=1;S.volAmb=Math.min(S.volAmb??.35,.4);S.volSfx=Math.max(S.volSfx??.95,.95)}
+if(!S.audioQuiet){S.audioQuiet=1;S.volBgm=Math.min(S.volBgm??.5,.5)}
 Object.entries(OLD_FISH_MIG).forEach(([o,n])=>{if(S.dex[o]&&!S.dex[n])S.dex[n]=S.dex[o]});
 S.tank.forEach(t=>{if(OLD_FISH_MIG[t.id])t.id=OLD_FISH_MIG[t.id]});
 S.owned=[...new Set((S.owned||[]).map(id=>OLD_GEAR_MIG[id]||id).filter(id=>gear(id)))];
@@ -159,7 +160,8 @@ function applyServerSave(sv){
   suppressPush=true;
   S={...freshSave(),...sv};
   S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];S.catchRecords=S.catchRecords||[];S.achievements=S.achievements||{};S.achFlags=S.achFlags||{};S.achStats=S.achStats||{};
-if(!S.audioBoosted){S.audioBoosted=1;S.volAmb=Math.min(S.volAmb??.35,.4);S.volBgm=Math.max(S.volBgm??.8,.75);S.volSfx=Math.max(S.volSfx??.95,.95)}
+if(!S.audioBoosted){S.audioBoosted=1;S.volAmb=Math.min(S.volAmb??.35,.4);S.volSfx=Math.max(S.volSfx??.95,.95)}
+if(!S.audioQuiet){S.audioQuiet=1;S.volBgm=Math.min(S.volBgm??.5,.5)}
   S.owned=[...new Set((S.owned||[]).filter(id=>gear(id)))];
   STARTERS.forEach(id=>{if(!S.owned.includes(id))S.owned.push(id)});
   ['rod','reel','line','tackle','flyrod'].forEach(k=>{
@@ -506,7 +508,8 @@ function showAchPopup(a){
 function checkAchievements(opts){
   if(!S||typeof S!=='object')return [];
   S.achievements=S.achievements||{};S.achFlags=S.achFlags||{};S.achStats=S.achStats||{};
-if(!S.audioBoosted){S.audioBoosted=1;S.volAmb=Math.min(S.volAmb??.35,.4);S.volBgm=Math.max(S.volBgm??.8,.75);S.volSfx=Math.max(S.volSfx??.95,.95)}
+if(!S.audioBoosted){S.audioBoosted=1;S.volAmb=Math.min(S.volAmb??.35,.4);S.volSfx=Math.max(S.volSfx??.95,.95)}
+if(!S.audioQuiet){S.audioQuiet=1;S.volBgm=Math.min(S.volBgm??.5,.5)}
   if(S.money<100&&(S.total>0||S.achInit))S.achFlags.broke=1;
   if(S.tank&&S.tankCap&&S.tank.length>=S.tankCap)S.achFlags.tankFull=1;
   const newly=[];
@@ -855,6 +858,9 @@ function setPhase(p){
   const banner=$('#dirBanner');if(banner&&p!=='fight')banner.style.display='none';
   if(p==='fight')updateDragUI();
   bgmHeatTarget={bite:.75,fight:.55,circle:.85,caught:.3,wait:.18,gauge:.25}[p]??.08;
+  /* ファイト中はBGMを少し下げて、ドラグ・竿・リールの音が埋もれないようにする */
+  bgmDuck=(p==='fight'||p==='circle')?.5:1;
+  if(AC&&bgmGain)bgmGain.gain.setTargetAtTime((S.sound!==false?1:0)*(S.volBgm??.5)*.34*bgmDuck,AC.currentTime,.25);
   if(p!=='fight')lineTone(0,false);
   updateCondUI();
 }
@@ -990,20 +996,24 @@ function lineTone(tensionRatio,active){
 }
 /* ドラグのジジジ音と竿のきしみ音（テンション連動） */
 let dragNoiseBuf=null;
-function dragClick(ratio,offset){
-  if(!AC||S.sound===false)return;
+function clickNoiseBuf(){
   if(!dragNoiseBuf){
-    const len=Math.floor(AC.sampleRate*.03);
+    const len=Math.floor(AC.sampleRate*.05);
     dragNoiseBuf=AC.createBuffer(1,len,AC.sampleRate);
     const d=dragNoiseBuf.getChannelData(0);
     for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
   }
+  return dragNoiseBuf;
+}
+function dragClick(ratio,offset){
+  if(!AC||S.sound===false)return;
+  clickNoiseBuf();
   const t0=AC.currentTime+(offset||0);
   const src=AC.createBufferSource();src.buffer=dragNoiseBuf;
-  const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=2100+ratio*1900;
+  const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=2300+ratio*1800;f.Q.value=.8;
   const gn=AC.createGain();
-  gn.gain.setValueAtTime(.1+ratio*.22,t0);
-  gn.gain.exponentialRampToValueAtTime(.001,t0+.036);
+  gn.gain.setValueAtTime(.34+ratio*.46,t0);
+  gn.gain.exponentialRampToValueAtTime(.001,t0+.05);
   src.connect(f);f.connect(gn);gn.connect(sfxGain);src.start(t0);
 }
 /* 竿のきしみ：持続する電子音にせず、短いノイズの粒を不規則に重ねた
@@ -1026,11 +1036,11 @@ function rodCreak(ratio,dest,scale){
     const src=AC.createBufferSource();src.buffer=creakNoiseBuf;
     src.playbackRate.value=.7+Math.random()*.5;
     const lp=AC.createBiquadFilter();lp.type='lowpass';
-    lp.frequency.value=900+ratio*700+Math.random()*350;lp.Q.value=.7;
+    lp.frequency.value=1500+ratio*900+Math.random()*400;lp.Q.value=.7;
     const bp=AC.createBiquadFilter();bp.type='bandpass';
-    bp.frequency.value=300+Math.random()*260+ratio*200;bp.Q.value=1.1; /* 低すぎるとスマホで聞こえないので中低域の共振に */
+    bp.frequency.value=420+Math.random()*320+ratio*260;bp.Q.value=.75; /* 低すぎるとスマホで聞こえないので中低域の共振に、帯域も広く */
     const gn=AC.createGain();
-    const peak=(.11+ratio*.19)*(.6+Math.random()*.7)*(scale||1);
+    const peak=(.34+ratio*.5)*(.65+Math.random()*.6)*(scale||1);
     gn.gain.setValueAtTime(0,t0+at);
     gn.gain.linearRampToValueAtTime(peak,t0+at+.004);
     gn.gain.exponentialRampToValueAtTime(.001,t0+at+dur);
@@ -1044,9 +1054,34 @@ function rodCreak(ratio,dest,scale){
   o.frequency.setValueAtTime(f0,t0);
   o.frequency.exponentialRampToValueAtTime(f0*.85,t0+.09);
   const og=AC.createGain();
-  og.gain.setValueAtTime((.02+ratio*.035)*(scale||1),t0);
+  og.gain.setValueAtTime((.05+ratio*.08)*(scale||1),t0);
   og.gain.exponentialRampToValueAtTime(.001,t0+.09);
   o.connect(og);og.connect(dest||sfxGain);o.start(t0);o.stop(t0+.11);
+}
+/* リールの巻き音：ハンドルを回すギアのカリカリ。巻いている間ずっと鳴る。
+   ドラグ（高く鋭いジジジ）より低めの帯域で区別する */
+function reelClick(intensity,offset){
+  if(!AC||S.sound===false)return;
+  clickNoiseBuf(); /* クリック用ノイズバッファをドラグと共用 */
+  const t0=AC.currentTime+(offset||0);
+  const src=AC.createBufferSource();src.buffer=dragNoiseBuf;
+  src.playbackRate.value=.75+Math.random()*.2;
+  const f=AC.createBiquadFilter();f.type='bandpass';
+  f.frequency.value=1150+intensity*650;f.Q.value=1;
+  const gn=AC.createGain();
+  gn.gain.setValueAtTime(.2+intensity*.22,t0);
+  gn.gain.exponentialRampToValueAtTime(.001,t0+.04);
+  src.connect(f);f.connect(gn);gn.connect(sfxGain);src.start(t0);
+}
+/* ルアー巻き取り中（100ms tick）用：速さに比例した巻き音を次の100ms分鳴らす */
+let reelAcc=0;
+function reelRetrieveSound(speed){
+  if(!AC||S.sound===false)return;
+  const rate=7+speed*9; /* クリック/秒 */
+  reelAcc+=rate*.1;
+  let n=0;
+  while(reelAcc>=1&&n<4){reelAcc-=1;reelClick(Math.min(1,speed*.55),n*.07+Math.random()*.02);n++}
+  if(reelAcc>2)reelAcc=2;
 }
 /* ファイトの50ms tickから呼ぶ。魚が走って糸が出る時ほどドラグが速く鳴り、
    竿のしなり（テンション）が大きいほどきしみが頻繁・大きくなる */
@@ -1055,9 +1090,9 @@ function fightSounds(f,limit,struggling){
   const ratio=Math.max(0,Math.min(1,f.tension/limit));
   const running=struggling||f.dir!==0;
   /* ドラグ：魚が走る／暴れる時に糸が滑り出してジジジ。ドラグが弱いほど滑りやすい */
-  if(ratio>.32&&(running||(f.holding&&ratio>.5))){
+  if(ratio>.16&&(running||f.holding)){
     const slip=1.25-(f.drag||3)*.09; /* drag1で1.16倍、drag5で0.8倍 */
-    const rate=(9+ratio*33)*slip; /* クリック/秒 */
+    const rate=(13+ratio*40)*slip; /* クリック/秒 */
     f._dragAcc=(f._dragAcc||0)+rate*.05;
     let n=0;
     while(f._dragAcc>=1&&n<4){
@@ -1071,10 +1106,18 @@ function fightSounds(f,limit,struggling){
   }
   /* 竿のきしみ：しなりが大きい時に時々ギシッ */
   const now=Date.now();
-  if(ratio>.45&&(running||f.holding)&&now>=(f._nextCreakAt||0)){
+  if(ratio>.26&&(running||f.holding)&&now>=(f._nextCreakAt||0)){
     rodCreak(ratio);
-    f._nextCreakAt=now+(1250-ratio*700)*(.6+Math.random()*.85);
+    f._nextCreakAt=now+(950-ratio*500)*(.55+Math.random()*.8);
   }
+  /* リール巻き音：押して巻いている間ずっとカリカリ鳴る（負荷が大きいほど速く・大きく） */
+  if(f.holding){
+    const rate=15+ratio*13;
+    f._reelAcc=(f._reelAcc||0)+rate*.05;
+    let n=0;
+    while(f._reelAcc>=1&&n<3){f._reelAcc-=1;reelClick(ratio,n*.03+Math.random()*.01);n++}
+    if(f._reelAcc>2)f._reelAcc=2;
+  }else f._reelAcc=0;
 }
 /* キャストの風切り音「シュッ」：ノイズを帯域フィルターで掃引して風を切る音に */
 function castWhoosh(crit){
@@ -1137,6 +1180,7 @@ function castDone(){
     const b=biteState;
     if(b.isLure){
       if(!b.retrieving){$('#msg').textContent='止めている間はアタリが進まない。長押しで巻く（左右ドラッグで速さ）';return}
+      reelRetrieveSound(b.speed);
       const nowMs=performance.now(),d=b.speed-b.pref;
       const close=Math.exp(-Math.pow(d/.48,2)); /* 好みの速さに近いほど1 */
       b.prog+=.012*b.speed;
@@ -2768,7 +2812,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ay');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228az');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
@@ -2799,13 +2843,13 @@ async function init3D(){
   }catch(e){console.error('3D init error',e);glFallback()}
 }
 /* ================= 音 ================= */
-let AC=null,ambGain,bgmGain,sfxGain,bgmTimer=null,bgmHeat=0,bgmHeatTarget=.08;
+let AC=null,ambGain,bgmGain,sfxGain,bgmTimer=null,bgmHeat=0,bgmHeatTarget=.08,bgmDuck=1;
 let ambFilter=null,ambLfo=null,ambLfoGain=null,boatNodes=null,creakTimer=null;
 function applyVolumes(){
   if(!AC)return;
   const on=S.sound!==false?1:0;
   ambGain.gain.value=on*(S.volAmb??.35)*.34;
-  bgmGain.gain.value=on*(S.volBgm??.8)*.55;
+  bgmGain.gain.value=on*(S.volBgm??.5)*.34*bgmDuck;
   sfxGain.gain.value=on*(S.volSfx??1);
 }
 function initAudio(){
@@ -2839,26 +2883,26 @@ function initAudio(){
       if(!AC)return;
       bgmHeat+=(bgmHeatTarget-bgmHeat)*.08;
       const bar=Math.floor(step/16)%4,s=step%16,ch=PROG[bar],heat=bgmHeat;
-      if(s===0)ch.slice(1,4).forEach(fr=>note(fr,2.2,'triangle',.055+heat*.04));
-      if(s%8===0)note(ch[0],.45,'sine',.32+heat*.22);
-      if(s===12)note(ch[0]*1.5,.3,'sine',.18+heat*.1);
-      if(heat>.35&&s%4===2)note(ch[0]*1.5,.3,'sine',.22);
+      if(s===0)ch.slice(1,4).forEach(fr=>note(fr,2.6,'triangle',.038+heat*.03));
+      if(s%8===0)note(ch[0],.5,'sine',.2+heat*.16);
+      if(s===12)note(ch[0]*1.5,.3,'sine',.11+heat*.08);
+      if(heat>.35&&s%4===2)note(ch[0]*1.5,.3,'sine',.15);
       const ai=ARP[s];
       if(ai>0&&(heat>.18||s%2===0)){
-        bell(ch[ai]*(heat>.65?2:1),.5,.075+heat*.08);
+        bell(ch[ai]*(heat>.65?2:1),.6,.045+heat*.055);
         if(heat>.5)note(ch[ai],.3,'square',.035);
       }
-      if(s===14&&heat<.5)bell(ch[4]*2,.7,.04); /* 小節終わりのきらめき */
+      if(s===14&&heat<.5)bell(ch[4]*2,.8,.022); /* 小節終わりのきらめき */
       if(heat>.55&&s%2===1)noiseBurstBgm();
       step++;
-      bgmTimer=setTimeout(tickBgm,heat>.5?132:heat>.25?158:182);
+      bgmTimer=setTimeout(tickBgm,heat>.5?148:heat>.25?176:208);
     };
     const noiseBurstBgm=()=>{ /* ハイハット代わり（BGM側へ） */
       const len=Math.floor(AC.sampleRate*.05),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
       for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
       const src=AC.createBufferSource();src.buffer=buf;
       const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=6000;
-      const gn=AC.createGain();gn.gain.value=.10;
+      const gn=AC.createGain();gn.gain.value=.055;
       src.connect(f);f.connect(gn);gn.connect(bgmGain);src.start();
     };
     tickBgm();
