@@ -23,6 +23,78 @@ const GEAR=GD.items.map(x=>({...x,cat:x.kind,label:{rod:'竿',reel:'リール',l
 const gear=id=>GEAR.find(g=>g.id===id);
 const LURE_IDS=new Set(['tackle-maguro-jig','tackle-jig','tackle-jig-gold','tackle-minnow','tackle-worm','tackle-popper']);
 const tackleKindOf=g=>!g?'bait':g.id.startsWith('tackle-kebari-')?'kebari':LURE_IDS.has(g.id)?'lure':'bait';
+/* --- 装備プリセット（湖・海用／渓流用の2つ） --- */
+const PRESET_DEFS={lakeSea:{label:'湖・海用セット',cats:['rod','reel','line','tackle']},stream:{label:'渓流用セット',cats:['flyrod','line','tackle']}};
+function presetItemOk(key,cat,id){
+  const g=gear(id);if(!g||g.cat!==cat||!S.owned.includes(id))return false;
+  if(cat==='tackle')return key==='stream'?tackleKindOf(g)==='kebari':tackleKindOf(g)!=='kebari';
+  return true;
+}
+function presetFallback(key,cat){
+  if(cat==='tackle'){
+    const cand=GEAR.filter(g=>g.cat==='tackle'&&presetItemOk(key,cat,g.id)).sort((a,b)=>b.lure-a.lure)[0];
+    return cand?cand.id:(key==='stream'?'tackle-kebari-basic':'tackle-mimizu');
+  }
+  return STARTERS.find(x=>gear(x).cat===cat);
+}
+function ensurePresets(){
+  if(!S.presets||typeof S.presets!=='object')S.presets={};
+  Object.keys(PRESET_DEFS).forEach(key=>{
+    if(!S.presets[key]||typeof S.presets[key]!=='object')S.presets[key]={};
+    PRESET_DEFS[key].cats.forEach(cat=>{
+      if(!presetItemOk(key,cat,S.presets[key][cat])){
+        S.presets[key][cat]=presetItemOk(key,cat,S.equip[cat])?S.equip[cat]:presetFallback(key,cat);
+      }
+    });
+  });
+}
+function presetMatchesCurrent(key){
+  ensurePresets();
+  return PRESET_DEFS[key].cats.every(cat=>S.equip[cat]===S.presets[key][cat]);
+}
+function savePreset(key,ctx){
+  ensurePresets();
+  const skipped=[];
+  PRESET_DEFS[key].cats.forEach(cat=>{
+    if(presetItemOk(key,cat,S.equip[cat]))S.presets[key][cat]=S.equip[cat];
+    else skipped.push(cat==='tackle'?'餌・毛バリ':cat);
+  });
+  save();
+  if(ctx==='prep')renderPrep();else renderEquip(equipCat);
+  toast(PRESET_DEFS[key].label+'に現在の装備を保存した。'+(skipped.length?'（今の'+skipped.join('・')+'はこのセット用ではないので前のまま）':''));
+}
+function applyPreset(key,ctx){
+  ensurePresets();
+  const skipped=[];
+  PRESET_DEFS[key].cats.forEach(cat=>{
+    const id=S.presets[key][cat];
+    if((S.dur[id]??100)<=0){skipped.push(gear(id).name);return}
+    S.equip[cat]=id;
+  });
+  save();
+  if(ctx==='prep'){renderPrep();renderHead()}else renderEquip(equipCat);
+  toast(PRESET_DEFS[key].label+'を装備した。'+(skipped.length?'（壊れている'+skipped.join('・')+'は付け替えていない。釣具屋で修理しよう）':''));
+}
+function presetHTML(ctx,recommendedKey){
+  ensurePresets();
+  return `<div style="margin-top:.75rem">
+    <p style="margin:0;font-size:.875rem;font-weight:900">装備プリセット</p>
+    <p class="dim" style="margin:.25rem 0 0;font-size:.75rem">湖・海用と渓流用の2セットを保存して、ワンタップで一括付け替えできる。</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.625rem;margin-top:.5rem">
+    ${Object.keys(PRESET_DEFS).map(key=>{
+      const def=PRESET_DEFS[key],reco=key===recommendedKey,cur=presetMatchesCurrent(key);
+      const names=def.cats.map(cat=>esc(gear(S.presets[key][cat]).name)).join(' ／ ');
+      return `<div class="glass-panel" style="padding:.625rem .75rem;border-radius:1rem;${reco?'border-color:var(--gold)':''}">
+        <p style="margin:0;font-size:.875rem;font-weight:900">${def.label}${reco?' <span class="badge badgeGold" style="font-size:11px">この釣り場向け</span>':''}${cur?' <span class="badge glass-chip" style="font-size:11px;font-weight:700">今の装備と一致</span>':''}</p>
+        <p class="dim" style="margin:.375rem 0 0;font-size:.75rem;line-height:1.5">${names}</p>
+        <div style="display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap">
+          <button class="btn" style="background:${reco?'var(--accent)':'var(--gold)'};color:${reco?'#fff':'#3a2a08'};padding:.5rem .875rem;font-size:.875rem" onclick="applyPreset('${key}','${ctx}')" aria-label="${def.label}を一括で装備する">このセットを装備</button>
+          <button class="btn glass-chip" style="padding:.5rem .875rem;font-size:.875rem;font-weight:700" onclick="savePreset('${key}','${ctx}')" aria-label="現在の装備を${def.label}に保存する">今の装備を保存</button>
+        </div>
+      </div>`}).join('')}
+    </div>
+  </div>`;
+}
 const RANK_UNLOCK={1:{total:0,zukan:0,spots:0},2:{total:10,zukan:5,spots:3},3:{total:30,zukan:12,spots:6},4:{total:60,zukan:20,spots:8},5:{total:120,zukan:60,spots:11}};
 /* --- 旧公開版セーブのID移行（旧キーは消さず、対応する新IDへ複写） --- */
 const OLD_FISH_MIG={"mashu-0":"mashu-ugui","mashu-1":"mashu-himemasu","mashu-2":"mashu-nijimasu","mashu-3":"mashu-amemasu","mashu-5":"mashu-wakasagi","mashu-6":"mashu-funa","mashu-9":"mashu-itou","tokyo-0":"tokyo-aji","tokyo-1":"tokyo-saba","tokyo-2":"tokyo-iwashi","tokyo-4":"tokyo-mebaru","tokyo-5":"tokyo-seabass","tokyo-6":"tokyo-tachiuo","tokyo-7":"tokyo-madai","tokyo-9":"tokyo-anago","tokyo-10":"tokyo-karei","tokyo-11":"tokyo-kurodai","tokyo-12":"tokyo-torafugu","tokyo-13":"tokyo-kihada","towada-0":"towada-himemasu","towada-1":"towada-wakasagi","towada-2":"towada-ugui","towada-3":"towada-nijimasu","towada-5":"towada-koi","towada-7":"towada-sakuramasu","towada-8":"towada-amemasu","towada-10":"towada-nushi","oirase-0":"oirase-yamame","oirase-1":"oirase-iwana","oirase-3":"oirase-nijimasu","oirase-4":"oirase-ugui","oirase-5":"oirase-kajika","oirase-6":"oirase-shakuyamame","oirase-8":"oirase-sakuramasu","oirase-9":"oirase-nushi","ashino-0":"ashino-wakasagi","ashino-1":"ashino-nijimasu","ashino-2":"ashino-browntrout","ashino-3":"ashino-browntrout","ashino-4":"ashino-bass","ashino-5":"ashino-bluegill","ashino-6":"ashino-koi2","ashino-8":"ashino-himemasu","ashino-10":"ashino-golden","suwa-0":"suwa-wakasagi","suwa-1":"suwa-funa","suwa-2":"suwa-koi","suwa-3":"suwa-bass","suwa-4":"suwa-bluegill","suwa-6":"suwa-dojo","suwa-7":"suwa-namazu","suwa-8":"suwa-funa","suwa-9":"suwa-unagi","suwa-10":"suwa-nushi","kamikochi-0":"kami-iwana","kamikochi-1":"kami-yamame","kamikochi-3":"kami-nijimasu","kamikochi-4":"kami-kajika","kamikochi-5":"kami-ugui","kamikochi-6":"kami-iwana","kamikochi-7":"kami-browntrout","kamikochi-8":"kami-iwana","kamikochi-9":"kami-nushi","setouchi-0":"seto-aji","setouchi-1":"seto-mebaru","setouchi-2":"seto-kasago","setouchi-3":"seto-madai","setouchi-4":"seto-kurodai","setouchi-6":"seto-tachiuo","setouchi-7":"seto-hirame","setouchi-10":"seto-oumadai","shimanto-0":"shima-ayu","shimanto-1":"shima-ugui","shimanto-2":"shima-oikawa","shimanto-3":"shima-oikawa","shimanto-4":"shima-namazu","shimanto-6":"shima-amago","shimanto-7":"shima-koi","shimanto-9":"shima-ayu-nushi","kerama-0":"kerama-gurukun","kerama-1":"kerama-mibai","kerama-2":"kerama-taman","kerama-3":"kerama-akajin","kerama-4":"kerama-budai","kerama-5":"kerama-katsuo","kerama-6":"kerama-shiira","kerama-7":"kerama-gt","kerama-9":"kerama-taman","kerama-10":"kerama-ryugu","ooma-0":"ooma-saba","ooma-1":"ooma-buri","ooma-2":"ooma-buri","ooma-4":"ooma-karei","ooma-5":"ooma-ainame","ooma-6":"ooma-soi","ooma-8":"ooma-honmaguro","ooma-9":"ooma-honmaguro","ooma-10":"ooma-maguro-nushi"};
@@ -37,7 +109,7 @@ const OLD_GEAR_MIG={};
 const STARTERS=['rod-starter','reel-starter','fly-starter','tackle-mimizu','tackle-kebari-basic','line-starter'];
 let S;
 try{S=JSON.parse(localStorage.getItem('fishing-save')||'null')}catch(e){S=null}
-const freshSave=()=>({money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[],repairTickets:0,bossRecords:[],catchRecords:[]});
+const freshSave=()=>({money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[],repairTickets:0,bossRecords:[],catchRecords:[],presets:{lakeSea:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu'},stream:{flyrod:'fly-starter',line:'line-starter',tackle:'tackle-kebari-basic'}}});
 if(!S||typeof S!=='object')S=freshSave();
 S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];S.catchRecords=S.catchRecords||[];
 Object.entries(OLD_FISH_MIG).forEach(([o,n])=>{if(S.dex[o]&&!S.dex[n])S.dex[n]=S.dex[o]});
@@ -50,6 +122,7 @@ if(S.equip.lure&&!S.equip.tackle)S.equip.tackle=OLD_GEAR_MIG[S.equip.lure]||'tac
   if(!gear(id)||gear(id).cat!==k)id=STARTERS.find(x=>gear(x).cat===k);
   S.equip[k]=id;if(!S.owned.includes(id))S.owned.push(id);
 });
+ensurePresets();
 S.tankCap=S.tankCap||5;S.filter=S.filter||0;S.total=S.total||0;
 const saveLocal=()=>{try{localStorage.setItem('fishing-save',JSON.stringify(S))}catch(e){}};
 const save=()=>{saveLocal();schedulePushSave()};
@@ -88,6 +161,7 @@ function applyServerSave(sv){
     if(!gear(S.equip[k])||gear(S.equip[k]).cat!==k)S.equip[k]=STARTERS.find(x=>gear(x).cat===k);
     if(!S.owned.includes(S.equip[k]))S.owned.push(S.equip[k]);
   });
+  ensurePresets();
   saveLocal();suppressPush=false;
 }
 async function initAccount(){
@@ -349,8 +423,8 @@ function renderPrep(){
     <div style="margin-top:.5rem;display:flex;flex-wrap:wrap;align-items:center;gap:.75rem">
       <button class="btn" style="background:var(--accent);color:#fff;padding:.5rem 1rem" onclick="openEquipPicker()">装備を変更する</button>
       <button onclick="show('shop')" style="font-weight:700;color:var(--gold);text-decoration:underline">釣具屋で装備を整える・修理する</button>
-      
     </div>
+    ${presetHTML('prep',sp.kind==='stream'?'stream':'lakeSea')}
     ${mis?`<div class="warnBox"><b>⚠ ${esc(mis)}</b><br>
       <button class="btn btnGold" style="margin-top:.5rem;padding:.5rem 1rem" onclick="openEquipPicker()">${sp.kind==='stream'?'毛バリに付け替える':'餌・ルアーに付け替える'}</button></div>`:''}
     ${(S.dur[rodItem.id]??100)<50?`<p style="margin:.5rem 0 0;font-weight:700;color:#e8b44a">⚠ 竿の耐久が減っている（${S.dur[rodItem.id]}/100）。性能が落ちるので釣具屋で修理しよう。</p>`:''}
@@ -1181,6 +1255,7 @@ function renderEquip(cat){
       </div></div>`}).join('')}
     </div>
   </div>
+  <div class="glass-panel panel" style="margin-top:.75rem">${presetHTML('equip',null)}</div>
   <p style="margin:.75rem 0 0;font-size:.875rem;font-weight:700;color:#bfe3f2">フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。釣り場に合わない餌・毛バリのままだと出発できないので、準備画面で付け替えよう。</p>
   ${tabsHTML(cat,'renderEquip',true)}
   <div class="grid grid3" role="tabpanel">${owned.length?owned.map(g=>itemCardHTML(g,'equip')).join(''):`<p class="glass-panel panel" style="font-size:.875rem;font-weight:700;color:var(--dim)">${cat==='flyrod'?'フライロッド':SHOP_TABS.find(t=>t[0]===cat)[1]}はまだ持っていない。釣具屋で買おう。</p>`}</div>
@@ -1559,7 +1634,7 @@ function renderAccount(){
   </div>`;
 }
 /* ================= マニュアル / 設定 / 作成者 ================= */
-const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせ、アタリはラインの張りと竿先の動きで読む。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。巻き続けていれば巻き合わせも決まる。アタリ判定は巻いている間だけ進み、止めている間は前アタリも本アタリも来ない。足元まで巻き切って反応がなければ投げ直し（キャストの精度が良いほど食われやすい）。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。判定は甘めで、倒し遅れても即切れたりはしない。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑・水槽は今までどおりリアルなイラスト。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽に入れた魚は泳いで育ち、時間と餌やり（1回で約0.5%成長）で大きくなって売値が上がる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は釣具屋でできる（糸は巻き替え）。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。まずめは大物のチャンス。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順、主の記録（ボス魚の大きさ順）、釣り場別（その場所で一番高く売れた魚の金額順、サイズも表示）の3種類で、どれもアカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる。未登録時代の記録も登録すれば載る）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]],["10. 装備ガチャと修理チケット",["釣具屋には装備ガチャがある。1回¥3,000、10連¥27,000で、竿・リール・糸・フライロッド・餌／ルアー／毛バリからランダムで1点が出る（入門セットは出ない）。排出されるのは解放済みのランクまでで、未解放の高ランク装備は出ない。10連では10個目が保証枠になり、上級ランク以上の装備が1個確定する（保証枠の中身は通常の上級以上の比率通りで、上級が大半、旗艦・マグロ専用は稀）。上級ランクがまだ解放されていない間は、解放済みの中で一番上のランクが確定する。","排出率は釣具屋のガチャ欄に、今の解放状況に合わせた数値で表示される。高ランクほど出にくい設定なので、欲しい装備を確実に手に入れたい時は定価で買う方が確実。ガチャは運試しと割り切ろう。","すでに持っている装備が出た場合は、修理チケット1枚に変換される。修理チケットを使うと、竿・リール・毛バリ竿・糸の修理（糸は巻き替え）が無料になる。所持枚数は釣具屋と装備画面で確認でき、修理ボタンから使える。","不要になった装備は、装備画面と釣具屋の「売る」ボタンで売却できる。売値は定価の70%×耐久率（10円単位切り捨て）で、耐久が減っているほど安くなる。餌・ルアー・毛バリは耐久がないので70%。装備中のものと入門セットは売れないので、売りたい時は先に付け替えよう。壊れた装備（耐久0）は¥0になるので、売る前に修理代と見比べるのも手。"]]];
+const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせ、アタリはラインの張りと竿先の動きで読む。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。巻き続けていれば巻き合わせも決まる。アタリ判定は巻いている間だけ進み、止めている間は前アタリも本アタリも来ない。足元まで巻き切って反応がなければ投げ直し（キャストの精度が良いほど食われやすい）。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。判定は甘めで、倒し遅れても即切れたりはしない。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑・水槽は今までどおりリアルなイラスト。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽に入れた魚は泳いで育ち、時間と餌やり（1回で約0.5%成長）で大きくなって売値が上がる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "装備プリセットが2つある。湖・海用セット（竿・リール・糸・餌／ルアー）と渓流用セット（フライロッド・糸・毛バリ）で、装備画面と釣り場の準備画面のどちらからでも、今の装備を保存したり、保存したセットをワンタップで一括装備したりできる。準備画面では、その釣り場に合ったセットに「この釣り場向け」と表示される。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は釣具屋でできる（糸は巻き替え）。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。まずめは大物のチャンス。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順、主の記録（ボス魚の大きさ順）、釣り場別（その場所で一番高く売れた魚の金額順、サイズも表示）の3種類で、どれもアカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる。未登録時代の記録も登録すれば載る）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]],["10. 装備ガチャと修理チケット",["釣具屋には装備ガチャがある。1回¥3,000、10連¥27,000で、竿・リール・糸・フライロッド・餌／ルアー／毛バリからランダムで1点が出る（入門セットは出ない）。排出されるのは解放済みのランクまでで、未解放の高ランク装備は出ない。10連では10個目が保証枠になり、上級ランク以上の装備が1個確定する（保証枠の中身は通常の上級以上の比率通りで、上級が大半、旗艦・マグロ専用は稀）。上級ランクがまだ解放されていない間は、解放済みの中で一番上のランクが確定する。","排出率は釣具屋のガチャ欄に、今の解放状況に合わせた数値で表示される。高ランクほど出にくい設定なので、欲しい装備を確実に手に入れたい時は定価で買う方が確実。ガチャは運試しと割り切ろう。","すでに持っている装備が出た場合は、修理チケット1枚に変換される。修理チケットを使うと、竿・リール・毛バリ竿・糸の修理（糸は巻き替え）が無料になる。所持枚数は釣具屋と装備画面で確認でき、修理ボタンから使える。","不要になった装備は、装備画面と釣具屋の「売る」ボタンで売却できる。売値は定価の70%×耐久率（10円単位切り捨て）で、耐久が減っているほど安くなる。餌・ルアー・毛バリは耐久がないので70%。装備中のものと入門セットは売れないので、売りたい時は先に付け替えよう。壊れた装備（耐久0）は¥0になるので、売る前に修理代と見比べるのも手。"]]];
 function renderManual(){
   $('#manual').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">マニュアル</h2>
