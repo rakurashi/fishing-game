@@ -976,10 +976,10 @@ function dragClick(ratio,offset){
   }
   const t0=AC.currentTime+(offset||0);
   const src=AC.createBufferSource();src.buffer=dragNoiseBuf;
-  const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=2600+ratio*2200;
+  const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=2100+ratio*1900;
   const gn=AC.createGain();
-  gn.gain.setValueAtTime(.05+ratio*.13,t0);
-  gn.gain.exponentialRampToValueAtTime(.001,t0+.028);
+  gn.gain.setValueAtTime(.1+ratio*.22,t0);
+  gn.gain.exponentialRampToValueAtTime(.001,t0+.036);
   src.connect(f);f.connect(gn);gn.connect(sfxGain);src.start(t0);
 }
 /* 竿のきしみ：持続する電子音にせず、短いノイズの粒を不規則に重ねた
@@ -1002,11 +1002,11 @@ function rodCreak(ratio,dest,scale){
     const src=AC.createBufferSource();src.buffer=creakNoiseBuf;
     src.playbackRate.value=.7+Math.random()*.5;
     const lp=AC.createBiquadFilter();lp.type='lowpass';
-    lp.frequency.value=450+ratio*450+Math.random()*250;lp.Q.value=.7;
+    lp.frequency.value=900+ratio*700+Math.random()*350;lp.Q.value=.7;
     const bp=AC.createBiquadFilter();bp.type='bandpass';
-    bp.frequency.value=180+Math.random()*140+ratio*90;bp.Q.value=2.2; /* 低い共振、鋭くしない */
+    bp.frequency.value=300+Math.random()*260+ratio*200;bp.Q.value=1.1; /* 低すぎるとスマホで聞こえないので中低域の共振に */
     const gn=AC.createGain();
-    const peak=(.05+ratio*.1)*(.55+Math.random()*.75)*(scale||1);
+    const peak=(.11+ratio*.19)*(.6+Math.random()*.7)*(scale||1);
     gn.gain.setValueAtTime(0,t0+at);
     gn.gain.linearRampToValueAtTime(peak,t0+at+.004);
     gn.gain.exponentialRampToValueAtTime(.001,t0+at+dur);
@@ -1020,7 +1020,7 @@ function rodCreak(ratio,dest,scale){
   o.frequency.setValueAtTime(f0,t0);
   o.frequency.exponentialRampToValueAtTime(f0*.85,t0+.09);
   const og=AC.createGain();
-  og.gain.setValueAtTime((.012+ratio*.022)*(scale||1),t0);
+  og.gain.setValueAtTime((.02+ratio*.035)*(scale||1),t0);
   og.gain.exponentialRampToValueAtTime(.001,t0+.09);
   o.connect(og);og.connect(dest||sfxGain);o.start(t0);o.stop(t0+.11);
 }
@@ -1031,9 +1031,9 @@ function fightSounds(f,limit,struggling){
   const ratio=Math.max(0,Math.min(1,f.tension/limit));
   const running=struggling||f.dir!==0;
   /* ドラグ：魚が走る／暴れる時に糸が滑り出してジジジ。ドラグが弱いほど滑りやすい */
-  if(ratio>.4&&(running||(f.holding&&ratio>.68))){
+  if(ratio>.32&&(running||(f.holding&&ratio>.5))){
     const slip=1.25-(f.drag||3)*.09; /* drag1で1.16倍、drag5で0.8倍 */
-    const rate=(7+ratio*30)*slip; /* クリック/秒 */
+    const rate=(9+ratio*33)*slip; /* クリック/秒 */
     f._dragAcc=(f._dragAcc||0)+rate*.05;
     let n=0;
     while(f._dragAcc>=1&&n<4){
@@ -1047,10 +1047,28 @@ function fightSounds(f,limit,struggling){
   }
   /* 竿のきしみ：しなりが大きい時に時々ギシッ */
   const now=Date.now();
-  if(ratio>.56&&(running||f.holding)&&now>=(f._nextCreakAt||0)){
+  if(ratio>.45&&(running||f.holding)&&now>=(f._nextCreakAt||0)){
     rodCreak(ratio);
-    f._nextCreakAt=now+(1500-ratio*850)*(.65+Math.random()*.9);
+    f._nextCreakAt=now+(1250-ratio*700)*(.6+Math.random()*.85);
   }
+}
+/* キャストの風切り音「シュッ」：ノイズを帯域フィルターで掃引して風を切る音に */
+function castWhoosh(crit){
+  if(!AC||S.sound===false)return;
+  const dur=crit?.62:.48,t0=AC.currentTime;
+  const len=Math.floor(AC.sampleRate*dur),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+  let last=0;
+  for(let i=0;i<len;i++){const w=Math.random()*2-1;last=(last+.45*w)/1.45;d[i]=last*2.4}
+  const src=AC.createBufferSource();src.buffer=buf;
+  const bp=AC.createBiquadFilter();bp.type='bandpass';bp.Q.value=1.4;
+  bp.frequency.setValueAtTime(420,t0);
+  bp.frequency.exponentialRampToValueAtTime(crit?2900:2300,t0+dur*.38);
+  bp.frequency.exponentialRampToValueAtTime(650,t0+dur);
+  const gn=AC.createGain();
+  gn.gain.setValueAtTime(0,t0);
+  gn.gain.linearRampToValueAtTime(crit?.5:.38,t0+dur*.3);
+  gn.gain.exponentialRampToValueAtTime(.001,t0+dur);
+  src.connect(bp);bp.connect(gn);gn.connect(sfxGain);src.start(t0);
 }
 let biteState=null;
 function earlyHookset(){
@@ -1073,7 +1091,7 @@ function castDone(){
     :accuracy==='good'?`${castTarget.label}の近くに落ちた`
     :wind.speed>=3?`風に流されて${castTarget.label}を外した…`:`${castTarget.label}を外した…`;
   toast((crit?'クリティカル！遠くへ飛んだ。':'キャスト！')+accText);
-  sfx(600,.2,'sine',.15);setPhase('wait');
+  castWhoosh(crit);setPhase('wait');
   const kind=tackleKindOf(gear(S.equip.tackle));
   const isLureCast=kind==='lure'&&curSpot.kind!=='stream';
   /* ルアーは実力寄り：投げた時点で狙いの魚が決まり、魚ごとに好みの巻き速度がある
@@ -2726,7 +2744,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228aw');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ax');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
@@ -2860,7 +2878,7 @@ function updateAmbient(){
     const creak=()=>{
       if(!boatNodes)return;
       if(S.sound!==false&&curScreen==='fishing'){
-        rodCreak(.3,ambGain,.7); /* 船体のきしみも短いノイズの軋みで */
+        rodCreak(.3,ambGain,.45); /* 船体のきしみも短いノイズの軋みで */
       }
       creakTimer=setTimeout(creak,3500+Math.random()*6000);
     };
