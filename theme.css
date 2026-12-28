@@ -350,3 +350,13 @@ p,li,dd{line-height:1.72}
   .btn,.titleMenu button,.itemCard,.dexCard,.spotCard,.modeCard{transition:none}
   .titleMenu button:hover,.itemCard:hover,.dexCard:hover,.spotCard:hover{transform:none}
 }
+
+/* 料理工程の演出：湯気・下処理の火花・刺身の切り口 */
+@keyframes cookSteamRise{0%{transform:translateY(0) scale(.6);opacity:0}25%{opacity:.75}100%{transform:translateY(-90px) translateX(10px) scale(1.6);opacity:0}}
+.cookSteam{position:absolute;bottom:18%;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.85),rgba(255,255,255,0) 70%);filter:blur(3px);animation:cookSteamRise 2.2s ease-out both}
+@keyframes cookSparkPop{0%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-130%) scale(.3);opacity:0}}
+.cookSpark{position:absolute;width:9px;height:9px;border-radius:50%;background:radial-gradient(circle,#fff6d8,#e8b44a);box-shadow:0 0 8px rgba(244,201,95,.9);animation:cookSparkPop .6s ease-out both}
+.cookCutLine{position:absolute;top:12%;bottom:12%;width:3px;border-radius:99px;background:linear-gradient(180deg,rgba(255,255,255,0),rgba(255,255,255,.95),rgba(255,255,255,0));box-shadow:0 0 10px rgba(255,255,255,.8);transform:rotate(14deg)}
+@media(prefers-reduced-motion:reduce){.cookSteam,.cookSpark{animation:none;opacity:0}}
+
+#cookStage img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;pointer-events:none}

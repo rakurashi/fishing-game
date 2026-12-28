@@ -1770,7 +1770,7 @@ function land(bonus){
       <button class="btn glass-chip" style="flex:1;padding:.75rem;font-size:1rem;font-weight:700" onclick="shareCatchX()" aria-label="釣果をXでシェアする">Xでシェア</button>
       <button class="btn glass-chip" style="flex:1;padding:.75rem;font-size:1rem;font-weight:700" onclick="shareCatchImage(this)" aria-label="釣果のシェア画像を作って共有する">画像でシェア</button>
     </div>
-    <p class="dim" style="font-size:.8125rem">料理して売ると仕上げ次第で生売りより高く、食べると次の釣行にバフが付く。水槽で育てると売値は釣った時の+5%まで上がる。図鑑にはどちらでも記録される。<br>選択前に閉じたり更新したりすると、自動で売ったことになる。放流はない。</p>`;
+    <p class="dim" style="font-size:.8125rem">料理は下処理から仕上げまで3工程あって、出来次第で生売りより高く売れる。食べると次の釣行にバフが付く。水槽で育てると売値は釣った時の+5%まで上がる。図鑑にはどちらでも記録される。<br>選択前に閉じたり更新したりすると、自動で売ったことになる。放流はない。</p>`;
   show('catch');fanfare(hooked.rarity>=4,hooked.boss);
   if(hooked.boss)confettiFx(90);else if(hooked.rarity>=4)confettiFx(45);
   if(S.vibe&&navigator.vibrate)navigator.vibrate(hooked.boss?[120,60,200]:120);
@@ -1796,6 +1796,19 @@ function dishFor(f){
   return{method,name:f.name+'の'+method};
 }
 let cookCtx=null,cookTimer=null,cookPos=0,cookDir=1,cookDone=null;
+let cookStep=0,cookScores=[],cookTimers=[],cookBusy=false;
+function cookLater(fn,ms){cookTimers.push(setTimeout(fn,ms))}
+function cookClearTimers(){cookTimers.forEach(clearTimeout);cookTimers=[];if(cookTimer){clearInterval(cookTimer);cookTimer=null}}
+/* 料理は3工程：下処理 → 調理法ごとの中工程 → 仕上げ。
+   各工程100点満点で、加重平均（下処理25%・中工程45%・仕上げ30%）が最終評価になる。
+   全部完璧で「極上」。全体で10〜15秒程度。途中でやめても魚は消えない。 */
+function cookStepNames(method){
+  const prep=method==='刺身'?'捌く':method==='味噌汁'?'ぶつ切り':'下処理';
+  const mid=method==='刺身'?'切り方':(method==='煮付け'||method==='味噌汁')?'煮込み':'火加減';
+  const fin=method==='刺身'?'盛り付け':'仕上げ';
+  return[prep,mid,fin];
+}
+function cookScoreWord(s){return s>=90?'完璧！':s>=70?'いい感じ':s>=45?'まあまあ':'雑…'}
 function startCook(from){
   let fish,size,price,tankIndex=-1;
   if(from==='catch'){
@@ -1808,59 +1821,288 @@ function startCook(from){
   const dish=dishFor(fish);
   const cost=Math.max(30,Math.round(price*0.04));
   cookCtx={fish,size,price,from,tankIndex,dish,cost,prevHTML:from==='catch'?$('#catchBody').innerHTML:''};
-  cookDone=null;cookPos=0;cookDir=1;
+  cookDone=null;cookStep=0;cookScores=[];cookBusy=false;
   show('catch');
+  const names=cookStepNames(dish.method);
   $('#catchBody').innerHTML=`
     <h2 class="screenTitle font-mincho">料理する</h2>
-    <div class="fishArt ${fish.boss?'boss-frame bossGlowFx':''}" style="margin-top:1rem;padding:1rem;border-radius:1.5rem">${fishImgHTML(fish)}</div>
-    <h3 class="font-mincho" style="margin:.5rem 0;font-size:1.75rem;font-weight:900">${dish.name}</h3>
-    <p>${fish.name} ${size.toFixed(1)}cm・生売り ${yen(price)}・材料費 ${yen(cost)}</p>
-    <p class="dim" style="font-size:.875rem">仕上げのタイミングで値段が変わる。真ん中の金色で止めると「極上」で売値×1.30、緑で「上手」×1.20、外すほど下がる（材料費を引く）。食べると「${BUFF_BY_METHOD[dish.method][1]}」バフが次の釣行に付く。</p>
+    <div id="cookStage" class="fishArt ${fish.boss?'boss-frame bossGlowFx':''}" style="position:relative;margin-top:1rem;padding:1rem;border-radius:1.5rem;overflow:hidden">
+      <div id="cookFish">${fishImgHTML(fish)}</div>
+      <div id="cookFx" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none"></div>
+    </div>
+    <h3 class="font-mincho" style="margin:.5rem 0 .25rem;font-size:1.75rem;font-weight:900">${dish.name}</h3>
+    <p style="margin:.25rem 0">${fish.name} ${size.toFixed(1)}cm・生売り ${yen(price)}・材料費 ${yen(cost)}</p>
+    <div id="cookStepBar" style="display:flex;gap:.5rem;justify-content:center;margin:.75rem 0 .25rem">${names.map((n,i)=>`<span data-step="${i}" class="glass-chip" style="padding:.3rem .8rem;border-radius:99px;font-size:.85rem;font-weight:700;opacity:.45">${i+1}. ${n}</span>`).join('')}</div>
+    <div id="cookBody"></div>
+    <button class="btn glass-chip btnBlock" style="margin-top:.5rem;padding:.75rem" onclick="cancelCook()">やめる（魚はそのまま）</button>`;
+  cookRunStep();
+}
+function cookMarkStep(){
+  document.querySelectorAll('#cookStepBar [data-step]').forEach(el=>{
+    const i=+el.dataset.step;
+    el.style.opacity=i===cookStep?'1':i<cookStep?'.75':'.45';
+    el.style.outline=i===cookStep?'2px solid #f4c95f':'none';
+    if(i<cookStep)el.textContent='✓ '+cookStepNames(cookCtx.dish.method)[i]+' '+Math.round(cookScores[i])+'点';
+  });
+}
+function cookSteam(n){
+  const fx=$('#cookFx');if(!fx)return;
+  for(let i=0;i<n;i++){
+    const s=document.createElement('span');s.className='cookSteam';
+    s.style.left=(30+Math.random()*40)+'%';
+    s.style.animationDelay=(Math.random()*.5)+'s';
+    fx.appendChild(s);setTimeout(()=>s.remove(),2400);
+  }
+}
+function cookStepDone(score){
+  if(!cookCtx||cookBusy)return;
+  cookBusy=true;cookClearTimers();
+  score=Math.max(0,Math.min(100,Math.round(score)));
+  cookScores[cookStep]=score;
+  const name=cookStepNames(cookCtx.dish.method)[cookStep];
+  cookMarkStep();
+  const body=$('#cookBody');
+  if(body)body.innerHTML=`<p class="font-mincho" style="font-size:1.4rem;font-weight:900;margin:.75rem 0">${name} ${score}点<span class="gold" style="margin-left:.5rem">${cookScoreWord(score)}</span></p>`;
+  if(score>=90){sfx(1318,.25,'triangle',.35);cookSteam(5)}
+  else if(score>=45)sfx(880,.18,'triangle',.25);
+  else sfx(220,.25,'triangle',.3);
+  cookLater(()=>{
+    cookBusy=false;cookStep++;
+    if(cookStep>=3)finishCook();else cookRunStep();
+  },700);
+}
+function cookRunStep(){
+  if(!cookCtx)return;
+  cookMarkStep();
+  const m=cookCtx.dish.method;
+  if(cookStep===0)cookStepPrep();
+  else if(cookStep===1){
+    if(m==='刺身')cookStepCut();
+    else if(m==='煮付け'||m==='味噌汁')cookStepSimmer();
+    else cookStepHeat();
+  }
+  else cookStepFinish();
+}
+/* 工程1：下処理。魚をなぞる／連打で進捗をためる。速いほど高得点 */
+function cookStepPrep(){
+  const m=cookCtx.dish.method;
+  const act=m==='刺身'?'魚をなぞって捌いて、皮を引こう':m==='味噌汁'?'魚をなぞってぶつ切りにしよう':'魚をなぞって鱗と汚れを落とそう';
+  $('#cookBody').innerHTML=`
+    <p class="dim" style="font-size:.9rem">${act}（連打でもOK）。手早いほど高得点。</p>
+    <div style="height:1.1rem;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.12);box-shadow:inset 0 2px 6px rgba(0,0,0,.5)">
+      <div id="cookProg" style="height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#3f9152,#8fe3a8);transition:width .08s"></div>
+    </div>`;
+  const stage=$('#cookStage');stage.style.touchAction='none';stage.style.cursor='pointer';
+  const target=2200;let prog=0,started=0,lastX=0,lastY=0,down=false,lastSnd=0,done=false;
+  const fishEl=$('#cookFish');
+  function add(amount,x,y){
+    if(done||!cookCtx)return;
+    if(!started)started=performance.now();
+    prog+=amount;
+    const bar=$('#cookProg');if(bar)bar.style.width=Math.min(100,prog/target*100)+'%';
+    if(fishEl)fishEl.style.filter=`brightness(${1+Math.min(.25,prog/target*.25)}) saturate(${1+Math.min(.3,prog/target*.3)})`;
+    const now=performance.now();
+    if(now-lastSnd>90){lastSnd=now;noiseBurst(.07,.1,2600)}
+    if(x!=null){
+      const fx=$('#cookFx'),r=stage.getBoundingClientRect();
+      const d=document.createElement('span');d.className='cookSpark';
+      d.style.left=(x-r.left)+'px';d.style.top=(y-r.top)+'px';
+      fx.appendChild(d);setTimeout(()=>d.remove(),600);
+    }
+    if(prog>=target){
+      done=true;cleanup();
+      const sec=(performance.now()-started)/1000;
+      cookStepDone(sec<=3?100:sec>=8?40:100-(sec-3)/5*60);
+    }
+  }
+  function onDown(e){e.preventDefault();down=true;lastX=e.clientX;lastY=e.clientY;add(70,e.clientX,e.clientY)}
+  function onMove(e){
+    if(!down)return;
+    const d=Math.hypot(e.clientX-lastX,e.clientY-lastY);
+    lastX=e.clientX;lastY=e.clientY;
+    if(d>2)add(d,e.clientX,e.clientY);
+  }
+  function onUp(){down=false}
+  function cleanup(){
+    stage.removeEventListener('pointerdown',onDown);
+    stage.removeEventListener('pointermove',onMove);
+    window.removeEventListener('pointerup',onUp);
+    stage.style.touchAction='';stage.style.cursor='';
+  }
+  if(cookCtx)cookCtx.cleanup=cleanup;
+  stage.addEventListener('pointerdown',onDown);
+  stage.addEventListener('pointermove',onMove);
+  window.addEventListener('pointerup',onUp);
+  cookLater(()=>{if(!done&&cookCtx&&cookStep===0){done=true;cleanup();cookStepDone(prog/target*45)}},12000);
+}
+/* 工程2a：刺身の切り方。3回、真ん中で切る */
+function cookStepCut(){
+  let cuts=0;const scores=[];
+  $('#cookBody').innerHTML=`
+    <p class="dim" style="font-size:.9rem">包丁を入れるタイミングで「切る！」。真ん中の金色ほど切り口がきれい。あと<span id="cookCutsLeft">3</span>回。</p>
     <div style="position:relative;height:1.6rem;border-radius:99px;overflow:hidden;background:linear-gradient(90deg,#5b3a2a,#8a6a3a 25%,#3f9152 38%,#3f9152 62%,#8a6a3a 75%,#5b3a2a);box-shadow:inset 0 2px 6px rgba(0,0,0,.5)">
       <div style="position:absolute;left:46%;width:8%;top:0;bottom:0;background:linear-gradient(180deg,#f4c95f,#c99634)"></div>
       <div id="cookMark" style="position:absolute;top:-2px;bottom:-2px;width:6px;margin-left:-3px;border-radius:99px;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.9);left:0%"></div>
     </div>
-    <button class="btn btnRed btnBlock" style="margin-top:.75rem;padding:1rem;font-size:1.125rem" onclick="finishCook()">ここで仕上げる！</button>
-    <button class="btn glass-chip btnBlock" style="margin-top:.5rem;padding:.75rem" onclick="cancelCook()">やめる</button>`;
-  clearInterval(cookTimer);
+    <button class="btn btnRed btnBlock" style="margin-top:.75rem;padding:1rem;font-size:1.125rem" onclick="cookCut()">切る！</button>`;
+  cookPos=0;cookDir=1;
   cookTimer=setInterval(()=>{
-    cookPos+=cookDir*2.4;
+    cookPos+=cookDir*(2.6+cuts*.7);
     if(cookPos>=100){cookPos=100;cookDir=-1}
     if(cookPos<=0){cookPos=0;cookDir=1}
-    const m=$('#cookMark');if(m)m.style.left=cookPos+'%';
+    const mk=$('#cookMark');if(mk)mk.style.left=cookPos+'%';
   },30);
+  window.cookCut=function(){
+    if(!cookCtx||cookStep!==1||cuts>=3)return;
+    const d=Math.abs(cookPos-50);
+    scores.push(Math.max(0,100-d*2.2));cuts++;
+    sfx(1900,.06,'square',.14);noiseBurst(.09,.18,3200);
+    if(S.vibe&&navigator.vibrate)navigator.vibrate(25);
+    const fx=$('#cookFx');
+    if(fx){const line=document.createElement('span');line.className='cookCutLine';
+      line.style.left=(38+cuts*9)+'%';fx.appendChild(line)}
+    const left=$('#cookCutsLeft');if(left)left.textContent=3-cuts;
+    if(cuts>=3)cookStepDone(scores.reduce((a,b)=>a+b,0)/3);
+  };
+}
+/* 工程2b：火加減。長押しで熱を入れて金色の帯で離す。入れすぎると焦げる */
+function cookStepHeat(){
+  const m=cookCtx.dish.method;
+  const center=62+Math.random()*16;
+  $('#cookBody').innerHTML=`
+    <p class="dim" style="font-size:.9rem">ボタンを長押しして火を入れ、金色の帯で離そう。入れすぎると焦げる。</p>
+    <div style="position:relative;height:1.6rem;border-radius:99px;overflow:hidden;background:linear-gradient(90deg,#3a4a5b,#8a6a3a 55%,#c95a2a 85%,#5b2a1a);box-shadow:inset 0 2px 6px rgba(0,0,0,.5)">
+      <div style="position:absolute;left:${center-11}%;width:22%;top:0;bottom:0;background:rgba(63,145,82,.75)"></div>
+      <div style="position:absolute;left:${center-4}%;width:8%;top:0;bottom:0;background:linear-gradient(180deg,#f4c95f,#c99634)"></div>
+      <div id="cookHeat" style="position:absolute;left:0;top:0;bottom:0;width:0%;background:linear-gradient(90deg,rgba(255,180,80,.0),rgba(255,120,40,.85))"></div>
+      <div id="cookMark" style="position:absolute;top:-2px;bottom:-2px;width:6px;margin-left:-3px;border-radius:99px;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.9);left:0%"></div>
+    </div>
+    <button id="cookHoldBtn" class="btn btnRed btnBlock" style="margin-top:.75rem;padding:1rem;font-size:1.125rem;touch-action:none;user-select:none;-webkit-user-select:none">${m==='塩焼き'?'焼く（長押し）':'揚げる（長押し）'}</button>`;
+  let heat=0,holding=false,done=false,lastT=0,steamAcc=0;
+  const fishEl=$('#cookFish');
+  function judge(){
+    if(done)return;done=true;
+    const d=Math.abs(heat-center);
+    cookStepDone(heat>=100?15:Math.max(0,100-d*3.2));
+  }
+  function frame(t){
+    if(done||!cookCtx)return;
+    if(holding){
+      const dt=Math.min(50,t-(lastT||t))/1000;lastT=t;
+      heat+=dt*(16+heat*.55)*(1+Math.sin(t/90)*.12);
+      const mk=$('#cookMark'),bar=$('#cookHeat');
+      if(mk)mk.style.left=Math.min(100,heat)+'%';
+      if(bar)bar.style.width=Math.min(100,heat)+'%';
+      if(fishEl)fishEl.style.filter=`sepia(${Math.min(.65,heat/130)}) saturate(${1+heat/220}) brightness(${1-Math.max(0,heat-85)/160})`;
+      steamAcc+=dt;
+      if(steamAcc>.45){steamAcc=0;cookSteam(2);noiseBurst(.3,.14,1500+heat*14)}
+      if(heat>=100){judge();return}
+    }else lastT=t;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  const btn=$('#cookHoldBtn');
+  const start=e=>{e.preventDefault();if(!holding){holding=true;noiseBurst(.4,.2,1200)}};
+  const end=e=>{if(holding){holding=false;judge()}};
+  btn.addEventListener('pointerdown',start);
+  btn.addEventListener('pointerup',end);
+  btn.addEventListener('pointerleave',end);
+  btn.addEventListener('pointercancel',end);
+  btn.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat)start(e)});
+  btn.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')end(e)});
+  cookLater(()=>{if(!done&&cookCtx&&cookStep===1)judge()},15000);
+}
+/* 工程2c：煮込み。温度を緑の帯に保つ。タップで火を強める */
+function cookStepSimmer(){
+  $('#cookBody').innerHTML=`
+    <p class="dim" style="font-size:.9rem">煮込み中。温度が下がっていくので、タップで火を強めて緑の帯に保とう。</p>
+    <div style="position:relative;height:1.6rem;border-radius:99px;overflow:hidden;background:linear-gradient(90deg,#3a4a5b,#8a6a3a 55%,#c95a2a 85%,#5b2a1a);box-shadow:inset 0 2px 6px rgba(0,0,0,.5)">
+      <div style="position:absolute;left:55%;width:20%;top:0;bottom:0;background:rgba(63,145,82,.75)"></div>
+      <div style="position:absolute;left:62%;width:6%;top:0;bottom:0;background:linear-gradient(180deg,#f4c95f,#c99634)"></div>
+      <div id="cookMark" style="position:absolute;top:-2px;bottom:-2px;width:6px;margin-left:-3px;border-radius:99px;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.9);left:50%"></div>
+    </div>
+    <div style="height:.55rem;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.12);margin-top:.5rem">
+      <div id="cookSimmerTime" style="height:100%;width:100%;background:linear-gradient(90deg,#f4c95f,#c99634)"></div>
+    </div>
+    <button class="btn btnRed btnBlock" style="margin-top:.75rem;padding:1rem;font-size:1.125rem" onclick="cookStoke()">火を強める</button>`;
+  let temp=50,elapsed=0,scoreAcc=0,done=false;const total=4.5;
+  window.cookStoke=function(){
+    if(!cookCtx||cookStep!==1||done)return;
+    temp=Math.min(100,temp+7);
+    noiseBurst(.18,.14,700);cookSteam(1);
+  };
+  cookTimer=setInterval(()=>{
+    if(done||!cookCtx)return;
+    const dt=.05;elapsed+=dt;
+    temp-=dt*(8.5+Math.random()*3);
+    temp=Math.max(0,Math.min(100,temp));
+    scoreAcc+=dt*(temp>=62&&temp<=68?1:temp>=55&&temp<=75?.75:.15);
+    const mk=$('#cookMark');if(mk)mk.style.left=temp+'%';
+    const tb=$('#cookSimmerTime');if(tb)tb.style.width=Math.max(0,(1-elapsed/total)*100)+'%';
+    if(Math.random()<.14){noiseBurst(.12,.08,500);cookSteam(1)}
+    if(elapsed>=total){done=true;cookStepDone(scoreAcc/total*100)}
+  },50);
+}
+/* 工程3：仕上げ・盛り付けのタイミング */
+function cookStepFinish(){
+  const m=cookCtx.dish.method;
+  $('#cookBody').innerHTML=`
+    <p class="dim" style="font-size:.9rem">${m==='刺身'?'盛り付けのタイミング。真ん中の金色で止めよう。':'仕上げのタイミング。真ん中の金色で止めよう。'}</p>
+    <div style="position:relative;height:1.6rem;border-radius:99px;overflow:hidden;background:linear-gradient(90deg,#5b3a2a,#8a6a3a 25%,#3f9152 38%,#3f9152 62%,#8a6a3a 75%,#5b3a2a);box-shadow:inset 0 2px 6px rgba(0,0,0,.5)">
+      <div style="position:absolute;left:46%;width:8%;top:0;bottom:0;background:linear-gradient(180deg,#f4c95f,#c99634)"></div>
+      <div id="cookMark" style="position:absolute;top:-2px;bottom:-2px;width:6px;margin-left:-3px;border-radius:99px;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.9);left:0%"></div>
+    </div>
+    <button class="btn btnGold btnBlock" style="margin-top:.75rem;padding:1rem;font-size:1.125rem" onclick="cookFinishTap()">${m==='刺身'?'盛り付ける！':'ここで仕上げる！'}</button>`;
+  cookPos=0;cookDir=1;
+  cookTimer=setInterval(()=>{
+    cookPos+=cookDir*2.8;
+    if(cookPos>=100){cookPos=100;cookDir=-1}
+    if(cookPos<=0){cookPos=0;cookDir=1}
+    const mk=$('#cookMark');if(mk)mk.style.left=cookPos+'%';
+  },30);
+  window.cookFinishTap=function(){
+    if(!cookCtx||cookStep!==2)return;
+    cookSteam(4);
+    cookStepDone(Math.max(0,100-Math.abs(cookPos-50)*2.4));
+  };
 }
 function cancelCook(){
-  clearInterval(cookTimer);
-  const from=cookCtx&&cookCtx.from,prevHTML=cookCtx&&cookCtx.prevHTML;cookCtx=null;
+  cookClearTimers();cookBusy=false;
+  if(cookCtx&&cookCtx.cleanup)cookCtx.cleanup();
+  const from=cookCtx&&cookCtx.from,prevHTML=cookCtx&&cookCtx.prevHTML;cookCtx=null;cookDone=null;
   if(from==='tank'){show('tank');renderTank()}
   else if(pending){$('#catchBody').innerHTML=prevHTML;show('catch')}
 }
 function finishCook(){
   if(!cookCtx||cookDone)return;
-  clearInterval(cookTimer);
-  const d=Math.abs(cookPos-50);
-  const grade=d<=4?['極上',1.30,15]:d<=12?['上手',1.20,12]:d<=25?['普通',1.12,10]:['焦げ気味',1.04,10];
+  cookClearTimers();
+  const total=cookScores[0]*.25+cookScores[1]*.45+cookScores[2]*.30;
+  const grade=total>=88?['極上',1.35,15]:total>=70?['上手',1.22,12]:total>=48?['普通',1.12,10]:['いまいち',1.04,10];
   const sellPrice=Math.max(0,Math.round(cookCtx.price*grade[1])-cookCtx.cost);
   cookDone={grade:grade[0],mult:grade[1],buffCasts:grade[2],sellPrice};
   S.recipes=S.recipes||{};
   const rec=S.recipes[cookCtx.fish.id]||{count:0,best:'普通'};
   rec.count++;
-  const rank={'焦げ気味':0,'普通':1,'上手':2,'極上':3};
-  if(rank[grade[0]]>rank[rec.best])rec.best=grade[0];
+  const rank={'焦げ気味':0,'いまいち':0,'普通':1,'上手':2,'極上':3};
+  if(rank[grade[0]]>(rank[rec.best]??1))rec.best=grade[0];
   S.recipes[cookCtx.fish.id]=rec;
   S.achStats=S.achStats||{};S.achStats.cooks=(S.achStats.cooks||0)+1;
   if(grade[0]==='極上'){S.achFlags=S.achFlags||{};S.achFlags.cookPerfect=1}
   save();
   const buff=BUFF_BY_METHOD[cookCtx.dish.method];
+  const names=cookStepNames(cookCtx.dish.method);
+  const breakdown=names.map((n,i)=>`${n} ${Math.round(cookScores[i])}点`).join('・');
   $('#catchBody').innerHTML=`
     <h2 class="screenTitle font-mincho">${grade[0]}！</h2>
-    <div class="fishArt ${cookCtx.fish.boss?'boss-frame bossGlowFx':''}" style="margin-top:1rem;padding:1rem;border-radius:1.5rem">${fishImgHTML(cookCtx.fish)}</div>
+    <div class="fishArt ${cookCtx.fish.boss?'boss-frame bossGlowFx':''}" style="position:relative;margin-top:1rem;padding:1rem;border-radius:1.5rem;overflow:hidden">${fishImgHTML(cookCtx.fish)}<div id="cookFx" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none"></div></div>
     <h3 class="font-mincho" style="margin:.5rem 0;font-size:1.75rem;font-weight:900">${cookCtx.dish.name}</h3>
-    <p>仕上げ「${grade[0]}」で売値×${grade[1].toFixed(2)}（材料費 ${yen(cookCtx.cost)} を引いて <b class="gold">${yen(sellPrice)}</b>）</p>
+    <p class="dim" style="font-size:.875rem;margin:.25rem 0">${breakdown}（総合 ${Math.round(total)}点）</p>
+    <p>評価「${grade[0]}」で売値×${grade[1].toFixed(2)}（材料費 ${yen(cookCtx.cost)} を引いて <b class="gold">${yen(sellPrice)}</b>）</p>
     <p class="dim" style="font-size:.875rem">食べると「${buff[1]}」バフが${grade[2]}投ぶん付く（重ねがけはできず、新しいバフで上書き）。レシピ図鑑 ${Object.keys(S.recipes).length}/${FISH.length} 種。</p>
     <button class="btn btnGold btnBlock" style="padding:1rem;font-size:1.125rem" onclick="sellCooked()">料理を売る（${yen(sellPrice)}）</button>
     <button class="btn btnGreen btnBlock" style="margin-top:.5rem;padding:1rem;font-size:1.125rem" onclick="eatCooked()">食べて強くなる（バフ${grade[2]}投）</button>`;
+  cookSteam(8);
+  if(grade[0]==='極上'){fanfare(true,false);confettiFx(40)}
   if(typeof checkAchievements==='function')checkAchievements();
 }
 function consumeCooked(){
@@ -2856,7 +3098,7 @@ function renderAccount(){
   </div>`;
 }
 /* ================= マニュアル / 設定 / 作成者 ================= */
-const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。【風を読むキャスト】釣り画面の上に風向きと風速（例：風 右へ ▶ 4m）と狙い目（左の沈み物際・中央のポイント・右の岩陰、渓流では流れの筋）が表示される。キャストは風に流されるので、右へ流される風なら狙い目より少し左を狙う、という補正が要る。狙い目にピンポイントで落とすとレア魚が出やすくアタリも速く、外すとその逆になる。風は釣行ごとに変わり、釣行の途中でも時々変わるので、投げる前に風チップを確認しよう。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。【合わせのタイミング】前アタリで合わせると早合わせで魚が逃げる。本アタリの直後の一瞬で合わせると「完璧な合わせ！」で深く掛かり、ファイト中にバレにくく寄せも速い（感度の良い竿ほど完璧の窓が広い）。逆に合わせが遅れると餌を飲まれて糸が切れやすくなる。ルアーもガツンと来た瞬間の合わせが同じ判定になる。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。待っている間に左下の「竿先で誘う」ボタンを押すと、竿先をちょんと動かして餌を誘える。ウキが揺れてアタリが少し近づく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせる。巻く速さは長押ししながら左右ドラッグで無段階に変えられる（右へドラッグで速巻き、左で遅巻き。キーボードは←→）。魚ごとに好みの速さがあって、繊細な魚はスロー、豪快な魚や力の強い魚は速巻きを好む。好みに合う速さで巻くほど食いやすく、速すぎると追ってきた魚影に見切られて反転され、遅すぎても反応は薄い。魚影の反応（詰めてくる／離れていく／反応が薄い）を見ながら速さを合わせるのが腕の見せどころ。標準の速さでただ巻くだけでもそこそこ釣れるので、最初はそのままで大丈夫。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。アタリ判定は巻いている間だけ進み、止めている間は来ない。巻いている間に左下の「竿をしゃくる」ボタンを押すとルアーがダートする。しゃくりはタイミングが命で、前アタリで魚影が詰めた瞬間に合わせると一番効き、反応がない時の連打はほとんど効かない。ルアーのキャストはオーバーヘッド（上投げ）で、竿を頭上から振り下ろす。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "このゲームは運だけじゃなく腕前が効く。キャストのクリティカル（金色帯ジャスト）、ルアーの巻き速度合わせ、しゃくりのタイミング、ファイトの方向合わせと緩める判断で、釣果は大きく変わる。かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。小物の判定は甘めだが、大物・主ほど倒し方もシビアになる。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑は今までどおりリアルなイラストで、水槽ではそのイラストの魚が3Dの水槽を泳ぐ。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる／料理する", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽は3D表示で、ドラッグすると視点が少し動き、泳ぐ魚をタップすると詳細が見られる。餌をやると魚が寄ってくる。水槽に入れた魚は泳いで育ち、放っておいても3日で約5%大きくなって売値が上がる（オフライン中も育ち、ろ過装置で短縮できる）。餌やり（1回¥50で約1%成長）で成長を早めることもできる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。","釣り上げた魚は「料理する」こともできる。魚ごとに代表料理（刺身・塩焼き・煮付け・天ぷら・唐揚げ・味噌汁）が決まっていて、仕上げのタイミング判定で売値が変わる。真ん中の金色で止めると「極上」で生売りの×1.30、緑で「上手」×1.20、普通×1.12、焦げ気味×1.04（材料費として売値の約4%を引く）。水槽の魚も料理でき、その場合は育った売値が元になる。料理して売るか、食べてバフにするか選べる。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "装備画面は「湖・海用」「渓流用」「すべての持ち物」の3タブ。湖・海用セット（竿・リール・糸・餌／ルアー）と渓流用セット（フライロッド・糸・毛バリ）は、アイテムをタップするとその枠専用の持ち物一覧が出て付け替えられ、最後に「保存」を押すとセットと今の装備に反映される（保存するまでは仮選択で、未保存の変更には表示が出る）。すべての持ち物タブでは所持品の一覧からその場で装備したり売ったりできる。釣り場の準備画面からも、保存したセットをワンタップで一括装備でき、その釣り場に合ったセットには「この釣り場向け」と表示される。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。装備画面か釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は装備画面と釣具屋のどちらでもできる（糸は巻き替え）。各カードの「修理」ボタンから、修理チケットがあれば無料修理も選べる。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。【まずめとは】朝まずめは夜明け前後、夕まずめは日没前後の、薄暗い時間帯のこと。実際の釣りでも、この時間は魚が餌を追って活発に動くので「まずめ時」と呼ばれて一番釣れる時間とされている。このゲームの時間はゲーム内時刻で、現実の12時間で1日が回る2倍速（現実の0時＝ゲーム内0時）。ゲーム内4〜8時が朝まずめ、16〜19時が夕まずめで、トップ・準備画面・釣り画面に「ゲーム内 ○○:○○」と表示される。例えば現実の14時はゲーム内4時で朝まずめ、現実の20時はゲーム内16時で夕まずめになるので、遊ぶ時間帯が限られていてもまずめを狙える。まずめの間はレアな魚が出やすくなるので、大物を狙うならまずめ時がチャンス。【潮と活性】海の釣り場では潮がゲーム内約12.42時間周期で満ち引きし、上げ潮・下げ潮で潮が動く時間は魚の活性が上がり、満潮・干潮の潮止まりは渋くなる。準備画面の「今日のコンディション」で潮位グラフと時間帯ごとの活性、天気・風まで確認できる。釣り画面の上にも潮と活性（高・中・低）が表示されるので、活性が高い時間に船代を払う、渋い時間は桟橋で粘る、といった読みもできる。曇りや雨は魚の警戒が薄れて活性が上がり、晴天の昼は渋め。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順、主の記録（ボス魚の大きさ順）、釣り場別（その場所で一番高く売れた魚の金額順、サイズも表示）の3種類で、どれもアカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる。未登録時代の記録も登録すれば載る）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]],["10. 装備ガチャと修理チケット",["釣具屋には装備ガチャがある。1回¥3,000、10連¥27,000で、竿・リール・糸・フライロッド・餌／ルアー／毛バリからランダムで1点が出る（入門セットは出ない）。排出されるのは解放済みのランクまでで、未解放の高ランク装備は出ない。10連では10個目が保証枠になり、上級ランク以上の装備が1個確定する（保証枠の中身は通常の上級以上の比率通りで、上級が大半、旗艦・マグロ専用は稀）。上級ランクがまだ解放されていない間は、解放済みの中で一番上のランクが確定する。","排出率は釣具屋のガチャ欄に、今の解放状況に合わせた数値で表示される。高ランクほど出にくい設定なので、欲しい装備を確実に手に入れたい時は定価で買う方が確実。ガチャは運試しと割り切ろう。","すでに持っている装備が出た場合は、修理チケット1枚に変換される。修理チケットを使うと、竿・リール・毛バリ竿・糸の修理（糸は巻き替え）が無料になる。所持枚数は釣具屋と装備画面で確認でき、修理ボタンから使える。","不要になった装備は、装備画面と釣具屋の「売る」ボタンで売却できる。売値は定価の70%×耐久率（10円単位切り捨て）で、耐久が減っているほど安くなる。餌・ルアー・毛バリは耐久がないので70%。装備中のものと入門セットは売れないので、売りたい時は先に付け替えよう。壊れた装備（耐久0）は¥0になるので、売る前に修理代と見比べるのも手。"]],["11. 実績",["メニューの「実績」から一覧が見られる。累計釣果・図鑑・主討伐・所持金・ガチャなど、条件を満たすと達成になり、画面中央にポップアップで知らせる。達成済みは色付き、未達成はグレーで進捗（○/○）も表示される。","金枠の「鬼畜実績」は図鑑コンプリートや主クラス全討伐など、達成が大変なもの。「ふざけた実績」は糸を切りまくるとか、財布が軽くなるとか、そういうやつ。","報酬はない。称号だけ。達成した実績はポップアップや一覧からXでシェアできる。実績の状態はセーブに保存され、アカウント登録すれば別端末にも引き継がれる。"]],["12. 料理とレシピ図鑑",["料理を食べると、次の釣行にバフが付く。刺身と味噌汁はレア魚が出やすく、塩焼きと唐揚げは合わせの完璧判定が広がり、煮付けと天ぷらはアタリが速くなる。持続は仕上げ次第で10〜15投。重ねがけはできず、新しく食べると上書きされる。残り投数は釣り画面の活性チップに表示される。","作った料理はレシピ図鑑に記録される（魚図鑑画面の上部に収集率、各魚のカードに料理名と最高評価）。全120種ぶんあるので、図鑑コンプリートのついでに集めてみよう。料理の売値はランキングの釣果記録には入らない（記録は釣り上げ時点の売値のまま）。"]]];
+const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。【風を読むキャスト】釣り画面の上に風向きと風速（例：風 右へ ▶ 4m）と狙い目（左の沈み物際・中央のポイント・右の岩陰、渓流では流れの筋）が表示される。キャストは風に流されるので、右へ流される風なら狙い目より少し左を狙う、という補正が要る。狙い目にピンポイントで落とすとレア魚が出やすくアタリも速く、外すとその逆になる。風は釣行ごとに変わり、釣行の途中でも時々変わるので、投げる前に風チップを確認しよう。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。【合わせのタイミング】前アタリで合わせると早合わせで魚が逃げる。本アタリの直後の一瞬で合わせると「完璧な合わせ！」で深く掛かり、ファイト中にバレにくく寄せも速い（感度の良い竿ほど完璧の窓が広い）。逆に合わせが遅れると餌を飲まれて糸が切れやすくなる。ルアーもガツンと来た瞬間の合わせが同じ判定になる。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。待っている間に左下の「竿先で誘う」ボタンを押すと、竿先をちょんと動かして餌を誘える。ウキが揺れてアタリが少し近づく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせる。巻く速さは長押ししながら左右ドラッグで無段階に変えられる（右へドラッグで速巻き、左で遅巻き。キーボードは←→）。魚ごとに好みの速さがあって、繊細な魚はスロー、豪快な魚や力の強い魚は速巻きを好む。好みに合う速さで巻くほど食いやすく、速すぎると追ってきた魚影に見切られて反転され、遅すぎても反応は薄い。魚影の反応（詰めてくる／離れていく／反応が薄い）を見ながら速さを合わせるのが腕の見せどころ。標準の速さでただ巻くだけでもそこそこ釣れるので、最初はそのままで大丈夫。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。アタリ判定は巻いている間だけ進み、止めている間は来ない。巻いている間に左下の「竿をしゃくる」ボタンを押すとルアーがダートする。しゃくりはタイミングが命で、前アタリで魚影が詰めた瞬間に合わせると一番効き、反応がない時の連打はほとんど効かない。ルアーのキャストはオーバーヘッド（上投げ）で、竿を頭上から振り下ろす。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "このゲームは運だけじゃなく腕前が効く。キャストのクリティカル（金色帯ジャスト）、ルアーの巻き速度合わせ、しゃくりのタイミング、ファイトの方向合わせと緩める判断で、釣果は大きく変わる。かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。小物の判定は甘めだが、大物・主ほど倒し方もシビアになる。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑は今までどおりリアルなイラストで、水槽ではそのイラストの魚が3Dの水槽を泳ぐ。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる／料理する", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽は3D表示で、ドラッグすると視点が少し動き、泳ぐ魚をタップすると詳細が見られる。餌をやると魚が寄ってくる。水槽に入れた魚は泳いで育ち、放っておいても3日で約5%大きくなって売値が上がる（オフライン中も育ち、ろ過装置で短縮できる）。餌やり（1回¥50で約1%成長）で成長を早めることもできる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。","釣り上げた魚は「料理する」こともできる。魚ごとに代表料理（刺身・塩焼き・煮付け・天ぷら・唐揚げ・味噌汁）が決まっていて、料理は3工程ある。まず下処理（魚をなぞる／連打して鱗を落とす、刺身なら捌く）、次に調理法ごとの工程（刺身は切り方のタイミング3回、塩焼き・天ぷら・唐揚げは長押しの火加減、煮付け・味噌汁は温度を保つ煮込み）、最後に仕上げ・盛り付けのタイミング。各工程100点満点で、総合評価が「極上」なら生売りの×1.35、「上手」×1.22、「普通」×1.12、「いまいち」×1.04（材料費として売値の約4%を引く）。全部の工程を完璧にこなさないと極上にはならない。水槽の魚も料理でき、その場合は育った売値が元になる。途中でやめても魚は消えない。料理して売るか、食べてバフにするか選べる。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "装備画面は「湖・海用」「渓流用」「すべての持ち物」の3タブ。湖・海用セット（竿・リール・糸・餌／ルアー）と渓流用セット（フライロッド・糸・毛バリ）は、アイテムをタップするとその枠専用の持ち物一覧が出て付け替えられ、最後に「保存」を押すとセットと今の装備に反映される（保存するまでは仮選択で、未保存の変更には表示が出る）。すべての持ち物タブでは所持品の一覧からその場で装備したり売ったりできる。釣り場の準備画面からも、保存したセットをワンタップで一括装備でき、その釣り場に合ったセットには「この釣り場向け」と表示される。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。装備画面か釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は装備画面と釣具屋のどちらでもできる（糸は巻き替え）。各カードの「修理」ボタンから、修理チケットがあれば無料修理も選べる。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。【まずめとは】朝まずめは夜明け前後、夕まずめは日没前後の、薄暗い時間帯のこと。実際の釣りでも、この時間は魚が餌を追って活発に動くので「まずめ時」と呼ばれて一番釣れる時間とされている。このゲームの時間はゲーム内時刻で、現実の12時間で1日が回る2倍速（現実の0時＝ゲーム内0時）。ゲーム内4〜8時が朝まずめ、16〜19時が夕まずめで、トップ・準備画面・釣り画面に「ゲーム内 ○○:○○」と表示される。例えば現実の14時はゲーム内4時で朝まずめ、現実の20時はゲーム内16時で夕まずめになるので、遊ぶ時間帯が限られていてもまずめを狙える。まずめの間はレアな魚が出やすくなるので、大物を狙うならまずめ時がチャンス。【潮と活性】海の釣り場では潮がゲーム内約12.42時間周期で満ち引きし、上げ潮・下げ潮で潮が動く時間は魚の活性が上がり、満潮・干潮の潮止まりは渋くなる。準備画面の「今日のコンディション」で潮位グラフと時間帯ごとの活性、天気・風まで確認できる。釣り画面の上にも潮と活性（高・中・低）が表示されるので、活性が高い時間に船代を払う、渋い時間は桟橋で粘る、といった読みもできる。曇りや雨は魚の警戒が薄れて活性が上がり、晴天の昼は渋め。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順、主の記録（ボス魚の大きさ順）、釣り場別（その場所で一番高く売れた魚の金額順、サイズも表示）の3種類で、どれもアカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる。未登録時代の記録も登録すれば載る）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]],["10. 装備ガチャと修理チケット",["釣具屋には装備ガチャがある。1回¥3,000、10連¥27,000で、竿・リール・糸・フライロッド・餌／ルアー／毛バリからランダムで1点が出る（入門セットは出ない）。排出されるのは解放済みのランクまでで、未解放の高ランク装備は出ない。10連では10個目が保証枠になり、上級ランク以上の装備が1個確定する（保証枠の中身は通常の上級以上の比率通りで、上級が大半、旗艦・マグロ専用は稀）。上級ランクがまだ解放されていない間は、解放済みの中で一番上のランクが確定する。","排出率は釣具屋のガチャ欄に、今の解放状況に合わせた数値で表示される。高ランクほど出にくい設定なので、欲しい装備を確実に手に入れたい時は定価で買う方が確実。ガチャは運試しと割り切ろう。","すでに持っている装備が出た場合は、修理チケット1枚に変換される。修理チケットを使うと、竿・リール・毛バリ竿・糸の修理（糸は巻き替え）が無料になる。所持枚数は釣具屋と装備画面で確認でき、修理ボタンから使える。","不要になった装備は、装備画面と釣具屋の「売る」ボタンで売却できる。売値は定価の70%×耐久率（10円単位切り捨て）で、耐久が減っているほど安くなる。餌・ルアー・毛バリは耐久がないので70%。装備中のものと入門セットは売れないので、売りたい時は先に付け替えよう。壊れた装備（耐久0）は¥0になるので、売る前に修理代と見比べるのも手。"]],["11. 実績",["メニューの「実績」から一覧が見られる。累計釣果・図鑑・主討伐・所持金・ガチャなど、条件を満たすと達成になり、画面中央にポップアップで知らせる。達成済みは色付き、未達成はグレーで進捗（○/○）も表示される。","金枠の「鬼畜実績」は図鑑コンプリートや主クラス全討伐など、達成が大変なもの。「ふざけた実績」は糸を切りまくるとか、財布が軽くなるとか、そういうやつ。","報酬はない。称号だけ。達成した実績はポップアップや一覧からXでシェアできる。実績の状態はセーブに保存され、アカウント登録すれば別端末にも引き継がれる。"]],["12. 料理とレシピ図鑑",["料理を食べると、次の釣行にバフが付く。刺身と味噌汁はレア魚が出やすく、塩焼きと唐揚げは合わせの完璧判定が広がり、煮付けと天ぷらはアタリが速くなる。持続は料理の評価次第で10〜15投。重ねがけはできず、新しく食べると上書きされる。残り投数は釣り画面の活性チップに表示される。","作った料理はレシピ図鑑に記録される（魚図鑑画面の上部に収集率、各魚のカードに料理名と最高評価）。全120種ぶんあるので、図鑑コンプリートのついでに集めてみよう。料理の売値はランキングの釣果記録には入らない（記録は釣り上げ時点の売値のまま）。"]]];
 function renderManual(){
   $('#manual').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">マニュアル</h2>
