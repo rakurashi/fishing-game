@@ -6,11 +6,12 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228f">
+<link rel="stylesheet" href="theme.css?v=20261228g">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:system-ui,"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);font-family:system-ui,"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+input,textarea{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.55}
 img{user-select:none;-webkit-user-drag:none}
@@ -163,8 +164,9 @@ header{position:relative;z-index:20;display:flex;flex-wrap:wrap;align-items:cent
 .careGrid h3{margin:0;font-size:1.125rem;font-weight:900}
 .careGrid p{flex:1;margin:.25rem 0 0;font-size:.875rem;line-height:1.625;color:var(--dim)}.careGrid .btn{margin-top:.75rem;padding:.75rem 1rem}
 /* fishing */
-#fishing{padding:0}
-.stage{position:relative;height:calc(100dvh - 4.5rem);min-height:420px;border-radius:1.6rem;overflow:hidden;border:1px solid var(--border)}
+#fishing{padding:0 0 .5rem}
+.stage{position:relative;height:64dvh;min-height:400px;border-radius:1.6rem;overflow:hidden;border:1px solid var(--border);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 25px 50px rgba(2,10,20,.5)}
+@media(min-width:640px){.stage{height:68dvh}}
 #glHost{position:absolute;inset:0}
 #glHost canvas{width:100%;height:100%;display:block}
 #qualityBtn{position:absolute;z-index:6;left:.5rem;top:2.75rem;border-radius:999px;background:rgba(6,24,43,.45);padding:.125rem .5rem;font-size:10px;font-weight:700;color:rgba(255,255,255,.85);backdrop-filter:blur(4px)}
@@ -173,12 +175,50 @@ header{position:relative;z-index:20;display:flex;flex-wrap:wrap;align-items:cent
 #glLoading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:linear-gradient(#7db8e8,#17607f);z-index:5;color:#fff;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.5)}
 #glLoading .spin{width:44px;height:44px;border-radius:50%;border:5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:glspin .8s linear infinite}
 @keyframes glspin{to{transform:rotate(360deg)}}
-.hudChip{position:absolute;z-index:6;border-radius:999px;padding:.4375rem .875rem;font-size:.8125rem;font-weight:700}
-#fishTitle{top:.625rem;left:.625rem}#casts{top:.625rem;right:.625rem}
-#msg{top:3.25rem;left:50%;transform:translateX(-50%);white-space:nowrap}
-#actionBtn{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:1.125rem;width:min(520px,92%);padding:1.125rem;border-radius:999px;font-size:1.125rem;touch-action:none}
-#gaugeWrap,#fightHud{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:5.75rem;width:min(560px,94%);padding:.75rem 1rem}
-#circle{position:absolute;z-index:6;left:50%;bottom:110px;transform:translateX(-50%);width:170px;height:170px;border-radius:50%;border:14px solid rgba(255,255,255,.35);background:conic-gradient(from 240deg,#57d977 0 60deg,transparent 60deg);display:none}
+.hudChip{position:absolute;z-index:6;border-radius:999px;background:rgba(6,24,43,.55);padding:.25rem .75rem;font-size:.75rem;font-weight:700;color:rgba(255,255,255,.95);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
+#fishTitle{top:.5rem;left:.5rem;max-width:58%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#casts{top:.5rem;right:.5rem}
+#msg{position:absolute;z-index:6;left:.5rem;bottom:.5rem;width:min(68%,320px);border-radius:1rem;background:rgba(6,24,43,.55);padding:.5rem .625rem;font-size:.875rem;font-weight:900;line-height:1.35;color:#fff;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
+#dirBanner{position:absolute;z-index:7;top:2.75rem;left:50%;transform:translateX(-50%);white-space:nowrap;border-radius:999px;padding:.25rem .75rem;font-size:.875rem;font-weight:900;color:#fff;background:#d64533;box-shadow:0 8px 20px rgba(2,12,24,.45);display:none;pointer-events:none}
+#dirBanner.ok{background:#2e9a6c}
+#actionBtn{display:block;width:100%;margin-top:.5rem;padding:.625rem 1rem;border-radius:999px;font-size:1rem;font-weight:900;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 10px 24px rgba(2,10,20,.4)}
+#gaugeWrap,#fightHud{position:absolute;z-index:6;bottom:.5rem;border-radius:1rem;background:rgba(6,24,43,.55);padding:.5rem .625rem;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
+#gaugeWrap{left:.5rem;width:min(68%,320px)}
+#fightHud{left:.5rem;right:.5rem}
+.gaugeLab{display:flex;justify-content:space-between;white-space:nowrap;font-size:10px;font-weight:700;color:var(--dim);margin-bottom:.25rem}
+.gaugeLab .crit{color:var(--gold)}
+.gaugeBar{position:relative;height:.75rem;border-radius:99px;background:linear-gradient(90deg,#7ac4d9,#2e7fa3 55%,#0b2a3f);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
+.gaugeBar .zone{position:absolute;top:0;height:100%;width:1px;background:rgba(255,255,255,.5)}
+.gaugeBar .critBand{position:absolute;top:0;right:0;height:100%;width:12%;border-radius:0 99px 99px 0;background:rgba(232,180,74,.85);box-shadow:0 0 12px rgba(232,180,74,.9)}
+#gaugeFill{position:absolute;top:0;left:0;width:.5rem;height:100%;border-radius:99px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.9);transform:translateX(-50%)}
+.gaugeNote{margin:.25rem 0 0;font-size:11px;font-weight:700;color:rgba(255,255,255,.85)}
+.fightRow{display:flex;align-items:baseline;justify-content:space-between;white-space:nowrap;font-size:.75rem;margin-bottom:.125rem}
+#tensionState{font-size:.75rem;font-weight:900}
+#tensionTxt{font-size:.75rem;font-weight:900;color:rgba(255,255,255,.9)}
+.tensionBar{position:relative;height:.625rem;border-radius:99px;background:linear-gradient(90deg,#3fae8c,#a8c256 40%,#d64533);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
+.tensionBar .danger{position:absolute;right:0;top:0;height:100%;border-radius:0 99px 99px 0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.3) 0 5px,transparent 5px 10px)}
+#tension{position:absolute;top:0;left:0;width:4px;height:100%;border-radius:99px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.8);transform:translateX(-50%)}
+.fightGrid{display:grid;grid-template-columns:1fr 1fr;gap:.625rem;margin-top:.375rem}
+.miniLab{display:flex;align-items:baseline;justify-content:space-between;font-size:10px;font-weight:700;color:rgba(255,255,255,.7);margin-bottom:.125rem}
+.miniLab b{font-size:11px;font-weight:900;color:#fff}
+.miniBar{height:.375rem;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.4)}
+.miniBar i{display:block;height:100%;border-radius:99px}
+#prog{background:linear-gradient(90deg,#2e7fa3,#57c4e8)}
+#stam{background:linear-gradient(90deg,#c23a28,#e85a44)}
+.dragRow{display:flex;align-items:stretch;gap:.375rem;margin-top:.375rem;pointer-events:auto}
+.dragRow button{min-height:2.25rem;border-radius:.75rem;padding:.25rem .625rem;font-size:.8125rem;font-weight:900;color:#fff;background:rgba(255,255,255,.12);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.dragRow button:disabled{opacity:.4}
+.dragRow .dragFlex{flex:1;font-size:.875rem}
+#dragAutoBtn.on{background:#2e9a6c}
+.dragLevel{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:4.4rem}
+.dragLevel span{font-size:11px;font-weight:900;line-height:1.2;color:rgba(255,255,255,.9);white-space:nowrap}
+.dragDots{display:flex;gap:.25rem;margin-top:.125rem}
+.dragDots i{height:.375rem;width:.75rem;border-radius:99px;background:rgba(255,255,255,.2)}
+.dragDots i.on{background:var(--gold)}
+.dragTrack{position:relative;height:1.25rem;border-radius:99px;background:rgba(255,255,255,.1);box-shadow:inset 0 1px 3px rgba(0,0,0,.4);margin-top:.375rem}
+.dragTrack:before{content:"";position:absolute;left:50%;top:.125rem;height:1rem;width:2px;transform:translateX(-50%);border-radius:99px;background:rgba(255,255,255,.3)}
+#dragKnob{position:absolute;top:50%;left:50%;width:1.25rem;height:1.25rem;transform:translate(-50%,-50%);border-radius:999px;background:#3d5a6b;color:#fff;font-size:10px;font-weight:900;font-style:normal;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(2,12,24,.45)}
+#circle{position:absolute;z-index:6;left:50%;bottom:.75rem;transform:translateX(-50%);width:8rem;height:8rem;border-radius:50%;border:14px solid rgba(255,255,255,.35);background:conic-gradient(from 240deg,#57d977 0 60deg,transparent 60deg);display:none;pointer-events:none}
 #needle{position:absolute;left:50%;top:50%;width:4px;height:76px;background:#fff;transform-origin:50% 0}
 .catchWrap{text-align:center;padding-top:1rem}
 .catchWrap .fishArt img{max-width:min(420px,90%);max-height:46dvh;object-fit:contain}
@@ -231,22 +271,33 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
     <div id="glFallback"></div><div id="glHost" aria-hidden="true"></div><div id="caughtFx"></div>
     <button id="qualityBtn" type="button" aria-label="画質を切り替える（自動・高・中・低）" onclick="cycleQuality()">画質 自動（高）</button>
     <div id="glLoading"><div class="spin"></div><div>釣り場を読み込み中…</div></div>
-    <span class="hudChip glass-chip" id="fishTitle"></span>
-    <span class="hudChip glass-chip" id="casts"></span>
-    <span class="hudChip glass-chip" id="msg">キャストしよう</span>
-    <div id="gaugeWrap" class="glass-panel" style="display:none"><div>キャストゲージ（右端がクリティカル）</div><div class="bar"><i id="gaugeFill"></i></div></div>
-    <div id="fightHud" class="glass-panel" style="display:none">
-      <div id="tensionTxt"></div><div class="bar"><i id="tension"></i></div>
-      <div>寄せ具合</div><div class="bar"><i id="prog"></i></div>
-      <div>魚のスタミナ</div><div class="bar"><i id="stam"></i></div>
-      <div id="dirTxt"></div>
-      <button class="btn glass-chip" onclick="fight.auto=!fight.auto;this.textContent='ドラグ '+(fight.auto?'AUTO':'手動')">ドラグ AUTO</button>
-      <button class="btn glass-chip" onclick="fight.drag=Math.max(1,fight.drag-1)">− 弱める</button>
-      <button class="btn glass-chip" onclick="fight.drag=Math.min(5,fight.drag+1)">＋ 強める</button>
+    <span class="hudChip" id="fishTitle"></span>
+    <span class="hudChip" id="casts"></span>
+    <div id="dirBanner" role="status"></div>
+    <div id="msg" role="status">キャストしよう</div>
+    <div id="gaugeWrap" style="display:none">
+      <div class="gaugeLab"><span>浅場</span><span>中層</span><span>深場</span><span class="crit">クリティカル＝最遠</span></div>
+      <div class="gaugeBar"><i class="zone" style="left:38%"></i><i class="zone" style="left:72%"></i><i class="critBand"></i><i id="gaugeFill"></i></div>
+      <p class="gaugeNote">左右ドラッグで方向、もう一度タップで決定</p>
+    </div>
+    <div id="fightHud" style="display:none">
+      <div class="fightRow"><span id="tensionState">安全</span><span id="tensionTxt"></span></div>
+      <div class="tensionBar"><i class="danger" id="tensionDanger"></i><i id="tension"></i></div>
+      <div class="fightGrid">
+        <div><div class="miniLab"><span>寄せ</span><b id="progTxt">0%</b></div><div class="miniBar"><i id="prog"></i></div></div>
+        <div><div class="miniLab"><span>スタミナ</span><b id="stamTxt">100%</b></div><div class="miniBar"><i id="stam"></i></div></div>
+      </div>
+      <div class="dragRow">
+        <button type="button" id="dragAutoBtn" class="on" aria-label="ドラグの自動調整" onclick="toggleDragAuto()">ドラグ AUTO</button>
+        <button type="button" id="dragDownBtn" class="dragFlex" aria-label="ドラグを弱くする（糸が切れにくいが寄せにくい）" onclick="changeDrag(-1)">− 弱める</button>
+        <div class="dragLevel"><span id="dragLab"></span><span class="dragDots" id="dragDots"><i></i><i></i><i></i><i></i><i></i></span></div>
+        <button type="button" id="dragUpBtn" class="dragFlex" aria-label="ドラグを強くする（寄せやすいが糸が切れやすい）" onclick="changeDrag(1)">＋ 強める</button>
+      </div>
+      <div class="dragTrack" aria-hidden="true"><i id="dragKnob">●</i></div>
     </div>
     <div id="circle"><div id="needle"></div></div>
-    <button id="actionBtn" class="btnRed" onclick="action()">キャスト開始</button>
   </div>
+  <button id="actionBtn" class="btnRed" onclick="action()">投げる</button>
 </section>
 <section id="catch" class="screen"><div id="catchBody" class="catchWrap"></div></section>
 <section id="shop" class="screen"></section>
@@ -262,9 +313,9 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 </main>
 </div>
 <div id="toast" role="status"></div>
-<script src="assets-bg.js?v=20261228f"></script>
-<script src="data.js?v=20261228f"></script>
-<script src="knowledge.js?v=20261228f"></script>
-<script src="game.js?v=20261228f"></script>
+<script src="assets-bg.js?v=20261228g"></script>
+<script src="data.js?v=20261228g"></script>
+<script src="knowledge.js?v=20261228g"></script>
+<script src="game.js?v=20261228g"></script>
 </body>
 </html>

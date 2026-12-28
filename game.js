@@ -119,7 +119,7 @@ const NAV_GROUPS=[
  {title:'ながめる',items:[['dex','図鑑','book'],['tank','水槽','tank'],['ranking','ランキング','trophy']]},
  {title:'その他',items:[['account','アカウント','user'],['manual','マニュアル','manual'],['settings','設定','gear'],['creator','作成者','pen']]}];
 const NAV_ITEMS=NAV_GROUPS.flatMap(g=>g.items);
-let curScreen='title',curSpot=null,mode='pier',casts=0,phase='idle',hooked=null,gauge=0,gaugeDir=1,fight=null,pending=null,session=null;
+let curScreen='title',curSpot=null,mode='pier',casts=0,phase='idle',hooked=null,gauge=0,gaugeDir=1,fight=null,pending=null,session=null,aimX=0;
 function toast(m){const t=$('#notice');if(!t)return;t.textContent=m;t.style.display='block'}
 function toggleMenu(force){
   const m=$('#menu'),open=force!==undefined?force:!m.classList.contains('open');
@@ -349,19 +349,22 @@ function updateHUD(){$('#casts').textContent='残り'+casts+'投';renderHead()}
 function setPhase(p){
   phase=p;const b=$('#actionBtn');
   const isLure=tackleKindOf(gear(S.equip.tackle))==='lure';
-  b.textContent={idle:'キャスト開始',gauge:'ここで投げる！',
-    wait:curSpot&&curSpot.kind==='stream'?'流れている…':isLure?'巻く（長押し）':'ウキを見ている…',
-    bite:'アワセ！！',fight:'押して巻く＋左右ドラッグ',circle:'タイミングでタップ！',caught:'釣り上げた！'}[p]||p;
+  b.textContent={idle:casts>0?(curSpot&&curSpot.kind==='stream'?'毛バリを打つ':'投げる'):'投げ回数終了',gauge:'ここで投げる！',
+    wait:curSpot&&curSpot.kind==='stream'?'ドリフト中…ライズを待て':isLure?'長押しで巻いて誘え':'アタリを待て…',
+    bite:'今だ！アワセろ！',fight:'押して巻く',circle:'取り込む！',caught:'釣り上げた！'}[p]||p;
   $('#gaugeWrap').style.display=p==='gauge'?'block':'none';
   $('#fightHud').style.display=p==='fight'?'block':'none';
   $('#circle').style.display=p==='circle'?'block':'none';
+  $('#msg').style.display=(p==='gauge'||p==='fight'||p==='circle')?'none':'block';
+  const banner=$('#dirBanner');if(banner&&p!=='fight')banner.style.display='none';
+  if(p==='fight')updateDragUI();
 }
 let gaugeTimer=null;
 function action(){
   if(phase==='idle'){
     if(casts<=0){toast('釣行終了。釣り場へ戻ろう');session=null;show('spots');return}
     casts--;updateHUD();gauge=0;gaugeDir=1;setPhase('gauge');
-    gaugeTimer=setInterval(()=>{gauge+=gaugeDir*2.2;if(gauge>100||gauge<0)gaugeDir*=-1;$('#gaugeFill').style.width=gauge+'%'},30);
+    gaugeTimer=setInterval(()=>{gauge+=gaugeDir*2.2;if(gauge>100||gauge<0)gaugeDir*=-1;$('#gaugeFill').style.left=gauge+'%'},30);
   }
   else if(phase==='gauge'){clearInterval(gaugeTimer);castDone()}
   else if(phase==='bite')startFight();
@@ -430,10 +433,49 @@ function startFight(){
   if(hooked.boss){document.body.style.transition='filter .2s';document.body.style.filter='brightness(.55)';
     setTimeout(()=>document.body.style.filter='',900)}
 }
+const DRAG_LABEL=['','ゆるゆる','弱め','標準','強め','ガチガチ'];
+function updateDragUI(){
+  if(!fight)return;
+  const autoBtn=$('#dragAutoBtn');
+  if(autoBtn){autoBtn.textContent='ドラグ '+(fight.auto?'AUTO':'手動');autoBtn.classList.toggle('on',!!fight.auto)}
+  const lab=$('#dragLab');if(lab)lab.textContent=DRAG_LABEL[fight.drag]+' '+fight.drag+'/5';
+  const dots=$('#dragDots');if(dots)[...dots.children].forEach((d,i)=>d.classList.toggle('on',i<fight.drag));
+  const down=$('#dragDownBtn'),up=$('#dragUpBtn');
+  if(down)down.disabled=fight.drag<=1;
+  if(up)up.disabled=fight.drag>=5;
+}
+function toggleDragAuto(){if(!fight)return;fight.auto=!fight.auto;updateDragUI()}
+function changeDrag(d){if(!fight)return;fight.auto=false;fight.drag=Math.max(1,Math.min(5,fight.drag+d));updateDragUI()}
+/* cast direction: drag left/right on the stage (idle/gauge) to aim */
+let aimDrag=null;
+document.addEventListener('pointerdown',e=>{
+  if(curScreen!=='fishing'||(phase!=='idle'&&phase!=='gauge'))return;
+  if(!e.target.closest||!e.target.closest('.stage'))return;
+  if(e.target.id==='qualityBtn')return;
+  aimDrag={id:e.pointerId,x:e.clientX,aim:aimX};
+});
+document.addEventListener('pointermove',e=>{
+  if(!aimDrag||e.pointerId!==aimDrag.id)return;
+  aimX=Math.max(-1,Math.min(1,aimDrag.aim+(e.clientX-aimDrag.x)/140));
+});
+document.addEventListener('pointerup',e=>{if(aimDrag&&e.pointerId===aimDrag.id)aimDrag=null});
+document.addEventListener('pointercancel',e=>{if(aimDrag&&e.pointerId===aimDrag.id)aimDrag=null});
+document.addEventListener('keydown',e=>{
+  if(curScreen!=='fishing'||(phase!=='idle'&&phase!=='gauge'))return;
+  if(e.key==='ArrowLeft')aimX=Math.max(-1,aimX-.2);
+  else if(e.key==='ArrowRight')aimX=Math.min(1,aimX+.2);
+});
+/* long-press must not select text / open the copy menu on the stage */
+document.addEventListener('contextmenu',e=>{
+  if(e.target.closest&&e.target.closest('.stage,#actionBtn'))e.preventDefault();
+});
+document.addEventListener('selectstart',e=>{
+  if(e.target.closest&&e.target.closest('.stage,#actionBtn'))e.preventDefault();
+});
 let dragX=0,lastX=null;
-document.addEventListener('pointerdown',e=>{if(phase==='fight'&&e.target.id==='actionBtn'&&fight){fight.holding=true;lastX=e.clientX}});
+document.addEventListener('pointerdown',e=>{if(phase==='fight'&&e.target.id==='actionBtn'&&fight){fight.holding=true;lastX=e.clientX;$('#actionBtn').textContent='巻いている…（離すと緩む）'}});
 document.addEventListener('pointermove',e=>{if(fight&&fight.holding&&lastX!==null)dragX=Math.max(-1,Math.min(1,(e.clientX-lastX)/60))});
-document.addEventListener('pointerup',()=>{if(fight)fight.holding=false;lastX=null});
+document.addEventListener('pointerup',()=>{if(fight){fight.holding=false;if(phase==='fight')$('#actionBtn').textContent='押して巻く'}lastX=null;dragX=0});
 setInterval(()=>{
   if(phase!=='fight'||!fight)return;
   fight.t+=.1;if(Math.random()<.04)fight.dir*=-1;
@@ -443,10 +485,33 @@ setInterval(()=>{
   else{fight.prog-=.35;fight.tension-=2.2}
   if(fight.tension>limit*.88&&fight.auto)fight.tension-=1.5;
   fight.tension=Math.max(0,Math.min(130,fight.tension));fight.prog=Math.max(0,Math.min(100,fight.prog));
-  $('#tension').style.width=Math.min(100,fight.tension)+'%';
-  $('#tensionTxt').textContent='テンション '+Math.round(fight.tension)+'% / 糸の限界 '+limit+'%';
-  $('#prog').style.width=fight.prog+'%';$('#stam').style.width=Math.max(0,fight.stam)+'%';
-  $('#dirTxt').textContent=fight.dir<0?'◀ 左へ走る！反対へドラッグ':'右へ走る！反対へドラッグ ▶';
+  $('#tension').style.left=Math.min(100,fight.tension/limit*100)+'%';
+  const dangerEl=$('#tensionDanger');if(dangerEl)dangerEl.style.width=(14/limit*100)+'%';
+  $('#tensionTxt').textContent='テンション '+Math.round(fight.tension)+'% / 糸限界 '+limit+'%';
+  const dangerAt=limit-14,warningAt=limit-24;
+  const stateEl=$('#tensionState');
+  if(stateEl){
+    const st=fight.tension>=dangerAt?['⚠ 危険！','#ff7a66']:fight.tension>=warningAt?['警戒','#ff9a5c']:fight.tension>=limit*.55?['注意','#e8b44a']:fight.tension<15?['緩みすぎ','#e8b44a']:['安全','#7be3a8'];
+    stateEl.textContent=st[0];stateEl.style.color=st[1];
+  }
+  $('#prog').style.width=fight.prog+'%';$('#progTxt').textContent=Math.floor(fight.prog)+'%';
+  const stam=Math.max(0,fight.stam);
+  const stamEl=$('#stam');stamEl.style.width=stam+'%';
+  stamEl.style.background=stam<32?'linear-gradient(90deg,#2e9a6c,#7be3a8)':stam<65?'linear-gradient(90deg,#c99634,#e8b44a)':'linear-gradient(90deg,#c23a28,#e85a44)';
+  const stamTxt=$('#stamTxt');stamTxt.textContent=stam<32?'疲れてきた！':Math.ceil(stam)+'%';
+  stamTxt.style.color=stam<32?'#7be3a8':'#fff';
+  const knob=$('#dragKnob');
+  if(knob){
+    knob.style.left='calc(50% + '+(dragX*42)+'%)';
+    knob.textContent=dragX<-0.2?'◀':dragX>0.2?'▶':'●';
+    knob.style.background=(dragX*fight.dir>0.2)?'#2e9a6c':(Math.abs(dragX)>0.2?'#d64533':'#3d5a6b');
+  }
+  const banner=$('#dirBanner');
+  if(banner){
+    banner.style.display='block';
+    banner.classList.toggle('ok',correct);
+    banner.textContent=(fight.dir<0?'◀◀ 左へ！ ':'右へ！ ▶▶ ')+(correct?'いなせている！':'同じ方向へドラッグ！');
+  }
   if(fight.tension>=limit){toast('糸が切れた！テンションをかけすぎた。');wear();setPhase('idle')}
   else if(fight.prog>=100){setPhase('circle');startCircle()}
   else if(fight.stam<=0)fight.prog=Math.min(100,fight.prog+2);
@@ -1047,7 +1112,8 @@ function sceneProps(){
     preBiteStyle:phase==='wait'&&b&&b.pre?b.preStyle:null,
     sinkStyle:hooked?(hooked.bite==='繊細'?'slow':hooked.bite==='豪快'?'fast':'normal'):'normal',
     runDir:fight?fight.dir:0,
-    rodLean:dragX>0.2?1:dragX<-0.2?-1:0,
+    rodLean:(phase==='idle'||phase==='gauge')?aimX:(dragX>0.2?1:dragX<-0.2?-1:0),
+    aimX,
     approach:phase==='wait'&&b?Math.min(1,b.prog):0,
     lureRetrieve:b&&b.isLure?Math.min(1,b.prog):0,
     rigDrift:b?b.drift*10:0,

@@ -2482,6 +2482,8 @@ function Scene3D(props) {
     const dist = isStream ? clamp((p.bobberX - 46) / 30, 0, 1) : clamp((p.bobberX - 44) / 36, 0, 1);
     let rigX = lerp(isStream ? -1.2 : -0.6, 2.6, dist);
     let rigZ = lerp(isStream ? -1.5 : 0.5, isStream ? -27 : -34, dist);
+    /* cast direction chosen by left/right drag before the cast */
+    rigX += clamp(p.aimX ?? 0, -1, 1) * (3.5 + dist * 5.5);
     if (!isStream && !isLure && (phase === "waiting" || phase === "bite")) {
       rigX = clamp(rigX + (p.rigDrift ?? 0) * 0.32, -6, 8);
     }
@@ -2492,7 +2494,7 @@ function Scene3D(props) {
     if (isLure && (phase === "waiting" || phase === "bite")) {
       const lr = p.lureRetrieve ?? 0;
       rigZ = lerp(rigZ, 2.2, lr);
-      rigX = lerp(rigX, 0.9, lr * 0.6);
+      rigX = lerp(rigX, 0.9 + clamp(p.aimX ?? 0, -1, 1) * 2.2, lr * 0.6);
     }
     const fightT = clamp(p.progress / 100, 0, 1);
     const runDir = p.runDir ?? 0;
