@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228ao">
+<link rel="stylesheet" href="theme.css?v=20261228ap">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -194,6 +194,11 @@ body.fishing-mode #actionBtn{flex:0 0 auto;margin-bottom:.25rem}
 #dirBanner.ok{background:#2e9a6c}
 #twitchBtn{pointer-events:auto;position:absolute;z-index:7;left:.6rem;bottom:.6rem;display:none;border-radius:999px;background:rgba(6,24,43,.55);border:1.5px solid rgba(160,220,255,.75);padding:.55rem .95rem;font-size:.85rem;font-weight:900;color:#fff;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 8px 20px rgba(2,12,24,.45)}
 #twitchBtn:active{background:rgba(46,154,108,.75);transform:scale(.96)}
+#speedWrap{display:none;margin-top:.35rem;background:rgba(6,24,43,.5);border:1px solid rgba(160,220,255,.35);border-radius:14px;padding:.35rem .7rem .45rem;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);max-width:340px}
+#speedLab{font-size:.8rem;font-weight:900;color:#fff}
+.speedBar{position:relative;height:8px;border-radius:99px;background:linear-gradient(90deg,#3d8fa8,#7be3a8 45%,#e8b44a 75%,#d64533);margin-top:.3rem}
+#speedMark{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:#fff;border:2.5px solid #0a2a44;transform:translate(-50%,-50%);box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.speedScale{display:flex;justify-content:space-between;font-size:.68rem;font-weight:800;color:rgba(255,255,255,.75);margin-top:.2rem}
 #actionBtn{display:block;width:100%;margin-top:.4rem;padding:.55rem 1rem;border-radius:999px;font-size:1rem;font-weight:900;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 10px 24px rgba(2,10,20,.4)}
 #gaugeWrap,#fightHud{border-radius:.85rem;background:rgba(6,24,43,.4);padding:.38rem .55rem;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
 #gaugeWrap{align-self:flex-start;width:min(72%,320px)}
@@ -378,6 +383,7 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
       <div id="dirBanner" role="status"></div>
     </div>
     <div id="msg" role="status">キャストしよう</div>
+    <div id="speedWrap" aria-label="ルアーの巻き速度。長押ししながら左右ドラッグで変えられる"><span id="speedLab">巻き速度 標準</span><div class="speedBar"><i id="speedMark" style="left:43.75%"></i></div><div class="speedScale"><span>◀ 遅い</span><span>標準</span><span>速い ▶</span></div></div>
     <div id="gaugeWrap" style="display:none">
       <div class="gaugeLab"><span>浅場</span><span>中層</span><span>深場</span><span class="crit">クリティカル＝最遠</span></div>
       <div class="gaugeBar"><i class="zone" style="left:38%"></i><i class="zone" style="left:72%"></i><i class="critBand"></i><i id="gaugeFill"></i></div>
@@ -434,9 +440,9 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228ao"></script>
-<script src="data.js?v=20261228ao"></script>
-<script src="knowledge.js?v=20261228ao"></script>
-<script src="game.js?v=20261228ao"></script>
+<script src="assets-bg.js?v=20261228ap"></script>
+<script src="data.js?v=20261228ap"></script>
+<script src="knowledge.js?v=20261228ap"></script>
+<script src="game.js?v=20261228ap"></script>
 </body>
 </html>
