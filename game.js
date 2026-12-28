@@ -37,7 +37,7 @@ const OLD_GEAR_MIG={};
 const STARTERS=['rod-starter','reel-starter','fly-starter','tackle-mimizu','tackle-kebari-basic','line-starter'];
 let S;
 try{S=JSON.parse(localStorage.getItem('fishing-save')||'null')}catch(e){S=null}
-if(!S||typeof S!=='object')S={money:50000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[]};
+if(!S||typeof S!=='object')S={money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[]};
 S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};
 Object.entries(OLD_FISH_MIG).forEach(([o,n])=>{if(S.dex[o]&&!S.dex[n])S.dex[n]=S.dex[o]});
 S.tank.forEach(t=>{if(OLD_FISH_MIG[t.id])t.id=OLD_FISH_MIG[t.id]});
@@ -694,7 +694,7 @@ let resetConfirm=null;
 function resetPanelHTML(where){
   if(where==='shop')return `<div class="glass-panel panel" style="margin-top:1.5rem;border-radius:1.5rem">
     <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">最初からやり直す</h3>
-    <p class="sub">資金・装備・図鑑・ランキング・収支・水槽をすべて初期化する（初期資金 ¥50,000）。</p>
+    <p class="sub">資金・装備・図鑑・ランキング・収支・水槽をすべて初期化する（初期資金 ¥10,000）。</p>
     ${resetConfirm==='shop'
       ?`<div style="display:flex;gap:.5rem;margin-top:.75rem"><button class="btn" style="flex:1;background:#d64533;color:#fff;padding:.75rem" onclick="doReset()">本当にリセットする</button><button class="btn glass-chip" style="flex:1;padding:.75rem" onclick="resetConfirm=null;renderShop(shopCat)">やめる</button></div>`
       :`<button class="btn glass-chip" style="margin-top:.75rem;padding:.625rem 1.25rem" onclick="resetConfirm='shop';renderShop(shopCat)">リセット…</button>`}
