@@ -2726,7 +2726,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ar');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228at');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';

@@ -2464,17 +2464,23 @@ function Scene3D(props) {
     a.twitchT += dt;
     const twitchEnv = a.twitchT < 0.5 ? Math.sin(a.twitchT / 0.5 * Math.PI) : 0;
     const tensionN = clamp(p.tension / 100, 0, 1);
-    const bendTarget = phase === "fight" || phase === "landing" ? Math.min(1.18, tensionN * 1.18) : phase === "bite" ? isLure ? 0.98 : 0.82 : phase === "waiting" && isLure && p.holding ? 0.24 : phase === "casting" ? isLure ? 0.95 : 0.78 : phase === "gauge" ? isLure ? 0.65 : 0.48 : phase === "caught" ? 0.35 : 0.1;
+    const bendTarget = phase === "fight" || phase === "landing" ? Math.min(1.18, tensionN * 1.18) : phase === "bite" ? isLure ? 0.98 : 0.82 : phase === "waiting" && isLure && p.holding ? 0.24 : phase === "casting" ? isLure ? 0.95 : 0.78 : phase === "gauge" ? isLure ? 0.82 : 0.48 : phase === "caught" ? 0.35 : 0.1;
     a.bend = lerp(a.bend, bendTarget, Math.min(1, dt * (phase === "casting" ? 14 : 7)));
-    /* ルアーはオーバーヘッド（上投げ）：頭上まで大きく振りかぶって振り下ろす。餌・毛バリは従来の振り */
-    const swingTarget = phase === "gauge" ? isLure ? -1.18 : -0.62 : phase === "casting" ? isLure ? 0.58 : 0.34 : 0;
-    a.swing = lerp(a.swing, swingTarget, Math.min(1, dt * (phase === "casting" ? isLure ? 24 : 16 : phase === "gauge" ? 5 : 4)));
+    /* ルアーはオーバーヘッド（上投げ）。竿は -z 方向を向き、rotation.x が
+       大きいほど竿先が上がる。ゲージ中は ROD_BASE(0.52)+1.42=1.94rad で
+       竿先が垂直を越えて頭上後方まで振りかぶり（画面上部を超える）、
+       キャストで 0.52-0.42=0.10rad まで一気に振り下ろして竿先が前方へ伸びる。
+       餌・毛バリは従来の振りのまま。 */
+    const swingTarget = phase === "gauge" ? isLure ? 1.42 : -0.62 : phase === "casting" ? isLure ? -0.42 : 0.34 : 0;
+    a.swing = lerp(a.swing, swingTarget, Math.min(1, dt * (phase === "casting" ? isLure ? 30 : 16 : phase === "gauge" ? 5 : 4)));
     a.castLift = lerp(a.castLift, isLure && (phase === "gauge" || phase === "casting") ? 1 : 0, Math.min(1, dt * 6));
     const lean = p.rodLean ?? 0;
     if (w.rod) {
       const g = w.rod.group;
-      g.position.x = w.aspect < 0.8 ? 0.185 : w.aspect < 1.1 ? 0.23 : 0.28;
-      g.position.y = -0.29 + a.castLift * 0.09 + twitchEnv * 0.035 + Math.sin(t * 0.85) * 0.004 * (a.reduced ? 0 : 1);
+      g.position.x = (w.aspect < 0.8 ? 0.185 : w.aspect < 1.1 ? 0.23 : 0.28) - a.castLift * 0.04;
+      /* 上投げの振りかぶりではグリップ自体も頭上へ持ち上げ、体に寄せる */
+      g.position.y = -0.29 + a.castLift * 0.17 + twitchEnv * 0.035 + Math.sin(t * 0.85) * 0.004 * (a.reduced ? 0 : 1);
+      g.position.z = -0.74 + a.castLift * 0.1;
       g.rotation.x = ROD_BASE.x + a.swing - tensionN * 0.12 - twitchEnv * 0.2 + (a.twitchT < 0.5 ? Math.sin(a.twitchT * 30) * 0.045 * twitchEnv : 0);
       g.rotation.y = ROD_BASE.y - lean * 0.3;
       g.rotation.z = ROD_BASE.z + lean * 0.16;
