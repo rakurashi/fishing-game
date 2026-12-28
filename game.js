@@ -94,24 +94,24 @@ const loadedChunks=new Set(['assets-bg.js']);
 function loadChunk(name){
   if(loadedChunks.has(name))return Promise.resolve();
   loadedChunks.add(name);
-  return new Promise(res=>{const s=document.createElement('script');s.src=name;s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)});
+  return new Promise(res=>{const s=document.createElement('script');s.src=name+'?v=20261228c';s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)});
 }
 const loadFish=()=>loadChunk('assets-fish.js');
 const loadTackle=()=>loadChunk('assets-tackle.js');
 const loadSpotBg=id=>id==='mashu'?Promise.resolve():loadChunk('assets-spot-'+id+'.js');
 /* --- アイコン（原本MenuIcon相当の線画SVG） --- */
 const ICONS={
- pin:'<path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.6"/>',
- rod:'<path d="M4 20C10 14 16 7 21 3"/><path d="M21 3v7"/><circle cx="21" cy="12.5" r="1.6"/><path d="M4 20l3-1-1 3Z"/>',
- shop:'<path d="M4 10v10h16V10"/><path d="M3 6l1.5-3h15L21 6c0 1.7-1.3 3-3 3-1 0-1.9-.5-2.4-1.2C15.1 8.5 14.1 9 13 9s-2.1-.5-2.6-1.2C9.9 8.5 9 9 8 9 6.3 9 5 7.7 5 6Z"/><path d="M9.5 20v-5h5v5"/>',
- book:'<path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1Z"/><path d="M5 17a1 1 0 0 1 1-1h13"/>',
- tank:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 14c2-2.5 5-2.5 7 0-2 2.5-5 2.5-7 0Z"/><circle cx="16.5" cy="9.5" r="1"/>',
- trophy:'<path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 5H4a3 3 0 0 0 3 4M17 5h3a3 3 0 0 1-3 4"/><path d="M12 14v3M8.5 20h7M12 17l-2 3h4Z"/>',
- user:'<circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/>',
- manual:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/>',
- gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
- pen:'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19Z"/><path d="M14.5 6.5l3 3"/>',
- fish:'<path d="M3 12c3-4.5 7-7 11-7 3.5 0 6 2.5 7 7-1 4.5-3.5 7-7 7-4 0-8-2.5-11-7Z"/><circle cx="16.5" cy="10.5" r="1.2" fill="currentColor"/><path d="M3 12l-1-4M3 12l-1 4"/>'};
+ pin:'<path d="M12 21s-6.5-5.3-6.5-10.2A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.8C18.5 15.7 12 21 12 21Z M12 13.2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8Z"/>',
+ rod:'<path d="M4 20 17.5 5.5M17.5 5.5c1.8-.8 2.8-1.9 3.2-3.5M17.5 5.5c.4 2.2.2 4.4-.6 6.4M6.8 17.2l2 2M14.8 8.2l1.6 1.6M11.6 11.4l1.6 1.6"/>',
+ shop:'<path d="M4 8.5 5.4 4h13.2L20 8.5M4 8.5h16M4 8.5V20h16V8.5M9.5 20v-5.5h5V20M4 8.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/>',
+ book:'<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.7A1.7 1.7 0 0 0 5 19.7Z M5 19.7V4.5 M19 18H6.7A1.7 1.7 0 0 0 5 19.7"/>',
+ tank:'<path d="M3.5 5.5h17M4.5 5.5v13h15v-13M4.5 9.5c2.5-1.6 5 1.6 7.5 0s5 1.6 7.5 0M8 15.2c1.8-2 4.2-2.8 6.4-2.2.3.9.3 3.5 0 4.4-2.2.6-4.6-.2-6.4-2.2Z M10.6 14.6h.01"/>',
+ trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0Z M8 5.5H5.5a2.8 2.8 0 0 0 2.9 4.2M16 5.5h2.5a2.8 2.8 0 0 1-2.9 4.2M12 13v3.5M8.5 20.5h7M10 16.5h4l.7 4H9.3Z"/>',
+ user:'<path d="M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M4.5 20.5c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4"/>',
+ manual:'<path d="M12 6c-1.8-1.4-4.2-2-7-2v14c2.8 0 5.2.6 7 2 1.8-1.4 4.2-2 7-2V4c-2.8 0-5.2.6-7 2Z M12 6v14"/>',
+ gear:'<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
+ pen:'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1Z M14.5 6.5l3 3"/>',
+ fish:'<path d="M3 12c3.5-4.5 8-7 12.5-7 2.8 0 5 .8 5.5 1.2-.6 1.8-.6 9.8 0 11.6-.5.4-2.7 1.2-5.5 1.2C11 19 6.5 16.5 3 12Z M15.5 5.5c1.2-1.6 3-2.6 5-2.8-.2 2-1 3.8-2.4 5.2 M7.5 10.2h.01"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||''}</svg>`;
 const NAV_GROUPS=[
  {title:'あそぶ',items:[['spots','釣り場','pin']]},
@@ -186,7 +186,7 @@ function renderTitle(){
   <div class="titleMenu">${menu.map(([label,ic,scr])=>
     `<button class="glass-panel" onclick="show('${scr}')" aria-label="${label==='水槽'?`水槽（${S.tank.length}/${S.tankCap}匹）`:label}">${icon(ic)}<span>${label}</span></button>`).join('')}</div>
   <div class="noticeGold glass-panel">
-    <p style="margin:0;flex:1;min-width:0"><b>端末内保存で遊んでいる。</b><span class="dim">登録すれば別端末でも続きを遊べて、ランキングにも載る。</span></p>
+    <p style="margin:0;flex:1 1 12rem;min-width:0"><b>端末内保存で遊んでいる。</b><span class="dim">登録すれば別端末でも続きを遊べて、ランキングにも載る。</span></p>
     <button class="btn glass-chip" onclick="show('account')">アカウント画面で登録する</button>
   </div>
   <p class="centerNote">入場は無料。船代と装備代は、魚の売値で稼いでまかなっていく。<br>
