@@ -785,6 +785,67 @@ function lineTone(tensionRatio,active){
     lineGain.gain.setTargetAtTime(active?Math.max(0,r-.25)*.16:0,t,.08);
   }
 }
+/* ドラグのジジジ音と竿のきしみ音（テンション連動） */
+let dragNoiseBuf=null;
+function dragClick(ratio,offset){
+  if(!AC||S.sound===false)return;
+  if(!dragNoiseBuf){
+    const len=Math.floor(AC.sampleRate*.03);
+    dragNoiseBuf=AC.createBuffer(1,len,AC.sampleRate);
+    const d=dragNoiseBuf.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+  }
+  const t0=AC.currentTime+(offset||0);
+  const src=AC.createBufferSource();src.buffer=dragNoiseBuf;
+  const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=2600+ratio*2200;
+  const gn=AC.createGain();
+  gn.gain.setValueAtTime(.05+ratio*.13,t0);
+  gn.gain.exponentialRampToValueAtTime(.001,t0+.028);
+  src.connect(f);f.connect(gn);gn.connect(sfxGain);src.start(t0);
+}
+function rodCreak(ratio){
+  if(!AC||S.sound===false)return;
+  const t0=AC.currentTime,dur=.26+Math.random()*.2;
+  const o=AC.createOscillator();o.type='sawtooth';
+  const f0=120+Math.random()*90+ratio*60;
+  o.frequency.setValueAtTime(f0,t0);
+  o.frequency.linearRampToValueAtTime(f0*(1.35+Math.random()*.45),t0+dur*.55);
+  o.frequency.linearRampToValueAtTime(f0*.92,t0+dur);
+  const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=650+ratio*550;f.Q.value=8;
+  const gn=AC.createGain();
+  gn.gain.setValueAtTime(0,t0);
+  gn.gain.linearRampToValueAtTime(.035+ratio*.07,t0+dur*.35);
+  gn.gain.linearRampToValueAtTime(0,t0+dur);
+  o.connect(f);f.connect(gn);gn.connect(sfxGain);o.start(t0);o.stop(t0+dur+.05);
+}
+/* ファイトの50ms tickから呼ぶ。魚が走って糸が出る時ほどドラグが速く鳴り、
+   竿のしなり（テンション）が大きいほどきしみが頻繁・大きくなる */
+function fightSounds(f,limit,struggling){
+  if(!AC||S.sound===false)return;
+  const ratio=Math.max(0,Math.min(1,f.tension/limit));
+  const running=struggling||f.dir!==0;
+  /* ドラグ：魚が走る／暴れる時に糸が滑り出してジジジ。ドラグが弱いほど滑りやすい */
+  if(ratio>.4&&(running||(f.holding&&ratio>.68))){
+    const slip=1.25-(f.drag||3)*.09; /* drag1で1.16倍、drag5で0.8倍 */
+    const rate=(7+ratio*30)*slip; /* クリック/秒 */
+    f._dragAcc=(f._dragAcc||0)+rate*.05;
+    let n=0;
+    while(f._dragAcc>=1&&n<4){
+      f._dragAcc-=1;
+      dragClick(ratio,n*.024+Math.random()*.008);
+      n++;
+    }
+    if(f._dragAcc>2)f._dragAcc=2;
+  }else{
+    f._dragAcc=0;
+  }
+  /* 竿のきしみ：しなりが大きい時に時々ギシッ */
+  const now=Date.now();
+  if(ratio>.56&&(running||f.holding)&&now>=(f._nextCreakAt||0)){
+    rodCreak(ratio);
+    f._nextCreakAt=now+(1500-ratio*850)*(.65+Math.random()*.9);
+  }
+}
 let biteState=null;
 function castDone(){
   const crit=gauge>88;
@@ -1021,6 +1082,7 @@ setInterval(()=>{
   }
   f.tension=Math.max(0,Math.min(limit+4,f.tension));
   f.prog=Math.max(0,Math.min(100,f.prog));
+  fightSounds(f,limit,struggling);
   const slackThreshold=isFly?12:8;
   if(f.tension<slackThreshold)f.slackMs+=50;else f.slackMs=Math.max(0,f.slackMs-100);
   /* HUD */
@@ -2319,7 +2381,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ae');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228af');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
