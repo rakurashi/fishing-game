@@ -638,6 +638,7 @@ function dexDetail(id){
     <p class="dim">${f.desc}</p>
   </div>
   <div class="glass-panel panel manualCard" style="margin-top:.75rem">
+    <h3>分類</h3><p>${esc(k.classification||'')}</p>
     <h3>どこで釣れるか</h3><p>${esc(k.where||sp.name)}</p>
     <h3>時期</h3><p>${esc(k.season||'通年')}</p>
     <h3>釣りのコツ</h3><p>${esc(k.tip||'')}</p>
