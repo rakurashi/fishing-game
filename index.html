@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228am">
+<link rel="stylesheet" href="theme.css?v=20261228an">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -192,6 +192,8 @@ body.fishing-mode #actionBtn{flex:0 0 auto;margin-bottom:.25rem}
 #msg{align-self:flex-start;max-width:min(72%,320px);border-radius:.85rem;background:rgba(6,24,43,.42);padding:.4rem .55rem;font-size:.8rem;font-weight:900;line-height:1.35;color:#fff;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
 #dirBanner{margin-left:auto;white-space:nowrap;border-radius:999px;padding:.18rem .6rem;font-size:.78rem;line-height:1.5;font-weight:900;color:#fff;background:#d64533;box-shadow:0 8px 20px rgba(2,12,24,.45);display:none;pointer-events:none}
 #dirBanner.ok{background:#2e9a6c}
+#twitchBtn{pointer-events:auto;position:absolute;z-index:7;left:.6rem;bottom:.6rem;display:none;border-radius:999px;background:rgba(6,24,43,.55);border:1.5px solid rgba(160,220,255,.75);padding:.55rem .95rem;font-size:.85rem;font-weight:900;color:#fff;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 8px 20px rgba(2,12,24,.45)}
+#twitchBtn:active{background:rgba(46,154,108,.75);transform:scale(.96)}
 #actionBtn{display:block;width:100%;margin-top:.4rem;padding:.55rem 1rem;border-radius:999px;font-size:1rem;font-weight:900;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 10px 24px rgba(2,10,20,.4)}
 #gaugeWrap,#fightHud{border-radius:.85rem;background:rgba(6,24,43,.4);padding:.38rem .55rem;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
 #gaugeWrap{align-self:flex-start;width:min(72%,320px)}
@@ -411,6 +413,7 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
       </svg>
     </div>
     </div>
+    <button id="twitchBtn" type="button" aria-label="竿をしゃくって誘う" onclick="rodTwitch()">竿をしゃくる</button>
   </div>
   <button id="actionBtn" class="btnRed" onclick="action()">投げる</button>
 </section>
@@ -431,9 +434,9 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228am"></script>
-<script src="data.js?v=20261228am"></script>
-<script src="knowledge.js?v=20261228am"></script>
-<script src="game.js?v=20261228am"></script>
+<script src="assets-bg.js?v=20261228an"></script>
+<script src="data.js?v=20261228an"></script>
+<script src="knowledge.js?v=20261228an"></script>
+<script src="game.js?v=20261228an"></script>
 </body>
 </html>

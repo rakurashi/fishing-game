@@ -1921,6 +1921,9 @@ function Scene3D(props) {
     fakeDipT: 9,
     prevFake: false,
     splashTimer: 0,
+    twitchT: 9,
+    twitchSeq: 0,
+    castLift: 0,
     rippleTimer: 0,
     approachAngle: 0,
     lightKey: "",
@@ -2452,21 +2455,31 @@ function Scene3D(props) {
       a.fakeDipT = 0;
     a.prevFake = p.fakeDip;
     a.fakeDipT += dt;
+    if ((p.twitchSeq ?? 0) !== a.twitchSeq) {
+      a.twitchSeq = p.twitchSeq ?? 0;
+      a.twitchT = 0;
+      spawnRipple(w, a.rigPos.x, a.rigPos.z, 1.6, 1.2, 0.6);
+      spawnSplash(w, a.rigPos, 10, 0.45);
+    }
+    a.twitchT += dt;
+    const twitchEnv = a.twitchT < 0.5 ? Math.sin(a.twitchT / 0.5 * Math.PI) : 0;
     const tensionN = clamp(p.tension / 100, 0, 1);
-    const bendTarget = phase === "fight" || phase === "landing" ? Math.min(1.18, tensionN * 1.18) : phase === "bite" ? isLure ? 0.98 : 0.82 : phase === "waiting" && isLure && p.holding ? 0.24 : phase === "casting" ? 0.78 : phase === "gauge" ? 0.48 : phase === "caught" ? 0.35 : 0.1;
+    const bendTarget = phase === "fight" || phase === "landing" ? Math.min(1.18, tensionN * 1.18) : phase === "bite" ? isLure ? 0.98 : 0.82 : phase === "waiting" && isLure && p.holding ? 0.24 : phase === "casting" ? isLure ? 0.95 : 0.78 : phase === "gauge" ? isLure ? 0.65 : 0.48 : phase === "caught" ? 0.35 : 0.1;
     a.bend = lerp(a.bend, bendTarget, Math.min(1, dt * (phase === "casting" ? 14 : 7)));
-    const swingTarget = phase === "gauge" ? -0.62 : phase === "casting" ? 0.34 : 0;
-    a.swing = lerp(a.swing, swingTarget, Math.min(1, dt * (phase === "casting" ? 16 : phase === "gauge" ? 5 : 4)));
+    /* ルアーはオーバーヘッド（上投げ）：頭上まで大きく振りかぶって振り下ろす。餌・毛バリは従来の振り */
+    const swingTarget = phase === "gauge" ? isLure ? -1.18 : -0.62 : phase === "casting" ? isLure ? 0.58 : 0.34 : 0;
+    a.swing = lerp(a.swing, swingTarget, Math.min(1, dt * (phase === "casting" ? isLure ? 24 : 16 : phase === "gauge" ? 5 : 4)));
+    a.castLift = lerp(a.castLift, isLure && (phase === "gauge" || phase === "casting") ? 1 : 0, Math.min(1, dt * 6));
     const lean = p.rodLean ?? 0;
     if (w.rod) {
       const g = w.rod.group;
       g.position.x = w.aspect < 0.8 ? 0.185 : w.aspect < 1.1 ? 0.23 : 0.28;
-      g.position.y = -0.29 + Math.sin(t * 0.85) * 0.004 * (a.reduced ? 0 : 1);
-      g.rotation.x = ROD_BASE.x + a.swing - tensionN * 0.12;
+      g.position.y = -0.29 + a.castLift * 0.09 + twitchEnv * 0.035 + Math.sin(t * 0.85) * 0.004 * (a.reduced ? 0 : 1);
+      g.rotation.x = ROD_BASE.x + a.swing - tensionN * 0.12 - twitchEnv * 0.2 + (a.twitchT < 0.5 ? Math.sin(a.twitchT * 30) * 0.045 * twitchEnv : 0);
       g.rotation.y = ROD_BASE.y - lean * 0.3;
       g.rotation.z = ROD_BASE.z + lean * 0.16;
       w.rod.joints.forEach((j, i) => {
-        j.rotation.x = -a.bend * (0.15 + i * 0.1);
+        j.rotation.x = -(a.bend + twitchEnv * 0.3) * (0.15 + i * 0.1);
         j.rotation.y = lean * a.bend * 0.05 * (i + 1);
       });
       const winding = p.holding && (phase === "fight" || phase === "landing" || phase === "waiting" && isLure);
@@ -2510,11 +2523,11 @@ function Scene3D(props) {
     const fishZ = lerp(rigZ, -3.2, fightT);
     const dangling = phase === "idle" || phase === "gauge" || phase === "escaped";
     if (phase === "casting") {
-      a.castT = Math.min(1, a.castT + dt / 0.72);
+      a.castT = Math.min(1, a.castT + dt / (isLure ? 0.58 : 0.72));
       const ct = a.castT;
       const target = new THREE.Vector3(rigX, 0, rigZ);
       const ctrl = a.castFrom.clone().lerp(target, 0.45);
-      ctrl.y += 6.5;
+      ctrl.y += isLure ? 8.5 : 6.5;
       const u = 1 - ct;
       a.rigPos.set(0, 0, 0).addScaledVector(a.castFrom, u * u).addScaledVector(ctrl, 2 * u * ct).addScaledVector(target, ct * ct);
     } else if (dangling) {
@@ -2549,15 +2562,16 @@ function Scene3D(props) {
     w.bobber.visible = rigVisible && !isStream && !isLure;
     w.lure.visible = rigVisible && isLure;
     w.fly.visible = rigVisible && isStream;
-    w.bobber.position.set(a.rigPos.x + bobXOff, dangling || phase === "casting" ? a.rigPos.y : bobY, a.rigPos.z);
+    w.bobber.position.set(a.rigPos.x + bobXOff + twitchEnv * 0.18, dangling || phase === "casting" ? a.rigPos.y : bobY - twitchEnv * 0.05, a.rigPos.z);
     w.bobber.rotation.z = Math.sin(t * 1.9) * 0.08;
     w.bobber.rotation.x = Math.sin(t * 1.5 + 1) * 0.06;
-    w.lure.position.set(a.rigPos.x, dangling || phase === "casting" ? a.rigPos.y : -0.05 + waveY * 0.5, a.rigPos.z);
+    const dart = twitchEnv * (a.twitchSeq % 2 ? 0.6 : -0.6);
+    w.lure.position.set(a.rigPos.x + dart, dangling || phase === "casting" ? a.rigPos.y : -0.05 + waveY * 0.5 + twitchEnv * 0.04, a.rigPos.z);
     w.lure.rotation.y = Math.atan2(w.camera.position.x - a.rigPos.x, w.camera.position.z - a.rigPos.z) + Math.PI;
-    w.lure.rotation.z = phase === "waiting" && p.holding ? Math.sin(t * 11) * 0.35 : Math.sin(t * 2) * 0.05;
+    w.lure.rotation.z = (phase === "waiting" && p.holding ? Math.sin(t * 11) * 0.35 : Math.sin(t * 2) * 0.05) + twitchEnv * 0.7;
     w.fly.position.set(a.rigPos.x, dangling || phase === "casting" ? a.rigPos.y : 0.04 + waveY * 0.6, a.rigPos.z);
     w.fly.rotation.y = Math.sin(t * 0.7) * 0.6;
-    const wakeOn = isLure && phase === "waiting" && p.holding;
+    const wakeOn = isLure && phase === "waiting" && (p.holding || twitchEnv > 0.1);
     w.lureWake.forEach((wake) => {
       const sd = wake.userData.side;
       wake.position.set(a.rigPos.x + sd * 0.55, 0.05, a.rigPos.z + 1.5);
