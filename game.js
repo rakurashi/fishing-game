@@ -306,6 +306,43 @@ const ACHIEVEMENTS=[
  {id:'tankFull',cat:'funny',icon:'🐡',name:'満員御礼',cond:'水槽を満杯にする',goal:1,cur:()=>Math.max(achFlag('tankFull'),S.tank.length>=S.tankCap?1:0)},
  {id:'baito',cat:'funny',icon:'🧹',name:'バイトリーダー',cond:'釣具屋で手伝う',goal:1,cur:()=>histHas('釣具屋で手伝う')},
 ];
+/* 実績アイコン：内容に合わせたSVGピクトグラムをメダル風バッジに収める */
+const ACH_MOTIF={
+ fish:'<path d="M3 12c3.5-4.5 8-7 12.5-7 2.8 0 5 .8 5.5 1.2-.6 1.8-.6 9.8 0 11.6-.5.4-2.7 1.2-5.5 1.2C11 19 6.5 16.5 3 12Z"/><path d="M15.5 5.5c1.2-1.6 3-2.6 5-2.8-.2 2-1 3.8-2.4 5.2"/><path d="M7.5 10.2h.01"/>',
+ rod:'<path d="M4 20 17.5 5.5M17.5 5.5c1.8-.8 2.8-1.9 3.2-3.5M17.5 5.5c.4 2.2.2 4.4-.6 6.4M6.8 17.2l2 2"/>',
+ waves:'<path d="M2.5 9c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.6 4-.8M2.5 14c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.6 4-.8M2.5 19c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.6 4-.8"/>',
+ book:'<path d="M12 6c-1.8-1.4-4.2-2-7-2v14c2.8 0 5.2.6 7 2 1.8-1.4 4.2-2 7-2V4c-2.8 0-5.2.6-7 2Z M12 6v14"/>',
+ crown:'<path d="M4 18h16M4.5 18 3.5 8.5l5 3.5L12 5l3.5 7 5-3.5-1 9.5Z"/><path d="M12 15.2h.01"/>',
+ pin:'<path d="M12 21s-6.5-5.3-6.5-10.2A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.8C18.5 15.7 12 21 12 21Z"/><circle cx="12" cy="10.8" r="2.4"/>',
+ ship:'<path d="M4 16.5h16l-1.8 4H6.4Z M12 16.5V5M12 5l6 8h-6M12 8 7 13h5"/>',
+ coin:'<circle cx="12" cy="12" r="8.5"/><path d="M8.5 7.5 12 12l3.5-4.5M12 12v5M9 14h6M9 16.2h6"/>',
+ gem:'<path d="M7 4h10l3.5 5L12 20 3.5 9Z M3.5 9h17M12 20 8.5 9 12 4l3.5 5L12 20"/>',
+ capsule:'<circle cx="12" cy="12" r="8.5"/><path d="M3.8 10.5c2.7 1.4 5.4 2 8.2 2s5.5-.6 8.2-2M8 7.2h.01"/>',
+ rainbow:'<path d="M4 19a8 8 0 0 1 16 0M7.5 19a4.5 4.5 0 0 1 9 0M11 19a1.2 1.2 0 0 1 2 0"/>',
+ stream:'<path d="M3 7c4-2.5 7 2.5 11 0s5-1.8 7-.5M3 12.5c4-2.5 7 2.5 11 0s5-1.8 7-.5M3 18c4-2.5 7 2.5 11 0s5-1.8 7-.5"/>',
+ tank:'<path d="M3.5 5.5h17M4.5 5.5v13h15v-13M4.5 9.5c2.5-1.6 5 1.6 7.5 0s5 1.6 7.5 0"/><path d="M8 15.2c1.8-2 4.2-2.8 6.4-2.2.3.9.3 3.5 0 4.4-2.2.6-4.6-.2-6.4-2.2Z"/>',
+ trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0Z M8 5.5H5.5a2.8 2.8 0 0 0 2.9 4.2M16 5.5h2.5a2.8 2.8 0 0 1-2.9 4.2M12 13v3.5M8.5 20.5h7M10 16.5h4l.7 4H9.3Z"/>',
+ sparkle:'<path d="M12 3l1.8 5.7L19.5 10l-5.7 1.8L12 17.5l-1.8-5.7L4.5 10l5.7-1.3Z M19 16.5l.8 2.2 2.2.8-2.2.8L19 22.5l-.8-2.2-2.2-.8 2.2-.8Z"/>',
+ ruler:'<path d="M3.5 17.5 17.5 3.5l3 3L6.5 20.5Z M7 14l1.8 1.8M10.5 10.5l1.8 1.8M14 7l1.8 1.8"/>',
+ toolbox:'<path d="M4 9h16v10H4Z M9 9V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V9M4 13.5h16M10.5 13.5v2h3v-2"/>',
+ compass:'<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/>',
+ sword:'<path d="M5 19 16.5 7.5M14 4l6 6-3.5 1L15 7.5Z M4 15l5 5M7.5 13.5l3 3"/>',
+ wallet:'<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H19v3M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5H20v-9H6A2 2 0 0 1 4 8.5Z"/><path d="M16.5 15h.01"/>',
+ moon:'<path d="M20 15.5A8.5 8.5 0 1 1 8.5 4a7 7 0 0 0 11.5 11.5Z"/><path d="M17.5 4l.6 1.7L19.8 6.3l-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6Z"/>',
+ broom:'<path d="M14.5 3.5 10 13M10 13l-4.5 7.5M10 13l-.5 8M10 13l4 7M7 14.5l6 2"/>',
+ scissors:'<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5 20 19M8 15.5 20 5"/>',
+ escape:'<path d="M9 12c2.8-3.6 6.4-5.6 10-5.6 2.2 0 4 .6 4.4 1-.5 1.4-.5 7.8 0 9.2-.4.4-2.2 1-4.4 1-3.6 0-7.2-2-10-5.6Z"/><path d="M2.5 8.5h4M2 12h4.5M2.5 15.5h4"/>',
+ medal:'<circle cx="12" cy="14" r="5.5"/><path d="M8.8 9.5 6 3.5h4l2 4 2-4h4l-2.8 6"/>'
+};
+const ACH_ICON={first:'rod',total10:'fish',total50:'waves',total100:'sword',total500:'ship',dex10:'book',dex30:'book',dex60:'sparkle',boss1:'crown',boss5:'crown',spots6:'pin',ooma:'ship',money100k:'coin',money1m:'gem',gacha1:'capsule',gachaFlagship:'rainbow',boat:'ship',stream:'stream',tank:'tank',registered:'trophy',rare4:'sparkle',local10:'pin',big100:'ruler',gear20:'toolbox',allSpotsCatch:'compass',dex120:'book',boss11:'crown',total1000:'waves',money5m:'gem',oomaBoss:'fish',gearAll:'toolbox',gachaMaguro:'capsule',linebreak10:'scissors',escape10:'escape',gachaEntry10:'capsule',broke:'wallet',night:'moon',tankFull:'tank',baito:'broom'};
+function achIconHTML(a,big){
+  const brutal=a.cat==='brutal',funny=a.cat==='funny';
+  const bg=brutal?'radial-gradient(circle at 32% 28%,#ffe9ad,#e8b44a 55%,#9a6a14)':funny?'radial-gradient(circle at 32% 28%,#ffd7ec,#e58fc0 55%,#9c4a7d)':'radial-gradient(circle at 32% 28%,#bfe9ff,#3d9bc4 55%,#14506e)';
+  const fg=brutal?'#4a3205':'#ffffff';
+  const s=big?'5.25rem':'3.375rem';
+  return `<span aria-hidden="true" style="flex:0 0 auto;width:${s};height:${s};border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:${bg};border:2px solid ${brutal?'#ffe9ad':'rgba(255,255,255,.65)'};box-shadow:inset 0 0 0 3px rgba(6,24,44,.28),inset 0 -6px 12px rgba(0,0,0,.25),0 6px 16px rgba(2,10,20,.45)${brutal?',0 0 20px rgba(232,180,74,.55)':''}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="${fg}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:62%;height:62%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))">${ACH_MOTIF[ACH_ICON[a.id]]||ACH_MOTIF.medal}</svg></span>`;
+}
 let achPopupQueue=[],achPopupShowing=false;
 function achProgress(a){const cur=Math.max(0,Math.floor(a.cur()||0));return{cur,goal:a.goal,done:!!(S.achievements&&S.achievements[a.id])}}
 function achFmt(a,v){return a.fmt==='yen'?yen(v):v.toLocaleString()+(a.unit||'')}
@@ -326,8 +363,8 @@ function showAchPopup(a){
     const brutal=cur.cat==='brutal';
     ov.style.cssText='position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(3,12,24,.55);padding:1rem';
     ov.innerHTML=`<div role="alertdialog" aria-label="実績達成 ${esc(cur.name)}" style="width:min(92vw,22rem);text-align:center;padding:1.5rem 1.25rem;border-radius:1.5rem;background:linear-gradient(160deg,rgba(16,48,80,.97),rgba(6,24,43,.97));border:2px solid ${brutal?'var(--gold)':'rgba(126,193,224,.5)'};box-shadow:0 25px 60px rgba(0,0,0,.6)${brutal?',0 0 32px rgba(232,180,74,.55)':''}">
-      <p style="margin:0;font-size:.8125rem;font-weight:900;letter-spacing:.2em;color:${brutal?'var(--gold)':'#9fd3ee'}">${brutal?'👹 鬼畜実績達成！':'実績達成！'}</p>
-      <p style="margin:.75rem 0 0;font-size:3rem;line-height:1" aria-hidden="true">${cur.icon}</p>
+      <p style="margin:0;font-size:.8125rem;font-weight:900;letter-spacing:.2em;color:${brutal?'var(--gold)':'#9fd3ee'}">実績達成！</p>
+      <p style="margin:.875rem 0 0;line-height:1">${achIconHTML(cur,true)}</p>
       <h3 class="font-mincho" style="margin:.5rem 0 0;font-size:1.5rem;font-weight:900">${esc(cur.name)}</h3>
       <p class="dim" style="margin:.375rem 0 0;font-size:.875rem">${esc(cur.cond)}</p>
       ${achPopupQueue.length?`<p class="dim" style="margin:.5rem 0 0;font-size:.75rem">ほか${achPopupQueue.length}件達成</p>`:''}
@@ -374,7 +411,7 @@ function renderAchievements(){
     const date=done?new Date(S.achievements[a.id]).toLocaleDateString('ja-JP'):'';
     return `<article class="glass-panel" style="padding:1rem;border-radius:1.25rem;${done?'':`opacity:.55;filter:grayscale(.7)`}${brutal?`;border:2px solid ${done?'var(--gold)':'rgba(232,180,74,.45)'};box-shadow:${done?'0 0 18px rgba(232,180,74,.35)':'none'}`:''}">
       <div style="display:flex;gap:.75rem;align-items:flex-start">
-        <span style="font-size:2rem;line-height:1" aria-hidden="true">${a.icon}</span>
+        ${achIconHTML(a)}
         <div style="flex:1;min-width:0">
           <h3 class="font-mincho" style="margin:0;font-size:1.0625rem;font-weight:900">${esc(a.name)}${done?' <span class="badge" style="font-size:11px;background:#2e7d5b;color:#fff">達成済み</span>':''}</h3>
           <p class="dim" style="margin:.25rem 0 0;font-size:.8125rem">${esc(a.cond)}</p>
@@ -2413,7 +2450,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ak');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228al');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
