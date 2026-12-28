@@ -1,1685 +1,1064 @@
-/* ============================================================
- * scene3d.js — 日本全国釣り紀行 3D場面（Three.js r128）
- *
- * 提供API:
- *   buildScene3D(scene, spot, mode, THREE, opts) -> handle
- *   updateScene3D(t, phase, dragX)
- *
- * spot: {id,name,type,water,mtn,sky:[上,地平]}（game.js の SPOTS 形式）
- * mode: 'pier' | 'half' | 'full' | 'offshore' | 'stream'
- * opts: {
- *   gearRank: 0..9 の数値、または {rod:0..9, reel:0..9}（省略時 0）
- *   timeBand: '朝まずめ'|'昼'|'夕まずめ'|'夜' / 'dawn'|'day'|'dusk'|'night'（省略時 昼）
- *   weather : '晴れ'|'曇り'|'雨'|'霧' / 'sunny'|'cloudy'|'rain'|'fog'（省略時 晴れ）
- *   quality : 'high'|'mid'|'low'|'auto'（省略時 auto）
- * }
- * handle: { rod, water, rendererHints:{shadowMap, shadowMapSize} }
- *
- * 統合メモ（親向け）:
- * - index.html で three CDN の後、game.js の前に読み込む。
- * - buildScene() の中身を次に置き換える想定:
- *     const h = buildScene3D(scene, curSpot, mode, THREE, {
- *       gearRank: gear(S.equip[curSpot.type==='stream'?'flyrod':'rod']).rank,
- *       timeBand: timeBand(), weather: weather, quality: S.quality });
- *     rodMesh = h.rod;
- *     renderer.shadowMap.enabled = h.rendererHints.shadowMap;
- *     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
- * - ループ内の旧2行（water.material.color.offsetHSL / rodMesh.rotation.z）は
- *   削除して updateScene3D(t, phase, dragX) を毎フレーム呼ぶ。
- *   （互換のため water.material.color ダミーは付けてあるので旧行が残っても落ちない。
- *     ただし rodMesh.rotation.z の旧行が残ると竿の姿勢が上書きされるので消すこと）
- * - カメラ前提: position (0,2,8) / lookAt(0,1,-30) / fov 60 / far 500 以上。
- *   buildScene3D は scene の子を全て消してから構築し、background/fog/ライトも設定する。
- * - 沖合便（mode==='offshore'）と大間は陸・港なし（海・水平線・空・船のみ）。
- * ============================================================ */
-(function (global) {
-'use strict';
-var T = null;            // THREE 本体（buildScene3D で受け取る）
-var ST = null;           // 現在の場面状態（updateScene3D が使う）
+/* scene3d.js — 全国釣り紀行 3Dシーン（公開版）
+ * 設計: 写真パノラマ遠景（assets/bg/<id>.webp を湾曲プレーンに貼り、対岸の
+ * ショアラインで切り取る）＋ 3D前景（桟橋/船/渓流岸・竿リール）のハイブリッド。
+ * 全プロシージャル低ポリゴンにはしない。山並みはパノラマ手前の薄い
+ * シルエット尾根のみ（なだらかに平滑化、円錐は使わない）。
+ * カメラ前提: position(0,2,8) lookAt(0,1,-30) fov60 far500 / Three.js r128
+ * API: window.buildScene3D(scene,spot,mode,THREE,opts)
+ *        -> {rod, water, rendererHints:{shadowMap, shadowMapSize}}
+ *      window.updateScene3D(t,phase,dragX)
+ *      opts: {gearRank, timeBand:'朝まずめ'|'昼'|'夕まずめ'|'夜', weather, quality}
+ */
+(function () {
+  'use strict';
+  var root = (typeof window !== 'undefined') ? window : globalThis;
+  var cur = null; // 現在のシーン状態（updateScene3D が参照）
 
-/* ---------- 小物 ---------- */
-function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-function lerp(a, b, t) { return a + (b - a) * t; }
-function sstep(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
-function hashStr(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-function mulberry32(seed) {
-  var a = seed >>> 0;
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    var t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-/* 滑らかな値ノイズ（決定的） */
-function vnoise1(x, seed) {
-  var i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
-  function h(n) { var s = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return s - Math.floor(s); }
-  return lerp(h(i), h(i + 1), u);
-}
-function fbm1(x, seed) {
-  return vnoise1(x, seed) * 0.55 + vnoise1(x * 2.13, seed + 7) * 0.28 + vnoise1(x * 4.41, seed + 13) * 0.17;
-}
-function C(v) { return new T.Color(v); }
-function mixC(a, b, t) { return a.clone().lerp(b, t); }
-function greyed(c, amt) { var g = (c.r + c.g + c.b) / 3; return mixC(c, new T.Color(g, g, g), amt); }
-
-/* ---------- 引数の正規化 ---------- */
-function normTime(v) {
-  if (v === '朝まずめ' || v === '朝' || v === 'dawn' || v === 'morning') return 'dawn';
-  if (v === '夕まずめ' || v === '夕' || v === 'dusk' || v === 'evening') return 'dusk';
-  if (v === '夜' || v === 'night') return 'night';
-  return 'day';
-}
-function normWeather(v) {
-  if (v === '曇り' || v === 'cloudy' || v === 'cloud') return 'cloudy';
-  if (v === '雨' || v === 'rain' || v === 'rainy') return 'rain';
-  if (v === '霧' || v === 'fog' || v === 'foggy' || v === 'mist') return 'fog';
-  return 'sunny';
-}
-function normQuality(v) {
-  if (v === 'high' || v === 'mid' || v === 'low') return v;
-  var cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
-  var mobile = typeof navigator !== 'undefined' && /iPhone|Android/i.test(navigator.userAgent || '');
-  return (!mobile && cores >= 8) ? 'high' : 'mid';
-}
-var QCONF = {
-  high: { waterSeg: 128, ridgeX: 140, ridgeZ: 28, treeMul: 1.0, clouds: 9, birds: 7, shadow: 1024, refl: 1.0, detail: 1.0, rain: 900 },
-  mid:  { waterSeg: 80,  ridgeX: 92,  ridgeZ: 20, treeMul: 0.62, clouds: 6, birds: 5, shadow: 512,  refl: 0.7, detail: 0.7, rain: 500 },
-  low:  { waterSeg: 40,  ridgeX: 56,  ridgeZ: 12, treeMul: 0.34, clouds: 4, birds: 3, shadow: 0,    refl: 0.35, detail: 0.35, rain: 240 }
-};
-
-/* ---------- 時間帯×天気のパレット ---------- */
-function makePalette(spot, tb, wx) {
-  var skyTop = C(spot.sky && spot.sky[0] ? spot.sky[0] : '#7db8e8');
-  var skyHor = C(spot.sky && spot.sky[1] ? spot.sky[1] : '#dff3ff');
-  var water = C(spot.water != null ? spot.water : 0x17607f);
-  var mtn = C(spot.mtn != null ? spot.mtn : 0x40684e);
-  var p = {
-    zenith: skyTop, horizon: skyHor, fog: skyHor.clone(),
-    sun: C(0xfff2cc), sunI: 1.15, hemiI: 1.0, night: 0,
-    sunDir: new T.Vector3(0.35, 0.85, -0.4).normalize(),
-    fogNear: 70, fogFar: 320, cloud: C(0xffffff), cloudOp: 0.78
-  };
-  if (tb === 'dawn') {
-    p.zenith = mixC(skyTop, C(0x5f8fd0), 0.45); p.horizon = C(0xffd9a8); p.fog = C(0xf0d9ba);
-    p.sun = C(0xffb36b); p.sunI = 1.05; p.hemiI = 0.85;
-    p.sunDir = new T.Vector3(-0.45, 0.20, -0.87).normalize(); p.cloud = C(0xffe4cf);
-  } else if (tb === 'dusk') {
-    p.zenith = mixC(skyTop, C(0x3d4f8f), 0.62); p.horizon = C(0xff9e64); p.fog = C(0xe6b28c);
-    p.sun = C(0xff8a4a); p.sunI = 0.95; p.hemiI = 0.72;
-    p.sunDir = new T.Vector3(0.48, 0.16, -0.86).normalize(); p.cloud = C(0xffc9a8);
-  } else if (tb === 'night') {
-    p.zenith = C(0x0a1a36); p.horizon = C(0x274b73); p.fog = C(0x16324f);
-    p.sun = C(0xbcd4ff); p.sunI = 0.38; p.hemiI = 0.42; p.night = 1;
-    p.sunDir = new T.Vector3(-0.38, 0.55, -0.74).normalize();
-    p.fogNear = 50; p.fogFar = 260; p.cloud = C(0x5a6d85); p.cloudOp = 0.4;
+  /* ---------- 小道具 ---------- */
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, k) { return a + (b - a) * k; }
+  function smooth(a, b, x) { var k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }
+  function hashSeed(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; } return h; }
+  function mulberry(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
   }
-  if (wx === 'cloudy') {
-    p.zenith = greyed(p.zenith, 0.5); p.horizon = greyed(p.horizon, 0.45); p.fog = greyed(p.fog, 0.4);
-    p.sunI *= 0.55; p.hemiI *= 0.92; p.fogNear = 55; p.fogFar = 240;
-    p.cloud = greyed(p.cloud, 0.35).multiplyScalar(0.92); p.cloudOp = 0.94;
-  } else if (wx === 'rain') {
-    p.zenith = greyed(p.zenith, 0.65).multiplyScalar(0.82); p.horizon = greyed(p.horizon, 0.6).multiplyScalar(0.9);
-    p.fog = greyed(p.fog, 0.55); p.sunI *= 0.32; p.hemiI *= 0.85; p.fogNear = 38; p.fogFar = 175;
-    p.cloud = C(0x8b98a5); p.cloudOp = 0.96;
-  } else if (wx === 'fog') {
-    p.fog = mixC(p.horizon, C(0xe8eef2), 0.55); p.horizon = p.fog.clone(); p.zenith = mixC(p.zenith, p.fog, 0.6);
-    p.sunI *= 0.4; p.fogNear = 14; p.fogFar = 95; p.cloudOp = 0.5;
-  }
-  /* 水・山の色も時間帯に寄せる */
-  var dim = tb === 'night' ? 0.42 : (tb === 'dusk' ? 0.78 : (tb === 'dawn' ? 0.88 : 1));
-  if (wx === 'rain') dim *= 0.85;
-  p.waterDeep = water.clone().multiplyScalar(dim);
-  p.waterShallow = mixC(water, C(0x7fd4c8), 0.55).multiplyScalar(Math.min(1, dim + 0.1));
-  p.skyRefl = mixC(p.horizon, p.zenith, 0.35);
-  p.mtn = mtn.clone().multiplyScalar(dim);
-  p.mtnRefl = mtn.clone().multiplyScalar(dim * 0.72);
-  p.ground = water.clone().multiplyScalar(0.5 * dim);
-  return p;
-}
 
-/* ---------- シェーダー ---------- */
-var SKY_VERT = [
-  'varying vec3 vDir;',
-  'void main(){ vDir = position; vec4 mv = modelViewMatrix * vec4(position,1.0);',
-  ' gl_Position = projectionMatrix * mv; }'
-].join('\n');
-var SKY_FRAG = [
-  'varying vec3 vDir;',
-  'uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uSunColor;',
-  'uniform vec3 uSunDir; uniform float uSunI; uniform float uNight; uniform float uTime;',
-  'float hash(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }',
-  'void main(){',
-  ' vec3 d = normalize(vDir);',
-  ' float h = d.y;',
-  ' vec3 col = mix(uHorizon, uZenith, pow(smoothstep(-0.02, 0.55, h), 0.75));',
-  ' col = mix(col, uHorizon * 0.92, smoothstep(0.0, -0.25, h));',
-  ' float sd = max(dot(d, uSunDir), 0.0);',
-  ' col += uSunColor * (pow(sd, 350.0) * 1.6 + pow(sd, 24.0) * 0.32 + pow(sd, 4.0) * 0.10) * uSunI;',
-  ' if (uNight > 0.01) {',
-  '   vec3 cell = floor(d * 220.0);',
-  '   float s = step(0.997, hash(cell));',
-  '   float tw = 0.6 + 0.4 * sin(uTime * 2.0 + hash(cell + 1.0) * 40.0);',
-  '   col += vec3(0.9, 0.95, 1.0) * s * tw * uNight * smoothstep(0.05, 0.35, h);',
-  ' }',
-  ' gl_FragColor = vec4(col, 1.0);',
-  '}'
-].join('\n');
+  /* 時間帯パレット。skyTop/skyHorizon は空ドーム、sun は太陽（夜は月）方向、
+     pano は写真パノラマへの乗算ティント、waterSky は水面が映す空色。 */
+  var PALETTES = {
+    '朝まずめ': { skyTop: 0x5d84b4, skyHorizon: 0xf4c491, sunDir: [-0.62, 0.16, -0.77], sunColor: 0xffc98a, sunI: 1.05,
+      hemiSky: 0xbdd3ea, hemiGround: 0x4a5548, hemiI: 0.55, pano: 0xf3c9a6, waterSky: 0xe9c39a, deepMul: 0.82,
+      fog: 0xe8c9a8, night: 0, lamp: 0.45, exposure: 1.0 },
+    '昼': { skyTop: 0x3d8cd0, skyHorizon: 0xdff2fd, sunDir: [0.35, 0.78, -0.52], sunColor: 0xfff3dd, sunI: 1.35,
+      hemiSky: 0xcfe6f7, hemiGround: 0x55634f, hemiI: 0.75, pano: 0xffffff, waterSky: 0xbfe0f2, deepMul: 1.0,
+      fog: 0xd7e9f4, night: 0, lamp: 0, exposure: 1.0 },
+    '夕まずめ': { skyTop: 0x46589c, skyHorizon: 0xff9d5c, sunDir: [0.66, 0.13, -0.74], sunColor: 0xff9a52, sunI: 1.1,
+      hemiSky: 0xa9b4dd, hemiGround: 0x4c463c, hemiI: 0.5, pano: 0xf6b183, waterSky: 0xf0a878, deepMul: 0.78,
+      fog: 0xe9b18c, night: 0.12, lamp: 0.7, exposure: 1.0 },
+    '夜': { skyTop: 0x060f26, skyHorizon: 0x1e3357, sunDir: [-0.4, 0.55, -0.73], sunColor: 0xaec6e8, sunI: 0.4,
+      hemiSky: 0x33507c, hemiGround: 0x1c2420, hemiI: 0.42, pano: 0x54688e, waterSky: 0x2c4568, deepMul: 0.5,
+      fog: 0x16263f, night: 1, lamp: 1.25, exposure: 1.0 }
+  };
 
-var WATER_VERT = [
-  'uniform float uTime; uniform float uWaveAmp; uniform float uFlow;',
-  'varying vec3 vWorld; varying vec3 vNormal;',
-  'float waveH(vec2 p, float t){',
-  ' float h = sin(p.x * 0.16 + t * 1.1) * 0.45;',
-  ' h += sin(p.y * 0.21 - t * 1.35 + p.x * 0.05) * 0.35;',
-  ' h += sin((p.x + p.y) * 0.07 + t * 0.6) * 0.55;',
-  ' h += sin(p.y * 0.55 - t * (1.8 + uFlow * 2.2)) * 0.12;',
-  ' return h * uWaveAmp;',
-  '}',
-  'void main(){',
-  ' vec4 wp = modelMatrix * vec4(position, 1.0);',
-  ' float e = 2.2;',
-  ' float h  = waveH(wp.xz, uTime);',
-  ' float hx = waveH(wp.xz + vec2(e, 0.0), uTime);',
-  ' float hz = waveH(wp.xz + vec2(0.0, e), uTime);',
-  ' wp.y += h;',
-  ' vNormal = normalize(vec3(-(hx - h) / e, 1.0, -(hz - h) / e));',
-  ' vWorld = wp.xyz;',
-  ' gl_Position = projectionMatrix * viewMatrix * wp;',
-  '}'
-].join('\n');
-var WATER_FRAG = [
-  'uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow;',
-  'uniform vec3 uSkyRefl; uniform vec3 uMtnRefl; uniform vec3 uSunColor; uniform vec3 uSunDir;',
-  'uniform float uRefl; uniform float uDetail; uniform float uFoamZ; uniform float uFoamAmt;',
-  'uniform float uShallowAmt; uniform float uWhitecap; uniform float uFlow;',
-  'uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar;',
-  'varying vec3 vWorld; varying vec3 vNormal;',
-  'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
-  'float noise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);',
-  ' return mix(mix(hash(i), hash(i + vec2(1,0)), u.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), u.x), u.y); }',
-  'float fbm(vec2 p){ float v = 0.0; float a = 0.55;',
-  ' for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.5; } return v; }',
-  'void main(){',
-  ' vec2 p = vWorld.xz;',
-  ' float t = uTime;',
-  ' /* 細波で法線を揺らす（画質で強さ調整） */',
-  ' float n1 = fbm(p * 0.55 + vec2(t * 0.22, t * (0.30 + uFlow * 0.9)));',
-  ' float n2 = fbm(p * 1.35 - vec2(t * 0.35, t * (0.18 + uFlow * 1.4)));',
-  ' vec3 N = normalize(vNormal + vec3(n1 - 0.5, 0.0, n2 - 0.5) * (0.22 + 0.30 * uDetail));',
-  ' vec3 V = normalize(cameraPosition - vWorld);',
-  ' float fres = 0.06 + 0.82 * pow(1.0 - max(dot(V, N), 0.0), 3.0);',
-  ' /* 映り込み: 反射方向が水平に近いほど山、見上げるほど空。山影は縦に伸びた筋 */',
-  ' vec3 R = reflect(-V, N);',
-  ' float streak = fbm(vec2(p.x * 0.10, p.y * 0.012));',
-  ' vec3 mtnR = uMtnRefl * (0.75 + 0.55 * streak);',
-  ' vec3 refl = mix(mtnR, uSkyRefl, smoothstep(0.015, 0.38, R.y));',
-  ' /* 浅瀬（サンゴ礁・岸際） */',
-  ' float shallowPatch = uShallowAmt * smoothstep(0.42, 0.78, fbm(p * 0.028 + 4.7));',
-  ' float shoreLight = smoothstep(uFoamZ - 30.0, uFoamZ, vWorld.z) * 0.30 * step(0.01, uFoamAmt);',
-  ' vec3 base = mix(uDeep, uShallow, clamp(shallowPatch + shoreLight, 0.0, 1.0));',
-  ' vec3 col = mix(base, refl, clamp(fres * uRefl + 0.10, 0.0, 1.0));',
-  ' /* 太陽のきらめき */',
-  ' float spec = pow(max(dot(R, uSunDir), 0.0), 260.0);',
-  ' float broad = pow(max(dot(R, uSunDir), 0.0), 36.0);',
-  ' float sparkle = smoothstep(0.90 - 0.10 * uDetail, 0.995, noise(p * 2.6 + vec2(t * 0.9, t * 1.7)));',
-  ' col += uSunColor * (spec * 1.5 + broad * sparkle * 0.9) * (0.25 + 0.75 * uRefl);',
-  ' /* 岸際の泡 */',
-  ' float foamBand = smoothstep(7.0, 0.0, abs(vWorld.z - uFoamZ));',
-  ' float foamTex = smoothstep(0.45, 0.85, fbm(vec2(p.x * 0.5, p.y * 0.9 - t * 0.8))',
-  '   + 0.25 * sin(vWorld.z * 1.5 - t * 1.7 + n1 * 4.0));',
-  ' col = mix(col, vec3(0.96, 0.99, 1.0), foamBand * foamTex * uFoamAmt * 0.75);',
-  ' /* 渓流の白波・沖の白波 */',
-  ' float riffle = uFlow * smoothstep(0.60, 0.85, fbm(vec2(p.x * 0.6, p.y * 0.17 - t * (0.9 + uFlow))));',
-  ' float cap = uWhitecap * smoothstep(0.74, 0.94, fbm(p * 0.05 + vec2(t * 0.06, t * 0.045)));',
-  ' col = mix(col, vec3(0.95, 0.98, 1.0), clamp(riffle * 0.55 + cap * 0.6, 0.0, 0.85));',
-  ' /* 霧 */',
-  ' float dist = length(cameraPosition - vWorld);',
-  ' col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, dist));',
-  ' gl_FragColor = vec4(col, 1.0);',
-  '}'
-].join('\n');
+  /* 釣り場ごとのパノラマ切り取り位置（画像下端から何割を水面に沈めるか）。
+     写真のショアライン／水平線が 3D 水面の奥端と一致するよう調整。
+     ooma は沖合のみなのでパノラマ自体を使わない。 */
+  var PANO_CROP = { mashu: 0.42, tokyo: 0.45, towada: 0.40, oirase: 0.25, ashino: 0.36,
+    suwa: 0.42, kamikochi: 0.30, setouchi: 0.48, shimanto: 0.35, kerama: 0.55, ooma: 0.45 };
 
-/* ---------- Canvasテクスチャ（無ければ null で単色に落とす） ---------- */
-function canvasTex(w, h, draw) {
-  if (typeof document === 'undefined' || !document.createElement) return null;
-  try {
-    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    draw(cv.getContext('2d'), w, h);
-    var tex = new T.CanvasTexture(cv);
-    tex.wrapS = tex.wrapT = T.RepeatWrapping;
-    return tex;
-  } catch (e) { return null; }
-}
-function buildingTex(litRatio, rng) {
-  return canvasTex(64, 128, function (x, w, h) {
-    x.fillStyle = '#e6ecf1'; x.fillRect(0, 0, w, h);
-    for (var r = 0; r < 14; r++) for (var c = 0; c < 5; c++) {
-      x.fillStyle = rng() < litRatio ? '#ffd98a' : (rng() < 0.5 ? '#5a7186' : '#42586c');
-      x.fillRect(5 + c * 12, 6 + r * 9, 7, 5);
+  function buildScene3D(scene, spot, mode, THREE, opts) {
+    opts = opts || {};
+    spot = spot || { id: 'mashu', type: 'lake', water: 0x1b5f7a, mtn: 0x3d6b4f, sky: ['#7db8e8', '#dff3ff'] };
+    mode = mode || 'pier';
+    var rank = clamp(Math.round(opts.gearRank || 0), 0, 14);
+    var pal = PALETTES[opts.timeBand] || PALETTES['昼'];
+    var weather = opts.weather || '晴れ';
+    var quality = opts.quality || 'auto';
+    if (quality === 'auto') {
+      var cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
+      quality = cores >= 8 ? 'high' : 'mid'; // auto は安全側。low には落とさない
     }
-  });
-}
-function deckTex() {
-  return canvasTex(128, 128, function (x, w, h) {
-    x.fillStyle = '#e9edee'; x.fillRect(0, 0, w, h);
-    x.fillStyle = 'rgba(120,135,145,0.55)';
-    for (var i = 0; i < w; i += 8) for (var j = 0; j < h; j += 8) x.fillRect(i + 2, j + 2, 3, 3);
-  });
-}
-function fallsTex() {
-  return canvasTex(64, 128, function (x, w, h) {
-    x.clearRect(0, 0, w, h);
-    for (var i = 0; i < 46; i++) {
-      x.fillStyle = 'rgba(240,250,255,' + (0.25 + Math.random() * 0.6) + ')';
-      x.fillRect(Math.random() * w, 0, 1 + Math.random() * 2.4, h);
-    }
-  });
-}
-function mistTex() {
-  return canvasTex(128, 32, function (x, w, h) {
-    var g = x.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
-    g.addColorStop(0, 'rgba(255,255,255,0.85)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = g; x.save(); x.scale(1, h / w); x.fillRect(0, 0, w, w); x.restore();
-  });
-}
+    var Q = { low: { waterSeg: 48, shadow: false, shadowSize: 512, birds: 3, pebbles: 22, rain: 240, aniso: 2 },
+              mid: { waterSeg: 96, shadow: true, shadowSize: 1024, birds: 6, pebbles: 55, rain: 480, aniso: 4 },
+              high: { waterSeg: 160, shadow: true, shadowSize: 2048, birds: 9, pebbles: 105, rain: 780, aniso: 8 } }[quality] || {};
+    if (!Q.waterSeg) { Q = { waterSeg: 96, shadow: true, shadowSize: 1024, birds: 6, pebbles: 55, rain: 480, aniso: 4 }; }
 
-/* ---------- マテリアル/メッシュ小物 ---------- */
-function lam(color, opts) {
-  var o = { color: color }; if (opts) for (var k in opts) o[k] = opts[k];
-  return new T.MeshLambertMaterial(o);
-}
-function pho(color, opts) {
-  var o = { color: color, shininess: 60 }; if (opts) for (var k in opts) o[k] = opts[k];
-  return new T.MeshPhongMaterial(o);
-}
-function box(w, h, d, mat, x, y, z) {
-  var m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
-  m.position.set(x || 0, y || 0, z || 0); return m;
-}
-function cyl(rt, rb, h, mat, x, y, z, seg) {
-  var m = new T.Mesh(new T.CylinderGeometry(rt, rb, h, seg || 10), mat);
-  m.position.set(x || 0, y || 0, z || 0); return m;
-}
-function tubeBetween(a, b, r, mat) {
-  var dir = new T.Vector3().subVectors(b, a);
-  var len = dir.length();
-  var m = new T.Mesh(new T.CylinderGeometry(r, r, len, 8), mat);
-  m.position.copy(a).addScaledVector(dir, 0.5);
-  m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize());
-  return m;
-}
+    var isStream = (spot.type === 'stream' || mode === 'stream');
+    var isBoat = (mode === 'half' || mode === 'full' || mode === 'offshore');
+    var isOffshore = (mode === 'offshore' || spot.id === 'ooma'); // 陸・パノラマなし
+    var rng = mulberry(hashSeed(spot.id + ':' + mode));
 
-/* ---------- 地形: うねる尾根（円錐を使わない） ---------- */
-/* heightFn(x, u): u=0 が水際、u=1 が奥。頂点カラーで森→岩→雪 */
-function makeRidge(o) {
-  var segX = o.segX, segZ = o.segZ, W = o.width, D = o.depth;
-  var pos = [], col = [], idx = [];
-  var low = o.low, high = o.high, rock = o.rock || C(0x6d7278), snow = C(0xf4f8fb);
-  var snowLine = o.snowLine != null ? o.snowLine : 1e9;
-  for (var j = 0; j <= segZ; j++) {
-    var u = j / segZ;
-    for (var i = 0; i <= segX; i++) {
-      var x = -W / 2 + (i / segX) * W;
-      var h = o.heightFn(x, u);
-      pos.push(x, h - 0.6, -u * D);
-      var hx = o.heightFn(x + 3, u), hz = o.heightFn(x, Math.min(1, u + 0.04));
-      var slope = Math.abs(hx - h) / 3 + Math.abs(hz - h) / (0.04 * D);
-      var c = mixC(low, high, clamp(h / (o.maxH || 30), 0, 1));
-      c = mixC(c, rock, sstep(0.55, 1.25, slope) * (o.rockAmt != null ? o.rockAmt : 0.7));
-      c = mixC(c, snow, sstep(snowLine, snowLine + 7, h + (fbm1(x * 0.08, o.seed || 1) - 0.5) * 6));
-      var shade = 0.92 + fbm1(x * 0.11 + u * 5, (o.seed || 1) + 31) * 0.16;
-      col.push(c.r * shade, c.g * shade, c.b * shade);
-    }
-  }
-  for (var jj = 0; jj < segZ; jj++) for (var ii = 0; ii < segX; ii++) {
-    var a = jj * (segX + 1) + ii, b = a + 1, c2 = a + segX + 1, d = c2 + 1;
-    idx.push(a, c2, b, b, c2, d);
-  }
-  var g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  var mesh = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true }));
-  mesh.receiveShadow = true;
-  return mesh;
-}
-/* なだらかな山並み */
-function gentleFn(H, seed, freq) {
-  return function (x, u) {
-    var peak = H * (0.42 + 0.58 * Math.pow(fbm1(x * freq + seed * 10, seed), 1.25));
-    var prof = Math.pow(Math.sin(Math.min(1, u * 1.12) * Math.PI / 2), 1.35);
-    if (u > 0.82) prof *= 1 - (u - 0.82) * 1.1;
-    return peak * prof + fbm1(x * 0.06, seed + 3) * 1.4 * u;
-  };
-}
-/* カルデラの外輪山（稜線がそろい、内側が急） */
-function calderaFn(H, seed) {
-  return function (x, u) {
-    var peak = H * (0.78 + 0.30 * fbm1(x * 0.012 + seed * 10, seed));
-    var prof = u < 0.55 ? Math.pow(Math.sin(u / 0.55 * Math.PI / 2), 0.85) : 1 - (u - 0.55) * 0.85;
-    return peak * prof + fbm1(x * 0.07, seed + 5) * 1.1 * u;
-  };
-}
-/* 岩峰（穂高風） */
-function jaggedFn(H, seed) {
-  return function (x, u) {
-    var r = 1 - Math.abs(2 * fbm1(x * 0.02 + seed * 10, seed) - 1);
-    var peak = H * (0.38 + 0.72 * Math.pow(r, 1.4));
-    var prof = Math.pow(Math.min(1, u * 1.25), 0.75);
-    if (u > 0.85) prof *= 1 - (u - 0.85) * 1.4;
-    return peak * prof + (fbm1(x * 0.14, seed + 9) - 0.5) * 4.5 * u;
-  };
-}
-/* 丸い島の丘＋砂浜リング */
-function makeIsland(r, h, x, z, pal, o) {
-  o = o || {};
-  var g = new T.Group();
-  var dome = new T.Mesh(new T.SphereGeometry(r, 28, 14), lam(o.color || pal.mtn));
-  dome.scale.y = h / r; dome.position.y = -0.7;
-  g.add(dome);
-  if (o.sand !== false) {
-    var ring = new T.Mesh(new T.RingGeometry(r * 0.90, r * 1.22, 36),
-      lam(o.sandColor || C(0xe4d6ae)));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.07;
-    g.add(ring);
-  }
-  g.position.set(x, 0, z);
-  return g;
-}
+    /* 天候でパレットを寄せる（元オブジェクトは汚さない） */
+    var P = {}; for (var k in pal) P[k] = pal[k];
+    if (weather === '曇り') { P.sunI *= 0.45; P.skyTop = 0x7d94a8; P.skyHorizon = 0xd3dde2; P.pano = 0xd8dde0; P.waterSky = 0xb9c8cf; }
+    if (weather === '雨') { P.sunI *= 0.32; P.skyTop = 0x5d7182; P.skyHorizon = 0xaebbc0; P.pano = 0xb4bcc0; P.waterSky = 0x93a8ae; P.hemiI *= 0.85; }
+    if (weather === '霧') { P.sunI *= 0.5; P.skyHorizon = 0xe3e8e6; P.pano = 0xd6dcd8; P.waterSky = 0xc9d4d2; }
+    if (opts.timeBand === '夜') { P.skyTop = pal.skyTop; P.skyHorizon = pal.skyHorizon; } // 夜は天候で空を明るくしない
 
-/* ---------- 木・岩の配置収集（後で InstancedMesh 化） ---------- */
-function scatterTreesOnRidge(list, o) {
-  /* o: {frontZ, depth, width, heightFn, count, rng, uMin,uMax, scale, type} */
-  for (var i = 0; i < o.count; i++) {
-    var x = (o.rng() - 0.5) * o.width;
-    var u = lerp(o.uMin != null ? o.uMin : 0.04, o.uMax != null ? o.uMax : 0.55, Math.pow(o.rng(), 1.4));
-    var y = o.heightFn(x, u) - 0.9;
-    if (y < -0.2) continue;
-    list.push({ x: x + (o.offX || 0), y: y, z: o.frontZ - u * o.depth,
-      s: (o.scale || 1) * (0.75 + o.rng() * 0.7), r: o.rng() * Math.PI * 2, t: o.rng() });
-  }
-}
-function scatterTreesOnDome(list, cx, cz, r, h, count, rng, scale) {
-  for (var i = 0; i < count; i++) {
-    var a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * r * 0.82;
-    var y = h * Math.sqrt(Math.max(0, 1 - (d / r) * (d / r))) - 0.9;
-    list.push({ x: cx + Math.cos(a) * d, y: y, z: cz + Math.sin(a) * d,
-      s: (scale || 1) * (0.7 + rng() * 0.7), r: rng() * Math.PI * 2, t: rng() });
-  }
-}
-function buildTrees(list, kind, pal, shadow) {
-  if (!list.length) return null;
-  var g = new T.Group();
-  var n = list.length;
-  var trunkG = new T.CylinderGeometry(0.09, 0.15, 1.2, 6); trunkG.translate(0, 0.6, 0);
-  var trunks = new T.InstancedMesh(trunkG, lam(C(0x5a4230)), n);
-  var leafMat = lam(C(0xffffff));
-  var parts = [];
-  if (kind === 'conifer') {
-    var c1 = new T.ConeGeometry(1.15, 2.9, 8); c1.translate(0, 2.5, 0);
-    var c2 = new T.ConeGeometry(0.78, 2.1, 8); c2.translate(0, 3.9, 0);
-    parts = [new T.InstancedMesh(c1, leafMat, n), new T.InstancedMesh(c2, leafMat, n)];
-  } else {
-    var b1 = new T.SphereGeometry(1.35, 10, 8); b1.scale(1, 0.82, 1); b1.translate(0, 2.5, 0);
-    var b2 = new T.SphereGeometry(0.9, 9, 7); b2.translate(0.7, 3.1, 0.2);
-    parts = [new T.InstancedMesh(b1, leafMat, n), new T.InstancedMesh(b2, leafMat, n)];
-  }
-  var m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(),
-      v = new T.Vector3(), sc = new T.Vector3();
-  var base = kind === 'conifer' ? mixC(pal.mtn, C(0x1f4d33), 0.55) : mixC(pal.mtn, C(0x3f7a3a), 0.5);
-  for (var i = 0; i < n; i++) {
-    var p = list[i];
-    e.set(0, p.r, 0); q.setFromEuler(e);
-    v.set(p.x, p.y, p.z); sc.set(p.s, p.s * (0.9 + p.t * 0.35), p.s);
-    m.compose(v, q, sc);
-    trunks.setMatrixAt(i, m);
-    var col = mixC(base, C(0x7fae4e), p.t * 0.45).multiplyScalar(0.85 + p.t * 0.3);
-    parts.forEach(function (im) { im.setMatrixAt(i, m); im.setColorAt(i, col); });
-  }
-  trunks.instanceMatrix.needsUpdate = true;
-  g.add(trunks);
-  parts.forEach(function (im) {
-    im.instanceMatrix.needsUpdate = true;
-    if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    im.castShadow = !!shadow;
-    g.add(im);
-  });
-  return g;
-}
-function buildRocks(list, pal, shadow) {
-  if (!list.length) return null;
-  var g = new T.Group();
-  var geo = new T.IcosahedronGeometry(1, 0);
-  var rocks = new T.InstancedMesh(geo, pho(C(0xffffff), { flatShading: true, shininess: 8 }), list.length);
-  var mossList = list.filter(function (p) { return p.moss; });
-  var m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(),
-      v = new T.Vector3(), sc = new T.Vector3();
-  list.forEach(function (p, i) {
-    e.set(p.r, p.r * 1.7, p.r * 0.6); q.setFromEuler(e);
-    v.set(p.x, p.y, p.z); sc.set(p.sx, p.sy, p.sz);
-    m.compose(v, q, sc);
-    rocks.setMatrixAt(i, m);
-    rocks.setColorAt(i, mixC(C(0x767c82), C(0x9aa0a2), p.t).multiplyScalar(0.8 + p.t * 0.35));
-  });
-  rocks.instanceMatrix.needsUpdate = true;
-  if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
-  rocks.castShadow = !!shadow;
-  g.add(rocks);
-  if (mossList.length) {
-    var mg = new T.SphereGeometry(1, 9, 6); mg.scale(1, 0.32, 1);
-    var moss = new T.InstancedMesh(mg, lam(C(0xffffff)), mossList.length);
-    mossList.forEach(function (p, i) {
-      e.set(0, p.r * 2, 0); q.setFromEuler(e);
-      v.set(p.x, p.y + p.sy * 0.72, p.z); sc.set(p.sx * 0.78, p.sy * 0.8, p.sz * 0.78);
-      m.compose(v, q, sc);
-      moss.setMatrixAt(i, m);
-      moss.setColorAt(i, mixC(C(0x3e7a34), C(0x74a843), p.t));
-    });
-    moss.instanceMatrix.needsUpdate = true;
-    if (moss.instanceColor) moss.instanceColor.needsUpdate = true;
-    g.add(moss);
-  }
-  return g;
-}
-function scatterRocks(list, o) {
-  for (var i = 0; i < o.count; i++) {
-    var s = lerp(o.sMin || 0.5, o.sMax || 2, Math.pow(o.rng(), 1.6));
-    list.push({
-      x: lerp(o.x0, o.x1, o.rng()), y: (o.y != null ? o.y : -0.25) + (o.rng() - 0.5) * (o.yVar || 0.3),
-      z: lerp(o.z0, o.z1, o.rng()),
-      sx: s * (0.8 + o.rng() * 0.7), sy: s * (0.55 + o.rng() * 0.6), sz: s * (0.8 + o.rng() * 0.7),
-      r: o.rng() * Math.PI * 2, t: o.rng(), moss: !!o.moss && o.rng() < 0.8
-    });
-  }
-}
-
-/* ---------- 建物・橋・鳥居・ヤシ・滝 ---------- */
-function buildCity(o) {
-  /* o: {rng, count, xRanges:[[a,b]..], z0,z1, hMin,hMax, tex, warm} */
-  var geo = new T.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
-  var mat = o.tex ? lam(C(0xffffff), { map: o.tex }) : lam(C(0xffffff));
-  var im = new T.InstancedMesh(geo, mat, o.count);
-  var m = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), sc = new T.Vector3();
-  var palette = o.warm
-    ? [0xd8c9b0, 0xc4b49a, 0xe2d8c8, 0xb8a888, 0xcfd4d8]
-    : [0x9fb4c4, 0x7e97ac, 0xb9c8d4, 0x6d8698, 0xc9d4dc, 0x8fa5b5];
-  for (var i = 0; i < o.count; i++) {
-    var range = o.xRanges[Math.floor(o.rng() * o.xRanges.length)];
-    var x = lerp(range[0], range[1], o.rng());
-    var z = lerp(o.z0, o.z1, Math.pow(o.rng(), 0.8));
-    var hgt = lerp(o.hMin, o.hMax, Math.pow(o.rng(), 1.7));
-    v.set(x, -0.5, z);
-    sc.set(6 + o.rng() * 9, hgt, 6 + o.rng() * 8);
-    m.compose(v, q, sc);
-    im.setMatrixAt(i, m);
-    im.setColorAt(i, C(palette[Math.floor(o.rng() * palette.length)]));
-  }
-  im.instanceMatrix.needsUpdate = true;
-  if (im.instanceColor) im.instanceColor.needsUpdate = true;
-  return im;
-}
-function buildTown(o) {
-  /* 低い家並み: 箱＋四角錐屋根 */
-  var g = new T.Group();
-  var bodyG = new T.BoxGeometry(1, 1, 1); bodyG.translate(0, 0.5, 0);
-  var roofG = new T.ConeGeometry(0.78, 0.5, 4); roofG.rotateY(Math.PI / 4); roofG.translate(0, 1.22, 0);
-  var bodies = new T.InstancedMesh(bodyG, lam(C(0xffffff)), o.count);
-  var roofs = new T.InstancedMesh(roofG, lam(C(0xffffff)), o.count);
-  var m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(),
-      v = new T.Vector3(), sc = new T.Vector3();
-  var wall = [0xe8e0d0, 0xdccbb2, 0xf0e8da, 0xd8c8b8, 0xcbbfa8];
-  var roofC = [0x5a4a42, 0x6d5548, 0x4a5058, 0x7a4a3a];
-  for (var i = 0; i < o.count; i++) {
-    var x = lerp(o.x0, o.x1, o.rng()), z = lerp(o.z0, o.z1, o.rng());
-    var w = 4.5 + o.rng() * 3.5, hgt = 2.6 + o.rng() * 2.2, d = 4 + o.rng() * 3;
-    e.set(0, (o.rng() - 0.5) * 0.35, 0); q.setFromEuler(e);
-    v.set(x, 0, z); sc.set(w, hgt, d);
-    m.compose(v, q, sc);
-    bodies.setMatrixAt(i, m);
-    bodies.setColorAt(i, C(wall[Math.floor(o.rng() * wall.length)]));
-    sc.set(w * 1.06, hgt, d * 1.06);
-    m.compose(v, q, sc);
-    roofs.setMatrixAt(i, m);
-    roofs.setColorAt(i, C(roofC[Math.floor(o.rng() * roofC.length)]));
-  }
-  [bodies, roofs].forEach(function (im) {
-    im.instanceMatrix.needsUpdate = true;
-    if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    g.add(im);
-  });
-  return g;
-}
-function buildBridge(o) {
-  /* 吊り橋/斜張橋風: o:{span, deckY, z, towerH, color} */
-  var g = new T.Group();
-  var mat = pho(o.color || 0xe8ecee, { shininess: 40 });
-  var deck = box(o.span, 0.9, 3.4, mat, 0, o.deckY, o.z);
-  g.add(deck);
-  var tx = o.span * 0.31;
-  [-tx, tx].forEach(function (x) {
-    [-1.9, 1.9].forEach(function (dz) {
-      g.add(box(1.1, o.towerH, 1.1, mat, x, o.towerH / 2 - 1, o.z + dz));
-    });
-    g.add(box(1.0, 1.0, 5.2, mat, x, o.towerH - 2.5, o.z));
-    g.add(box(1.0, 0.9, 5.2, mat, x, o.deckY + 2.2, o.z));
-  });
-  /* メインケーブル（放物線）＋ハンガー */
-  var pts = [], hangers = [];
-  function cableY(x) {
-    var ax = Math.abs(x);
-    if (ax <= tx) { var u = x / tx; return lerp(o.deckY + 2.4, o.towerH - 1.6, u * u); }
-    var u2 = (ax - tx) / (o.span / 2 - tx);
-    return lerp(o.towerH - 1.6, o.deckY + 0.6, Math.pow(u2, 1.4));
-  }
-  [-2.0, 2.0].forEach(function (dz) {
-    var prev = null;
-    for (var i = 0; i <= 60; i++) {
-      var x = -o.span / 2 + (i / 60) * o.span;
-      var p = new T.Vector3(x, cableY(x), o.z + dz);
-      if (prev) pts.push(prev, p);
-      prev = p;
-      if (i % 3 === 0 && Math.abs(x) < tx) {
-        hangers.push(new T.Vector3(x, cableY(x), o.z + dz), new T.Vector3(x, o.deckY + 0.4, o.z + dz));
-      }
-    }
-  });
-  var cableMat = new T.LineBasicMaterial({ color: o.color || 0xe8ecee, transparent: true, opacity: 0.9 });
-  var cg = new T.BufferGeometry().setFromPoints(pts);
-  g.add(new T.LineSegments(cg, cableMat));
-  var hg = new T.BufferGeometry().setFromPoints(hangers);
-  g.add(new T.LineSegments(hg, cableMat));
-  return g;
-}
-function buildTorii(scale) {
-  var g = new T.Group();
-  var red = pho(0xc73e1d, { shininess: 35 });
-  var dark = pho(0x8a2a14, { shininess: 25 });
-  [-3.1, 3.1].forEach(function (x) {
-    var p = cyl(0.42, 0.5, 9.4, red, x, 3.4, 0, 14);
-    p.rotation.z = x < 0 ? -0.035 : 0.035;
-    g.add(p);
-    var base = cyl(0.85, 1.05, 1.1, lam(C(0x6d7278)), x, -0.5, 0, 10);
-    g.add(base);
-    var foam = new T.Mesh(new T.RingGeometry(0.8, 1.7, 20),
-      new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false }));
-    foam.rotation.x = -Math.PI / 2; foam.position.set(x, 0.06, 0);
-    g.add(foam);
-  });
-  var top = box(10.6, 0.75, 0.95, red, 0, 8.55, 0); g.add(top);
-  [-1, 1].forEach(function (s) {
-    var tip = box(1.7, 0.62, 0.9, red, s * 5.9, 8.85, 0);
-    tip.rotation.z = s * 0.20; g.add(tip);
-  });
-  g.add(box(8.6, 0.42, 0.7, dark, 0, 7.85, 0));
-  g.add(box(7.6, 0.55, 0.65, red, 0, 6.7, 0));
-  g.add(box(0.55, 1.5, 0.55, red, 0, 7.35, 0));
-  g.scale.setScalar(scale || 1);
-  return g;
-}
-function buildPalm(rng, pal) {
-  var g = new T.Group();
-  var lean = (rng() - 0.5) * 0.55, leanZ = (rng() - 0.5) * 0.4;
-  var trunkMat = lam(C(0x8a6f52));
-  var p = new T.Vector3(0, 0, 0), dir = new T.Vector3(lean * 0.4, 1, leanZ * 0.4).normalize();
-  for (var i = 0; i < 4; i++) {
-    var next = p.clone().addScaledVector(dir, 1.35);
-    g.add(tubeBetween(p, next, 0.17 - i * 0.025, trunkMat));
-    p = next;
-    dir = dir.clone(); dir.x += lean * 0.16; dir.z += leanZ * 0.16; dir.normalize();
-  }
-  var leafMat = lam(mixC(C(0x2e7d46), pal.mtn, 0.25));
-  for (var j = 0; j < 8; j++) {
-    var a = (j / 8) * Math.PI * 2 + rng() * 0.5;
-    var dirF = new T.Vector3(Math.cos(a) * 0.88, 0.42 - rng() * 0.25, Math.sin(a) * 0.88).normalize();
-    var frond = new T.Mesh(new T.ConeGeometry(0.30, 3.1, 5), leafMat);
-    frond.scale.z = 0.16;
-    frond.position.copy(p).addScaledVector(dirF, 1.35);
-    frond.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dirF);
-    g.add(frond);
-  }
-  for (var k = 0; k < 3; k++) {
-    var nut = new T.Mesh(new T.SphereGeometry(0.17, 8, 6), lam(C(0x6d8a3a)));
-    nut.position.set(p.x + (rng() - 0.5) * 0.5, p.y - 0.22, p.z + (rng() - 0.5) * 0.5);
-    g.add(nut);
-  }
-  return g;
-}
-function buildWaterfall(x, z, ry, state) {
-  var g = new T.Group();
-  var cliff = new T.Mesh(new T.IcosahedronGeometry(1, 1),
-    pho(C(0x5d6660), { flatShading: true, shininess: 6 }));
-  cliff.scale.set(7.5, 10, 6); cliff.position.set(0, 2.2, -2.5);
-  g.add(cliff);
-  var tex = fallsTex();
-  if (tex) { tex.repeat.set(1.6, 1); state.fallsTex.push(tex); }
-  var mat = new T.MeshBasicMaterial({
-    color: 0xeaf6ff, transparent: true, opacity: tex ? 0.92 : 0.55,
-    map: tex || null, depthWrite: false, side: T.DoubleSide
-  });
-  var fall = new T.Mesh(new T.PlaneGeometry(3.4, 9.5), mat);
-  fall.position.set(0, 3.4, 1.6); fall.rotation.x = 0.10;
-  g.add(fall);
-  var fall2 = new T.Mesh(new T.PlaneGeometry(1.7, 8), mat);
-  fall2.position.set(2.3, 2.9, 1.2); fall2.rotation.x = 0.14; fall2.rotation.y = -0.25;
-  g.add(fall2);
-  var foam = new T.Mesh(new T.CircleGeometry(3.4, 22),
-    new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
-  foam.rotation.x = -Math.PI / 2; foam.position.set(0.6, 0.09, 3.2); foam.scale.set(1, 0.62, 1);
-  g.add(foam);
-  g.position.set(x, 0, z); g.rotation.y = ry;
-  return g;
-}
-
-/* ---------- 釣り場ごとの陸地・ランドマーク ---------- */
-var LAND_Z = -60;
-function cnt(ctx, n) { return Math.max(2, Math.round(n * ctx.q.treeMul)); }
-function ridgeColors(pal, lift) {
-  return {
-    low: mixC(pal.mtn, C(0x1e4630), 0.35),
-    high: mixC(pal.mtn, C(0x8aa583), lift != null ? lift : 0.38)
-  };
-}
-function addMainRidge(ctx, fn, o) {
-  o = o || {};
-  var cols = ridgeColors(ctx.pal, o.lift);
-  var mesh = makeRidge({
-    width: o.width || 360, depth: o.depth || 95,
-    segX: ctx.q.ridgeX, segZ: ctx.q.ridgeZ,
-    heightFn: fn, maxH: o.maxH || 26, seed: ctx.seed,
-    low: o.low || cols.low, high: o.high || cols.high,
-    rock: o.rock, rockAmt: o.rockAmt, snowLine: o.snowLine
-  });
-  mesh.position.set(o.x || 0, 0, o.z != null ? o.z : LAND_Z);
-  ctx.scene.add(mesh);
-  return mesh;
-}
-function addSideRidges(ctx, fn, o) {
-  o = o || {};
-  [-1, 1].forEach(function (s) {
-    var cols = ridgeColors(ctx.pal, o.lift);
-    var mesh = makeRidge({
-      width: o.width || 170, depth: o.depth || 62,
-      segX: Math.round(ctx.q.ridgeX * 0.6), segZ: Math.round(ctx.q.ridgeZ * 0.8),
-      heightFn: fn, maxH: o.maxH || 24, seed: ctx.seed + s * 3,
-      low: cols.low, high: cols.high, rockAmt: o.rockAmt, snowLine: o.snowLine
-    });
-    mesh.position.set(s * (o.x != null ? o.x : 86), 0, o.z != null ? o.z : -52);
-    mesh.rotation.y = -s * (o.angle != null ? o.angle : 0.92);
-    ctx.scene.add(mesh);
-  });
-}
-function shoreStrip(ctx, color, z, depth, width) {
-  var m = new T.Mesh(new T.PlaneGeometry(width || 360, depth || 10), lam(color));
-  m.rotation.x = -Math.PI / 2;
-  m.position.set(0, 0.05, z != null ? z : LAND_Z + 3);
-  ctx.scene.add(m);
-  return m;
-}
-/* 渓流・川の両岸（尾根を90度回して谷を作る） */
-function addStreamBanks(ctx, half, fn, o) {
-  o = o || {};
-  var depth = o.depth || 58;
-  [-1, 1].forEach(function (s) {
-    var cols = ridgeColors(ctx.pal, o.lift);
-    var mesh = makeRidge({
-      width: 190, depth: depth,
-      segX: Math.round(ctx.q.ridgeX * 0.85), segZ: ctx.q.ridgeZ,
-      heightFn: fn, maxH: o.maxH || 20, seed: ctx.seed + s * 5,
-      low: o.low || cols.low, high: o.high || cols.high,
-      rockAmt: o.rockAmt, snowLine: o.snowLine
-    });
-    mesh.rotation.y = s < 0 ? Math.PI / 2 : -Math.PI / 2;
-    mesh.position.set(s * half, 0, -58);
-    ctx.scene.add(mesh);
-  });
-  /* 谷の奥を閉じる尾根 */
-  addMainRidge(ctx, o.backFn || fn, { z: -138, depth: 80, maxH: o.maxH || 20, snowLine: o.snowLine, rockAmt: o.rockAmt });
-  /* 岸の木 */
-  var list = o.broad ? ctx.broad : ctx.conifers;
-  var n = cnt(ctx, o.trees || 150);
-  for (var i = 0; i < n; i++) {
-    var s = ctx.rng() < 0.5 ? -1 : 1;
-    var z = lerp(6, -128, Math.pow(ctx.rng(), 0.85));
-    var ax = half + 1.5 + Math.pow(ctx.rng(), 1.5) * (depth - 8);
-    var u = clamp((ax - half) / depth, 0, 1);
-    var y = fn(-z, u) - 0.9;
-    if (y < -0.3) continue;
-    list.push({ x: s * ax, y: y, z: z, s: (o.treeScale || 1.15) * (0.75 + ctx.rng() * 0.75),
-      r: ctx.rng() * Math.PI * 2, t: ctx.rng() });
-  }
-}
-
-function buildLand(ctx) {
-  var id = ctx.spot.id, pal = ctx.pal, rng = ctx.rng;
-  var W = ctx.water; /* 水面パラメータ（上書き用） */
-  switch (id) {
-  case 'mashu': { /* カルデラ外輪山＋カムイシュ島風の丸い島＋霧 */
-    var fnM = calderaFn(27, ctx.seed);
-    addMainRidge(ctx, fnM, { maxH: 30, depth: 85 });
-    addSideRidges(ctx, calderaFn(24, ctx.seed + 2), { maxH: 27, x: 92, angle: 1.0 });
-    shoreStrip(ctx, mixC(pal.mtn, C(0x2c4a38), 0.5), LAND_Z + 2, 8);
-    scatterTreesOnRidge(ctx.conifers, { frontZ: LAND_Z, depth: 85, width: 320, heightFn: fnM,
-      count: cnt(ctx, 170), rng: rng, uMax: 0.5, scale: 1.05 });
-    ctx.scene.add(makeIsland(16, 7.5, -19, -47, pal));
-    scatterTreesOnDome(ctx.conifers, -19, -47, 16, 7.5, cnt(ctx, 46), rng, 0.95);
-    ctx.scene.add(makeIsland(9, 3.4, 47, -53, pal));
-    scatterTreesOnDome(ctx.conifers, 47, -53, 9, 3.4, cnt(ctx, 18), rng, 0.85);
-    W.foamZ = LAND_Z; W.foamAmt = 0.35; W.waveAmp = 0.045;
-    ctx.mistCount = 6;
-    break;
-  }
-  case 'tokyo': { /* ビル群＋レインボーブリッジ風の橋＋港のクレーン/コンテナ */
-    var lit = (ctx.tb === 'dusk' || ctx.tb === 'night') ? 0.42 : 0.06;
-    var tex = buildingTex(lit, rng);
-    ctx.scene.add(buildCity({ rng: rng, count: cnt(ctx, 150),
-      xRanges: [[-150, -16], [16, 150]], z0: -82, z1: -140, hMin: 11, hMax: 48, tex: tex }));
-    ctx.scene.add(buildCity({ rng: rng, count: cnt(ctx, 40),
-      xRanges: [[-70, 70]], z0: -128, z1: -165, hMin: 20, hMax: 62, tex: tex }));
-    shoreStrip(ctx, C(0x7d8a92), LAND_Z - 14, 26, 380); /* 埋立地の岸壁 */
-    ctx.scene.add(buildBridge({ span: 300, deckY: 13, z: -98, towerH: 36, color: 0xf0f2f4 }));
-    /* コンテナヤード */
-    var contCols = [0xb8503a, 0x3a6db8, 0x3f9e6b, 0xd8a03a, 0x7a5aa8];
-    [-1, 1].forEach(function (s) {
-      for (var i = 0; i < 14; i++) {
-        var c = box(6, 2.4, 2.4, lam(C(contCols[Math.floor(rng() * contCols.length)])),
-          s * (34 + rng() * 42), 1.2 + Math.floor(rng() * 3) * 2.45, -66 - rng() * 12);
-        c.rotation.y = (rng() - 0.5) * 0.3;
-        ctx.scene.add(c);
-      }
-      /* ガントリークレーン */
-      var crane = new T.Group();
-      var cm = pho(0xd8dee2, { shininess: 30 });
-      [-4, 4].forEach(function (dx) { crane.add(box(0.7, 17, 0.7, cm, dx, 8.5, 0)); });
-      crane.add(box(15, 0.9, 0.9, cm, 0, 17.2, 0));
-      crane.add(box(0.5, 6, 0.5, cm, 3.5, 14, 0));
-      crane.position.set(s * 58, 0, -70);
-      ctx.scene.add(crane);
-    });
-    W.foamZ = LAND_Z - 2; W.foamAmt = 0.3; W.waveAmp = 0.10; W.whitecap = 0.18;
-    break;
-  }
-  case 'towada': { /* 山に囲まれた湖＋係留ボート＋岸の木々 */
-    var fnT = gentleFn(23, ctx.seed, 0.011);
-    addMainRidge(ctx, fnT, { maxH: 25 });
-    addSideRidges(ctx, gentleFn(20, ctx.seed + 2, 0.013), { maxH: 22 });
-    shoreStrip(ctx, mixC(pal.mtn, C(0x8a7a5a), 0.35), LAND_Z + 3, 9);
-    scatterTreesOnRidge(ctx.conifers, { frontZ: LAND_Z, depth: 95, width: 330, heightFn: fnT,
-      count: cnt(ctx, 210), rng: rng, uMax: 0.55, scale: 1.1 });
-    scatterTreesOnRidge(ctx.broad, { frontZ: LAND_Z + 4, depth: 30, width: 300,
-      heightFn: function (x, u) { return fnT(x, u * 0.3); },
-      count: cnt(ctx, 60), rng: rng, uMax: 0.8, scale: 1.0 });
-    /* 係留された小さな遊覧船風ボート */
-    var boat = new T.Group();
-    var hull = box(3.2, 1.1, 9, pho(0xe8ecec, { shininess: 50 }), 0, 0.35, 0); boat.add(hull);
-    var bow = cyl(0.01, 1.55, 1.1, pho(0xe8ecec, { shininess: 50 }), 0, 0.35, -5.6, 4);
-    bow.rotation.y = Math.PI / 4; bow.scale.z = 1.6; boat.add(bow);
-    boat.add(box(2.5, 1.5, 4.6, pho(0xf4f6f8, { shininess: 50 }), 0, 1.6, 0.8));
-    boat.add(box(2.6, 0.18, 5.0, pho(0x3a6db8, { shininess: 50 }), 0, 2.45, 0.8));
-    boat.position.set(-19, 0, -34); boat.rotation.y = 0.5;
-    ctx.scene.add(boat);
-    ctx.mooredBoat = boat;
-    W.foamZ = LAND_Z; W.foamAmt = 0.4; W.waveAmp = 0.05;
-    break;
-  }
-  case 'oirase': { /* 苔岩と滝、木々に包まれた渓流 */
-    var fnO = gentleFn(19, ctx.seed, 0.016);
-    addStreamBanks(ctx, 11, fnO, { maxH: 21, trees: 240, broad: true, treeScale: 1.25 });
-    scatterRocks(ctx.rocks, { rng: rng, count: cnt(ctx, 90), x0: -10, x1: 10, z0: 2, z1: -115,
-      sMin: 0.5, sMax: 2.6, y: -0.35, moss: true });
-    scatterRocks(ctx.rocks, { rng: rng, count: cnt(ctx, 40), x0: -16, x1: 16, z0: 4, z1: -90,
-      sMin: 0.8, sMax: 3.2, y: -0.1, moss: true });
-    ctx.scene.add(buildWaterfall(15.5, -56, -0.5, ctx.state));
-    ctx.scene.add(buildWaterfall(-16, -88, 0.55, ctx.state));
-    W.flow = 1.0; W.waveAmp = 0.035; W.foamAmt = 0;
-    break;
-  }
-  case 'ashino': { /* 赤い鳥居と富士山風の山 */
-    var fnA = gentleFn(20, ctx.seed, 0.012);
-    addMainRidge(ctx, fnA, { maxH: 22, z: LAND_Z - 6 });
-    addSideRidges(ctx, gentleFn(19, ctx.seed + 2, 0.014), { maxH: 21 });
-    /* 富士山: なだらかな円錐＋雪冠（奥に大きく） */
-    var fuji = new T.Group();
-    var fbody = new T.Mesh(new T.ConeGeometry(95, 54, 48),
-      lam(mixC(C(0x4a6d8a), pal.mtn, 0.35)));
-    fbody.position.y = 26;
-    fuji.add(fbody);
-    var cap = new T.Mesh(new T.ConeGeometry(33, 19, 48), lam(C(0xf6fafc)));
-    cap.position.y = 44.6;
-    fuji.add(cap);
-    fuji.position.set(30, 0, -215);
-    ctx.scene.add(fuji);
-    shoreStrip(ctx, mixC(pal.mtn, C(0x8a7a5a), 0.3), LAND_Z + 2, 9);
-    scatterTreesOnRidge(ctx.conifers, { frontZ: LAND_Z - 6, depth: 95, width: 330, heightFn: fnA,
-      count: cnt(ctx, 190), rng: rng, uMax: 0.5, scale: 1.1 });
-    var torii = buildTorii(1.05);
-    torii.position.set(-21, 0, -40); torii.rotation.y = 0.38;
-    torii.traverse(function (m) { if (m.isMesh) m.castShadow = ctx.q.shadow > 0; });
-    ctx.scene.add(torii);
-    W.foamZ = LAND_Z; W.foamAmt = 0.4; W.waveAmp = 0.05;
-    break;
-  }
-  case 'suwa': { /* 湖畔の町と山 */
-    var fnS = gentleFn(21, ctx.seed, 0.010);
-    addMainRidge(ctx, fnS, { maxH: 23, z: LAND_Z - 26, depth: 90 });
-    addSideRidges(ctx, gentleFn(18, ctx.seed + 2, 0.013), { maxH: 20, z: -64 });
-    shoreStrip(ctx, C(0x9aa08e), LAND_Z - 8, 30, 380);
-    ctx.scene.add(buildTown({ rng: rng, count: cnt(ctx, 130), x0: -135, x1: 135, z0: -66, z1: -86 }));
-    var litS = (ctx.tb === 'dusk' || ctx.tb === 'night') ? 0.5 : 0.05;
-    ctx.scene.add(buildCity({ rng: rng, count: cnt(ctx, 26),
-      xRanges: [[-90, -20], [20, 90]], z0: -76, z1: -92, hMin: 8, hMax: 17,
-      tex: buildingTex(litS, rng), warm: true }));
-    scatterTreesOnRidge(ctx.conifers, { frontZ: LAND_Z - 26, depth: 90, width: 330, heightFn: fnS,
-      count: cnt(ctx, 150), rng: rng, uMax: 0.5, scale: 1.05 });
-    /* 湖畔の並木 */
-    for (var i = 0; i < cnt(ctx, 34); i++) {
-      ctx.broad.push({ x: lerp(-120, 120, rng()), y: -0.2, z: -58.5 - rng() * 3,
-        s: 0.85 + rng() * 0.5, r: rng() * 6.28, t: rng() });
-    }
-    W.foamZ = LAND_Z + 4; W.foamAmt = 0.45; W.waveAmp = 0.05;
-    break;
-  }
-  case 'kamikochi': { /* 穂高風の岩峰と梓川の白い河原 */
-    var fnK = jaggedFn(44, ctx.seed);
-    var rockCols = { low: mixC(pal.mtn, C(0x4a5a52), 0.45), high: C(0x8b9296) };
-    addMainRidge(ctx, fnK, { maxH: 48, z: -118, depth: 95, snowLine: 30, rockAmt: 0.95,
-      low: rockCols.low, high: rockCols.high, lift: 0.6 });
-    addStreamBanks(ctx, 27, jaggedFn(36, ctx.seed + 4),
-      { maxH: 40, trees: 170, treeScale: 1.2, depth: 66, snowLine: 27, rockAmt: 0.9,
-        backFn: fnK });
-    /* 白い河原 */
-    [-1, 1].forEach(function (s) {
-      var bank = new T.Mesh(new T.PlaneGeometry(26, 215), lam(C(0xd9d5c9)));
-      bank.rotation.x = -Math.PI / 2;
-      bank.position.set(s * 21, 0.16, -72);
-      bank.receiveShadow = true;
-      ctx.scene.add(bank);
-    });
-    scatterRocks(ctx.rocks, { rng: rng, count: cnt(ctx, 110), x0: -30, x1: 30, z0: 4, z1: -125,
-      sMin: 0.35, sMax: 1.7, y: -0.15, moss: false });
-    /* 河童橋風の木橋 */
-    var bridge = new T.Group();
-    var wood = lam(C(0x7a5a3d));
-    for (var i = 0; i < 13; i++) {
-      var bx = -16.5 + i * 2.75;
-      var by = 2.1 + Math.cos(bx / 16.5 * Math.PI / 2) * 1.15;
-      var plank = box(2.8, 0.28, 2.6, wood, bx, by, 0);
-      plank.rotation.z = Math.sin(bx / 16.5 * Math.PI / 2) * 0.16 * (bx < 0 ? 1 : -1);
-      bridge.add(plank);
-      if (i % 2 === 0) [-1.15, 1.15].forEach(function (dz) {
-        bridge.add(cyl(0.07, 0.07, 1.0, wood, bx, by + 0.55, dz, 6));
+    /* 前回シーンの後片付け（釣り場切替時のリーク防止） */
+    while (scene.children && scene.children.length) {
+      var old = scene.children[0];
+      scene.remove(old);
+      if (old.traverse) old.traverse(function (o) {
+        if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+        if (o.material) {
+          var ms = Array.isArray(o.material) ? o.material : [o.material];
+          ms.forEach(function (m) { if (m.map && m.map.dispose) m.map.dispose(); if (m.dispose) m.dispose(); });
+        }
       });
     }
-    [-1.15, 1.15].forEach(function (dz) {
-      for (var j = 0; j < 12; j++) {
-        var x0 = -16.5 + j * 2.75, x1 = x0 + 2.75;
-        var y0 = 3.15 + Math.cos(x0 / 16.5 * Math.PI / 2) * 1.15;
-        var y1 = 3.15 + Math.cos(x1 / 16.5 * Math.PI / 2) * 1.15;
-        bridge.add(tubeBetween(new T.Vector3(x0, y0, dz), new T.Vector3(x1, y1, dz), 0.06, wood));
+    scene.background = new THREE.Color(P.skyHorizon);
+    /* 霧は遠方のみ。近・中景と対岸の境界はぼかさない（白い霧帯を作らない）。
+       パノラマ／空／水面シェーダーは fog 無効で、境界はショアラインで確定させる。 */
+    var fogNear = weather === '霧' ? 55 : weather === '雨' ? 70 : 95;
+    var fogFar = weather === '霧' ? 185 : 270;
+    scene.fog = new THREE.Fog(P.fog, fogNear, fogFar);
+
+    var state = { THREE: THREE, spot: spot, mode: mode, isStream: isStream, isBoat: isBoat,
+      bend: 0.04, drag: 0, rodBaseZ: 0.34, rodBaseX: -1.0, lastT: 0, floatBase: null };
+    cur = state;
+
+    /* ---------- 共通ヘルパー（このビルド専用） ---------- */
+    function std(color, rough, metal, extra) {
+      var o = { color: color, roughness: rough == null ? 0.85 : rough, metalness: metal || 0 };
+      if (extra) for (var e in extra) o[e] = extra[e];
+      return new THREE.MeshStandardMaterial(o);
+    }
+    function basic(color, extra) {
+      var o = { color: color }; if (extra) for (var e in extra) o[e] = extra[e];
+      return new THREE.MeshBasicMaterial(o);
+    }
+    function mesh(parent, geo, mat, x, y, z, rx, ry, rz) {
+      var m = new THREE.Mesh(geo, mat);
+      m.position.set(x || 0, y || 0, z || 0);
+      if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
+      parent.add(m); return m;
+    }
+    function box(parent, w, h, d, mat, x, y, z, rx, ry, rz) {
+      return mesh(parent, new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
+    }
+    function cyl(parent, r1, r2, h, mat, x, y, z, rx, ry, rz, seg) {
+      return mesh(parent, new THREE.CylinderGeometry(r1, r2, h, seg || 12), mat, x, y, z, rx, ry, rz);
+    }
+    var UP = new THREE.Vector3(0, 1, 0);
+    function tube(parent, ax, ay, az, bx, by, bz, r, mat, seg) {
+      var a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz);
+      var d = new THREE.Vector3(bx - ax, by - ay, bz - az);
+      var len = d.length() || 0.001;
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg || 8), mat);
+      m.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+      if (m.quaternion && m.quaternion.setFromUnitVectors) m.quaternion.setFromUnitVectors(UP, d.normalize());
+      parent.add(m); return m;
+    }
+    /* プロシージャル canvas テクスチャ（木目・FRP・砂利）。document が無い環境では色のみ。 */
+    function canvasTex(w, h, draw, repX, repY) {
+      if (typeof document === 'undefined' || !document.createElement) return null;
+      try {
+        var c = document.createElement('canvas'); c.width = w; c.height = h;
+        draw(c.getContext('2d'), w, h);
+        var t = new THREE.CanvasTexture(c);
+        if (THREE.RepeatWrapping != null) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; }
+        t.repeat.set(repX || 1, repY || 1); t.anisotropy = Q.aniso;
+        return t;
+      } catch (e) { return null; }
+    }
+    var woodTex = canvasTex(256, 256, function (g, w, h) {
+      g.fillStyle = '#8a6a48'; g.fillRect(0, 0, w, h);
+      for (var i = 0; i < 90; i++) {
+        g.strokeStyle = 'rgba(' + (60 + rng() * 60 | 0) + ',' + (40 + rng() * 40 | 0) + ',22,' + (0.12 + rng() * 0.25) + ')';
+        g.lineWidth = 1 + rng() * 2.4; g.beginPath();
+        var y = rng() * h; g.moveTo(0, y);
+        g.bezierCurveTo(w * 0.3, y + (rng() - 0.5) * 9, w * 0.7, y + (rng() - 0.5) * 9, w, y + (rng() - 0.5) * 6); g.stroke();
       }
-    });
-    [-11, 11].forEach(function (x) { bridge.add(box(1.4, 2.6, 2.2, lam(C(0x8b9296)), x, 0.9, 0)); });
-    bridge.position.set(0, 0, -50);
-    ctx.scene.add(bridge);
-    W.flow = 0.85; W.waveAmp = 0.04; W.foamAmt = 0;
-    break;
-  }
-  case 'setouchi': { /* 多島海と大きな橋 */
-    var fnFar = gentleFn(15, ctx.seed, 0.008);
-    addMainRidge(ctx, fnFar, { maxH: 17, z: -168, depth: 80, lift: 0.55 });
-    var islands = [
-      [-88, -92, 34, 13], [-38, -118, 42, 16], [58, -104, 38, 14],
-      [112, -84, 30, 11], [6, -142, 48, 17], [-128, -128, 40, 14], [140, -130, 44, 15]
-    ];
-    islands.forEach(function (it) {
-      ctx.scene.add(makeIsland(it[2], it[3], it[0], it[1], pal));
-      scatterTreesOnDome(ctx.conifers, it[0], it[1], it[2], it[3], cnt(ctx, 34), rng, 1.0);
-    });
-    ctx.scene.add(buildBridge({ span: 330, deckY: 17, z: -112, towerH: 44, color: 0xe4e9ec }));
-    /* 小さな漁船 */
-    var fb = new T.Group();
-    fb.add(box(2.2, 0.9, 7, pho(0xf0f2f4, { shininess: 45 }), 0, 0.3, 0));
-    fb.add(box(1.7, 1.1, 2.2, pho(0x3a6db8, { shininess: 45 }), 0, 1.25, 1.2));
-    fb.position.set(24, 0, -46); fb.rotation.y = -0.7;
-    ctx.scene.add(fb);
-    ctx.mooredBoat = fb;
-    W.foamZ = -999; W.foamAmt = 0; W.waveAmp = 0.09; W.whitecap = 0.14;
-    break;
-  }
-  case 'shimanto': { /* 沈下橋と緑の山に挟まれた川 */
-    var fnSh = gentleFn(22, ctx.seed, 0.012);
-    addStreamBanks(ctx, 17, fnSh, { maxH: 24, trees: 210, broad: true, treeScale: 1.2, depth: 64 });
-    scatterRocks(ctx.rocks, { rng: rng, count: cnt(ctx, 46), x0: -16, x1: 16, z0: 2, z1: -110,
-      sMin: 0.5, sMax: 2.0, y: -0.4, moss: true });
-    /* 沈下橋: 欄干なし・低いコンクリート橋 */
-    var sb = new T.Group();
-    var conc = lam(C(0xb9bcba));
-    sb.add(box(52, 0.55, 3.4, conc, 0, 1.75, 0));
-    [-19, -9.5, 0, 9.5, 19].forEach(function (x) {
-      sb.add(box(1.5, 2.4, 2.6, conc, x, 0.55, 0));
-    });
-    sb.position.set(0, 0, -54);
-    ctx.scene.add(sb);
-    W.flow = 0.55; W.waveAmp = 0.04; W.foamAmt = 0;
-    break;
-  }
-  case 'kerama': { /* 白砂とヤシとサンゴ礁の浅瀬 */
-    var sand = C(0xf2e8ce);
-    var isle = makeIsland(30, 6.5, 44, -74, pal, { sandColor: sand, color: mixC(pal.mtn, C(0x3f8a5a), 0.4) });
-    ctx.scene.add(isle);
-    var spit = makeIsland(20, 2.6, -52, -92, pal, { sandColor: sand, color: mixC(pal.mtn, C(0x3f8a5a), 0.4) });
-    ctx.scene.add(spit);
-    var far = makeIsland(46, 15, -30, -168, pal, { sand: false });
-    ctx.scene.add(far);
-    scatterTreesOnDome(ctx.broad, -30, -168, 46, 15, cnt(ctx, 40), rng, 1.1);
-    /* ヤシ */
-    var palmSpots = [[30, -58], [38, -52], [52, -60], [58, -70], [24, -66], [-44, -80], [-58, -84]];
-    palmSpots.forEach(function (p) {
-      var palm = buildPalm(rng, pal);
-      palm.position.set(p[0], 0.4, p[1]);
-      palm.scale.setScalar(1.15 + rng() * 0.5);
-      palm.traverse(function (m) { if (m.isMesh) m.castShadow = ctx.q.shadow > 0; });
-      ctx.scene.add(palm);
-    });
-    /* サンゴ礁の浅瀬パッチ（水面すれすれの礁原＋泡リング） */
-    for (var i = 0; i < cnt(ctx, 26); i++) {
-      var rx = lerp(-55, 55, rng()), rz = lerp(-18, -72, rng());
-      if (Math.abs(rx) < 7 && rz > -30) continue;
-      var rr = 2.2 + rng() * 4.5;
-      var reef = new T.Mesh(new T.CircleGeometry(rr, 18),
-        lam(mixC(C(0x8a7a5a), C(0x4a9a8a), rng())));
-      reef.rotation.x = -Math.PI / 2;
-      reef.position.set(rx, 0.045, rz);
-      reef.scale.y = 0.65;
-      ctx.scene.add(reef);
-      var ring = new T.Mesh(new T.RingGeometry(rr * 0.96, rr * 1.14, 22),
-        new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false }));
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(rx, 0.06, rz);
-      ring.scale.y = 0.65;
-      ctx.scene.add(ring);
-    }
-    W.foamZ = -52; W.foamAmt = 0.5; W.shallow = 0.95; W.waveAmp = 0.08; W.whitecap = 0.1;
-    break;
-  }
-  default: { /* 未知IDは汎用の湖畔 */
-    var fnD = gentleFn(22, ctx.seed, 0.011);
-    addMainRidge(ctx, fnD, { maxH: 24 });
-    addSideRidges(ctx, gentleFn(19, ctx.seed + 2, 0.013), { maxH: 21 });
-    scatterTreesOnRidge(ctx.conifers, { frontZ: LAND_Z, depth: 95, width: 330, heightFn: fnD,
-      count: cnt(ctx, 180), rng: rng, uMax: 0.5, scale: 1.1 });
-    W.foamZ = LAND_Z; W.foamAmt = 0.4;
-  }
-  }
-}
-
-/* ---------- 前景: 桟橋 / 船 / 渓流の岸 ---------- */
-function buildPier(ctx) {
-  var g = new T.Group();
-  var rng = ctx.rng, shadow = ctx.q.shadow > 0;
-  /* 板張りデッキ（1枚ずつ色を変える） */
-  var plankG = new T.BoxGeometry(7.8, 0.18, 0.60);
-  var n = 12;
-  var planks = new T.InstancedMesh(plankG, lam(C(0xffffff)), n);
-  var m = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), sc = new T.Vector3(1, 1, 1);
-  for (var i = 0; i < n; i++) {
-    v.set(0, 0.42, 8.4 - i * 0.68);
-    m.compose(v, q, sc);
-    planks.setMatrixAt(i, m);
-    planks.setColorAt(i, mixC(C(0x8a6a45), C(0xa8845c), rng()).multiplyScalar(0.88 + rng() * 0.24));
-  }
-  planks.instanceMatrix.needsUpdate = true;
-  if (planks.instanceColor) planks.instanceColor.needsUpdate = true;
-  planks.receiveShadow = true;
-  g.add(planks);
-  var beamMat = lam(C(0x6d5233));
-  [-3.7, 3.7].forEach(function (x) { g.add(box(0.35, 0.4, 8.4, beamMat, x, 0.18, 4.6)); });
-  g.add(box(7.8, 0.4, 0.35, beamMat, 0, 0.18, 0.95));
-  /* 杭（水面下は濡れて濃い色） */
-  var pileMat = lam(C(0x6d5233)), wetMat = lam(C(0x3d2f22));
-  [-3.5, 3.5].forEach(function (x) {
-    [7.6, 4.6, 1.6].forEach(function (z) {
-      g.add(cyl(0.17, 0.19, 1.5, pileMat, x, -0.25, z, 10));
-      g.add(cyl(0.185, 0.20, 0.9, wetMat, x, -0.85, z, 10));
-      var foam = new T.Mesh(new T.RingGeometry(0.24, 0.55, 16),
-        new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }));
-      foam.rotation.x = -Math.PI / 2; foam.position.set(x, 0.05, z);
-      g.add(foam);
-    });
-  });
-  /* ボラード＋ロープ */
-  var bolMat = pho(0x2e3438, { shininess: 50 });
-  [-3.15, 3.15].forEach(function (x) {
-    var b = cyl(0.15, 0.18, 0.6, bolMat, x, 0.8, 1.7, 12);
-    b.castShadow = shadow; g.add(b);
-    var cap = new T.Mesh(new T.SphereGeometry(0.21, 12, 8), bolMat);
-    cap.scale.y = 0.62; cap.position.set(x, 1.12, 1.7); cap.castShadow = shadow;
-    g.add(cap);
-    var rope = new T.Mesh(new T.TorusGeometry(0.20, 0.05, 8, 18), lam(C(0xc9b48a)));
-    rope.rotation.x = Math.PI / 2; rope.position.set(x, 0.92, 1.7);
-    g.add(rope);
-  });
-  /* タイヤフェンダー */
-  [-2.2, 2.2].forEach(function (x) {
-    var tire = new T.Mesh(new T.TorusGeometry(0.34, 0.13, 10, 20), lam(C(0x22262a)));
-    tire.position.set(x, 0.05, 0.82);
-    g.add(tire);
-  });
-  /* 街灯（夕夜は点灯） */
-  var lampMat = pho(0x3a4248, { shininess: 45 });
-  g.add(cyl(0.06, 0.08, 3.3, lampMat, -3.45, 2.1, 3.2, 8));
-  g.add(box(0.34, 0.16, 0.34, lampMat, -3.45, 3.82, 3.2));
-  var bulbMat = new T.MeshLambertMaterial({
-    color: 0xfff2cc, emissive: (ctx.tb === 'night' || ctx.tb === 'dusk') ? 0xffca7a : 0x000000
-  });
-  var bulb = new T.Mesh(new T.SphereGeometry(0.13, 10, 8), bulbMat);
-  bulb.position.set(-3.45, 3.68, 3.2);
-  g.add(bulb);
-  if (ctx.tb === 'night' || ctx.tb === 'dusk') {
-    var pl = new T.PointLight(0xffca7a, 0.85, 15);
-    pl.position.set(-3.45, 3.6, 3.2);
-    g.add(pl);
-  }
-  /* 木箱・バケツ */
-  var crate = box(0.85, 0.6, 0.85, lam(C(0x9a7a50)), -2.9, 0.81, 5.6);
-  crate.castShadow = shadow; crate.rotation.y = 0.3; g.add(crate);
-  var crate2 = box(0.7, 0.5, 0.7, lam(C(0x8a6a45)), -2.85, 1.36, 5.55);
-  crate2.castShadow = shadow; crate2.rotation.y = -0.15; g.add(crate2);
-  var bucket = cyl(0.30, 0.24, 0.5, pho(0x3a6db8, { shininess: 55 }), 2.95, 0.76, 3.4, 14);
-  bucket.castShadow = shadow; g.add(bucket);
-  ctx.scene.add(g);
-  return g;
-}
-function buildBoat(ctx) {
-  var g = new T.Group();
-  var shadow = ctx.q.shadow > 0;
-  var tex = deckTex();
-  if (tex) tex.repeat.set(4, 4);
-  var deckMat = tex ? lam(C(0xffffff), { map: tex }) : lam(C(0xe9edee));
-  var deck = box(7.4, 0.28, 7.8, deckMat, 0, 0.42, 4.9);
-  deck.receiveShadow = true;
-  g.add(deck);
-  /* ガンネル（縁） */
-  var gunMat = pho(0xf2f5f6, { shininess: 70 });
-  g.add(box(7.4, 0.42, 0.35, gunMat, 0, 0.72, 1.15));
-  [-3.55, 3.55].forEach(function (x) { g.add(box(0.35, 0.42, 7.8, gunMat, x, 0.72, 4.9)); });
-  /* 船体（水面へ斜めに落ちる） */
-  var hullMat = pho(0xdfe6ea, { shininess: 80 });
-  var stripeMat = pho(0x2a6da8, { shininess: 70 });
-  var bowHull = box(7.0, 1.5, 0.3, hullMat, 0, -0.25, 0.75);
-  bowHull.rotation.x = 0.42; g.add(bowHull);
-  var stripe = box(7.05, 0.34, 0.32, stripeMat, 0, 0.28, 0.98);
-  stripe.rotation.x = 0.42; g.add(stripe);
-  [-1, 1].forEach(function (s) {
-    var side = box(0.3, 1.5, 7.6, hullMat, s * 3.45, -0.25, 4.9);
-    side.rotation.z = -s * 0.30; g.add(side);
-  });
-  /* ステンレスの手すり */
-  var railMat = pho(0xc8d2d8, { shininess: 110 });
-  var post = function (x, z) { g.add(cyl(0.045, 0.045, 0.85, railMat, x, 1.32, z, 8)); };
-  [-3.3, -1.65, 0, 1.65, 3.3].forEach(function (x) { post(x, 1.35); });
-  [2.8, 4.4, 6.0].forEach(function (z) { post(-3.35, z); post(3.35, z); });
-  var railF = cyl(0.05, 0.05, 6.8, railMat, 0, 1.76, 1.35, 8);
-  railF.rotation.z = Math.PI / 2; g.add(railF);
-  var railF2 = cyl(0.035, 0.035, 6.8, railMat, 0, 1.36, 1.35, 8);
-  railF2.rotation.z = Math.PI / 2; g.add(railF2);
-  [-3.35, 3.35].forEach(function (x) {
-    var r = cyl(0.05, 0.05, 5.2, railMat, x, 1.76, 3.9, 8);
-    r.rotation.x = Math.PI / 2; g.add(r);
-  });
-  /* クーラーボックス・バケツ・竿立て・クリート */
-  var cooler = box(1.15, 0.72, 0.72, pho(0xf4f6f8, { shininess: 60 }), -2.75, 0.92, 4.6);
-  cooler.castShadow = shadow; g.add(cooler);
-  g.add(box(1.2, 0.14, 0.77, pho(0x3a6db8, { shininess: 60 }), -2.75, 1.34, 4.6));
-  var bucket = cyl(0.30, 0.24, 0.5, pho(0xd84a3a, { shininess: 55 }), 2.95, 0.81, 3.6, 14);
-  bucket.castShadow = shadow; g.add(bucket);
-  var holder = cyl(0.09, 0.09, 0.85, railMat, 3.25, 1.05, 2.2, 10);
-  holder.rotation.z = -0.35; g.add(holder);
-  [-2.6, 2.6].forEach(function (x) {
-    g.add(box(0.5, 0.09, 0.14, railMat, x, 0.97, 1.2));
-  });
-  /* 舷側の泡（航跡風） */
-  var wakeMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false });
-  var wake = new T.Mesh(new T.PlaneGeometry(8.6, 3.2), wakeMat);
-  wake.rotation.x = -Math.PI / 2;
-  wake.position.set(0, 0.06, -0.4);
-  g.add(wake);
-  ctx.state.wakeMat = wakeMat;
-  ctx.scene.add(g);
-  return g;
-}
-function buildBank(ctx) {
-  var g = new T.Group();
-  var gravel = new T.Mesh(new T.PlaneGeometry(17, 10), lam(C(0xb5ab96)));
-  gravel.rotation.x = -Math.PI / 2 + 0.03;
-  gravel.position.set(0, 0.30, 5.2);
-  gravel.receiveShadow = true;
-  g.add(gravel);
-  var flat = new T.Mesh(new T.IcosahedronGeometry(1.6, 1),
-    pho(C(0x7d838a), { flatShading: true, shininess: 8 }));
-  flat.scale.set(1.5, 0.42, 1.1);
-  flat.position.set(2.6, 0.28, 4.4);
-  flat.castShadow = ctx.q.shadow > 0;
-  flat.receiveShadow = true;
-  g.add(flat);
-  scatterRocks(ctx.rocks, { rng: ctx.rng, count: cnt(ctx, 26), x0: -8, x1: 8, z0: 0.6, z1: 8.6,
-    sMin: 0.3, sMax: 1.1, y: 0.18, moss: true });
-  /* 草むら */
-  var grassG = new T.ConeGeometry(0.30, 0.85, 6); grassG.translate(0, 0.4, 0);
-  var gn = cnt(ctx, 70);
-  var grass = new T.InstancedMesh(grassG, lam(C(0xffffff)), gn);
-  var m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(),
-      v = new T.Vector3(), sc = new T.Vector3();
-  for (var i = 0; i < gn; i++) {
-    var s = ctx.rng() < 0.5 ? -1 : 1;
-    v.set(s * (3.6 + ctx.rng() * 5), 0.22, lerp(0.5, 8.5, ctx.rng()));
-    e.set((ctx.rng() - 0.5) * 0.4, ctx.rng() * 6.28, (ctx.rng() - 0.5) * 0.4);
-    q.setFromEuler(e);
-    var gs = 0.7 + ctx.rng() * 1.1;
-    sc.set(gs, gs, gs);
-    m.compose(v, q, sc);
-    grass.setMatrixAt(i, m);
-    grass.setColorAt(i, mixC(C(0x3e7a34), C(0x8ab84e), ctx.rng()));
-  }
-  grass.instanceMatrix.needsUpdate = true;
-  if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
-  g.add(grass);
-  ctx.scene.add(g);
-  return g;
-}
-
-/* ---------- 竿とリール（右下前景・装備ランクで色/太さ変化） ---------- */
-var ROD_COLORS = [0x7a3b2e, 0x6e3a30, 0x54423a, 0x2e4a66, 0x243447,
-                  0x1d2b3a, 0x14181d, 0x101216, 0x1a1214, 0x200d10];
-function buildRod(ctx) {
-  var rank = ctx.gearRank, reelRank = ctx.reelRank;
-  var stream = ctx.spot.type === 'stream';
-  var thick = (0.78 + rank * 0.075) * (stream ? 0.68 : 1);
-  var L = (5.3 + rank * 0.10) * (stream ? 1.08 : 1);
-  var blankMat = pho(ROD_COLORS[rank], { shininess: 85 });
-  var accentMat = pho(rank >= 8 ? 0xc73e1d : (rank >= 6 ? 0xd4af37 : 0x9aa4ac), { shininess: 95 });
-  var gripMat = lam(rank >= 5 ? C(0x1c1f24) : C(0xc9a06a)); /* EVA / コルク */
-  var shadow = ctx.q.shadow > 0;
-
-  var group = new T.Group();          /* 位置（グリップ） */
-  group.position.set(1.8, 0.55, 5.15);
-  var tilt = new T.Group();           /* 姿勢（updateで回す） */
-  group.add(tilt);
-
-  function segment(len, r0, r1) {
-    var g = new T.Group();
-    var blank = cyl(r1, r0, len, blankMat, 0, len / 2, 0, 10);
-    blank.castShadow = shadow;
-    g.add(blank);
-    return g;
-  }
-  function guide(parent, y, r) {
-    var ring = new T.Mesh(new T.TorusGeometry(r, 0.016, 6, 14), accentMat);
-    ring.position.set(0, y, r * 0.9);
-    parent.add(ring);
-    parent.add(box(0.03, 0.05, r * 0.9, accentMat, 0, y, r * 0.45));
-  }
-  var l1 = L * 0.44, l2 = L * 0.33, l3 = L * 0.27;
-  var seg1 = segment(l1, 0.075 * thick, 0.052 * thick);
-  tilt.add(seg1);
-  /* グリップ・リールシート */
-  var grip = cyl(0.085 * thick + 0.02, 0.095 * thick + 0.02, 1.25, gripMat, 0, 0.42, 0, 12);
-  grip.castShadow = shadow;
-  seg1.add(grip);
-  seg1.add(cyl(0.095 * thick + 0.015, 0.095 * thick + 0.015, 0.34, accentMat, 0, 1.12, 0, 12));
-  /* 装飾スレッド巻き */
-  [1.38, 1.5].forEach(function (y) {
-    seg1.add(cyl(0.058 * thick + 0.008, 0.058 * thick + 0.008, 0.07, accentMat, 0, y, 0, 10));
-  });
-  guide(seg1, l1 * 0.72, 0.14);
-  guide(seg1, l1 * 0.97, 0.11);
-
-  var seg2 = segment(l2, 0.050 * thick, 0.034 * thick);
-  seg2.position.y = l1;
-  seg1.add(seg2);
-  guide(seg2, l2 * 0.45, 0.09);
-  guide(seg2, l2 * 0.95, 0.075);
-
-  var seg3 = segment(l3, 0.032 * thick, 0.011 * thick);
-  seg3.position.y = l2;
-  seg2.add(seg3);
-  guide(seg3, l3 * 0.5, 0.06);
-  var tip = new T.Object3D();
-  tip.position.y = l3;
-  seg3.add(tip);
-  var tipTop = new T.Mesh(new T.SphereGeometry(0.035, 8, 6),
-    new T.MeshBasicMaterial({ color: 0xff5a3a }));
-  tipTop.position.y = l3;
-  seg3.add(tipTop);
-
-  /* リール（ランクで色・大きさ） */
-  var reel = new T.Group();
-  reel.position.set(0, 1.02, 0.30);
-  var reelScale = 0.9 + reelRank * 0.045;
-  reel.scale.setScalar(reelScale);
-  var bodyMat = pho(reelRank >= 7 ? 0x1c1f24 : (reelRank >= 4 ? 0x8a94a0 : 0xb8c0c8), { shininess: 100 });
-  var spoolMat = pho(reelRank >= 6 ? 0xd4af37 : 0xd8dee2, { shininess: 110 });
-  var foot = box(0.07, 0.30, 0.16, bodyMat, 0, 0.10, -0.13);
-  reel.add(foot);
-  var body = cyl(0.20, 0.23, 0.20, bodyMat, 0, -0.12, 0, 18);
-  body.rotation.x = Math.PI / 2;
-  body.castShadow = shadow;
-  reel.add(body);
-  var spool = cyl(0.165, 0.165, 0.13, spoolMat, 0, -0.12, 0.15, 20);
-  spool.rotation.x = Math.PI / 2;
-  reel.add(spool);
-  var lineWrap = cyl(0.145, 0.145, 0.09, lam(C(0xe8f2e2)), 0, -0.12, 0.15, 18);
-  lineWrap.rotation.x = Math.PI / 2;
-  reel.add(lineWrap);
-  var bail = new T.Mesh(new T.TorusGeometry(0.21, 0.018, 6, 22, Math.PI * 1.25), spoolMat);
-  bail.position.set(0, -0.12, 0.20);
-  bail.rotation.z = 0.5;
-  reel.add(bail);
-  var handle = new T.Group();
-  handle.position.set(0.24, -0.12, 0);
-  var arm = box(0.05, 0.34, 0.05, bodyMat, 0, -0.15, 0);
-  handle.add(arm);
-  var knob = cyl(0.055, 0.055, 0.16, gripMat, 0, -0.33, 0.05, 10);
-  knob.rotation.x = Math.PI / 2;
-  handle.add(knob);
-  reel.add(handle);
-  seg1.add(reel);
-
-  ctx.scene.add(group);
-
-  /* 糸とウキ */
-  var lineGeo = new T.BufferGeometry();
-  var linePos = new Float32Array(22 * 3);
-  lineGeo.setAttribute('position', new T.BufferAttribute(linePos, 3));
-  var line = new T.Line(lineGeo, new T.LineBasicMaterial({
-    color: 0xf2f6ee, transparent: true, opacity: 0.75
-  }));
-  line.frustumCulled = false;
-  ctx.scene.add(line);
-  var bobber = new T.Group();
-  var bobTop = new T.Mesh(new T.SphereGeometry(0.14, 12, 8), pho(0xe84a3a, { shininess: 70 }));
-  bobTop.scale.y = 0.75; bobTop.position.y = 0.05;
-  bobber.add(bobTop);
-  var bobBot = new T.Mesh(new T.SphereGeometry(0.14, 12, 8), pho(0xf4f6f8, { shininess: 70 }));
-  bobBot.scale.y = 0.75; bobBot.position.y = -0.06;
-  bobber.add(bobBot);
-  bobber.add(cyl(0.02, 0.02, 0.34, pho(0xf2c14e, { shininess: 60 }), 0, 0.26, 0, 6));
-  var bobFoam = new T.Mesh(new T.RingGeometry(0.22, 0.5, 18),
-    new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false }));
-  bobFoam.rotation.x = -Math.PI / 2; bobFoam.position.y = 0.03;
-  bobber.add(bobFoam);
-  bobber.visible = false;
-  ctx.scene.add(bobber);
-
-  return { group: group, tilt: tilt, seg2: seg2, seg3: seg3, tip: tip,
-           handle: handle, line: line, linePos: linePos, bobber: bobber };
-}
-
-/* ---------- 雲・鳥・霧・雨 ---------- */
-function buildSkyExtras(ctx) {
-  var pal = ctx.pal, rng = ctx.rng, st = ctx.state;
-  /* 雲 */
-  var cloudN = ctx.q.clouds + (ctx.wx === 'cloudy' || ctx.wx === 'rain' ? 3 : 0);
-  var cloudMat = new T.MeshLambertMaterial({
-    color: pal.cloud, transparent: true, opacity: pal.cloudOp,
-    emissive: pal.cloud.clone().multiplyScalar(0.38), depthWrite: false
-  });
-  var puffGeo = new T.SphereGeometry(1, 12, 9);
-  for (var i = 0; i < cloudN; i++) {
-    var cloud = new T.Group();
-    var puffs = 4 + Math.floor(rng() * 4);
-    for (var j = 0; j < puffs; j++) {
-      var p = new T.Mesh(puffGeo, cloudMat);
-      p.position.set((j - puffs / 2) * (2.6 + rng() * 2), (rng() - 0.5) * 1.6, (rng() - 0.5) * 3.5);
-      var s = 2.6 + rng() * 3.4;
-      p.scale.set(s * 1.5, s * 0.52, s);
-      cloud.add(p);
-    }
-    var baseY = ctx.wx === 'cloudy' || ctx.wx === 'rain' ? 30 + rng() * 16 : 40 + rng() * 30;
-    cloud.position.set(lerp(-190, 190, rng()), baseY, lerp(-95, -235, rng()));
-    cloud.scale.setScalar(1.5 + rng() * 1.6);
-    ctx.scene.add(cloud);
-    st.clouds.push({ g: cloud, speed: 0.55 + rng() * 0.9 });
-  }
-  /* 鳥（夜・雨は出ない） */
-  if (ctx.tb !== 'night' && ctx.wx !== 'rain') {
-    var seaBird = ['tokyo', 'setouchi', 'kerama', 'ooma'].indexOf(ctx.spot.id) >= 0 || ctx.mode === 'offshore';
-    var birdMat = new T.MeshBasicMaterial({
-      color: seaBird ? 0xeef3f6 : 0x33404d, side: T.DoubleSide
-    });
-    var wingGeo = new T.PlaneGeometry(1.7, 0.48);
-    wingGeo.translate(0.85, 0, 0);
-    for (var b = 0; b < ctx.q.birds; b++) {
-      var bird = new T.Group();
-      var wl = new T.Mesh(wingGeo, birdMat);
-      var wr = new T.Mesh(wingGeo, birdMat);
-      wr.rotation.y = Math.PI;
-      var body = new T.Mesh(new T.ConeGeometry(0.16, 0.9, 6), birdMat);
-      body.rotation.x = Math.PI / 2;
-      bird.add(wl); bird.add(wr); bird.add(body);
-      ctx.scene.add(bird);
-      st.birds.push({
-        g: bird, wl: wl, wr: wr,
-        cx: lerp(-55, 55, rng()), cy: 17 + rng() * 15, cz: lerp(-45, -105, rng()),
-        r: 16 + rng() * 26, speed: (0.05 + rng() * 0.05) * (rng() < 0.5 ? 1 : -1),
-        off: rng() * Math.PI * 2, flap: 5.5 + rng() * 2.5
-      });
-    }
-  }
-  /* 霧の帯 */
-  var mistN = (ctx.mistCount || 0) + (ctx.wx === 'fog' ? 6 : 0) +
-    (ctx.tb === 'dawn' && ctx.spot.type === 'lake' ? 3 : 0);
-  if (mistN > 0) {
-    var mTex = mistTex();
-    for (var mi = 0; mi < mistN; mi++) {
-      var mm = new T.Mesh(new T.PlaneGeometry(95, 13), new T.MeshBasicMaterial({
-        color: 0xffffff, transparent: true, opacity: 0.16 + rng() * 0.20,
-        map: mTex || null, depthWrite: false
-      }));
-      mm.position.set(lerp(-80, 80, rng()), 3.5 + rng() * 5.5, lerp(-38, -105, rng()));
-      ctx.scene.add(mm);
-      st.mists.push({ g: mm, speed: 0.35 + rng() * 0.6 });
-    }
-  }
-  /* 雨 */
-  if (ctx.wx === 'rain') {
-    var n = ctx.q.rain;
-    var pos = new Float32Array(n * 3), base = new Float32Array(n * 3);
-    for (var ri = 0; ri < n; ri++) {
-      base[ri * 3] = lerp(-28, 28, rng());
-      base[ri * 3 + 1] = rng() * 26;
-      base[ri * 3 + 2] = lerp(-45, 10, rng());
-    }
-    pos.set(base);
-    var geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-    var rain = new T.Points(geo, new T.PointsMaterial({
-      color: 0xcfe4f2, size: 0.13, transparent: true, opacity: 0.55, depthWrite: false
-    }));
-    rain.frustumCulled = false;
-    ctx.scene.add(rain);
-    st.rain = { points: rain, base: base, pos: pos };
-  }
-}
-
-/* ---------- 本体 ---------- */
-function disposeScene(scene) {
-  while (scene.children.length) {
-    var child = scene.children[0];
-    scene.remove(child);
-    child.traverse(function (m) {
-      if (m.geometry) m.geometry.dispose();
-      if (m.material) {
-        var mats = Array.isArray(m.material) ? m.material : [m.material];
-        mats.forEach(function (mat) {
-          if (mat.map) mat.map.dispose();
-          mat.dispose();
-        });
+      for (var j = 0; j < 7; j++) { g.fillStyle = 'rgba(52,34,16,.5)'; g.beginPath(); g.ellipse(rng() * w, rng() * h, 3 + rng() * 5, 2 + rng() * 3, 0, 0, 7); g.fill(); }
+    }, 1, 3);
+    var deckTex = canvasTex(256, 256, function (g, w, h) {
+      g.fillStyle = '#cfd6d8'; g.fillRect(0, 0, w, h);
+      for (var i = 0; i < 2600; i++) {
+        g.fillStyle = rng() < 0.5 ? 'rgba(120,135,140,.35)' : 'rgba(240,245,246,.5)';
+        g.fillRect(rng() * w, rng() * h, 1.6, 1.6);
       }
-    });
-  }
-}
-var STREAM_W = { oirase: 30, kamikochi: 32, shimanto: 42 };
-function buildScene3D(scene, spot, mode, THREE, opts) {
-  T = THREE || global.THREE;
-  if (!T || !scene || !spot) return null;
-  opts = opts || {};
-  mode = mode || 'pier';
-  var tb = normTime(opts.timeBand != null ? opts.timeBand : spot.timeBand);
-  var wx = normWeather(opts.weather != null ? opts.weather : spot.weather);
-  var quality = normQuality(opts.quality != null ? opts.quality : spot.quality);
-  var q = QCONF[quality];
-  var gr = opts.gearRank != null ? opts.gearRank : (spot.gearRank != null ? spot.gearRank : 0);
-  var gearRank = clamp(Math.round(typeof gr === 'object' ? (gr.rod || 0) : gr), 0, 9);
-  var reelRank = clamp(Math.round(typeof gr === 'object' && gr.reel != null ? gr.reel : gearRank), 0, 9);
-  var offshore = mode === 'offshore' || spot.id === 'ooma';
-  var pal = makePalette(spot, tb, wx);
-  var seed = hashStr(spot.id || 'spot') % 1000;
+      g.strokeStyle = 'rgba(105,120,126,.55)'; g.lineWidth = 2;
+      for (var y = 0; y <= h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    }, 3, 3);
+    var gravelTex = canvasTex(256, 256, function (g, w, h) {
+      g.fillStyle = '#9a8f7c'; g.fillRect(0, 0, w, h);
+      for (var i = 0; i < 1500; i++) {
+        var s = 2 + rng() * 7, v = 105 + rng() * 95 | 0;
+        g.fillStyle = 'rgb(' + v + ',' + (v - 8) + ',' + (v - 26) + ')';
+        g.beginPath(); g.ellipse(rng() * w, rng() * h, s, s * 0.72, rng() * 3, 0, 7); g.fill();
+      }
+    }, 5, 5);
 
-  disposeScene(scene);
-  scene.background = pal.horizon.clone();
-  scene.fog = new T.Fog(pal.fog.getHex(), pal.fogNear, pal.fogFar);
-
-  var state = { fallsTex: [], clouds: [], birds: [], mists: [], rain: null, wakeMat: null };
-  var ctx = {
-    scene: scene, spot: spot, mode: mode, pal: pal, q: q, tb: tb, wx: wx,
-    seed: seed, rng: mulberry32(hashStr(spot.id || 'spot')),
-    gearRank: gearRank, reelRank: reelRank, state: state,
-    conifers: [], broad: [], rocks: [], mistCount: 0, mooredBoat: null,
-    water: {
-      foamZ: LAND_Z, foamAmt: 0.4, shallow: 0, flow: 0,
-      whitecap: offshore ? 0.5 : (spot.type === 'sea' ? 0.16 : 0.04),
-      waveAmp: offshore ? 0.17 : (spot.type === 'sea' ? 0.11 : (spot.type === 'stream' ? 0.04 : 0.055))
+    /* ---------- 光 ---------- */
+    var hemi = new THREE.HemisphereLight(P.hemiSky, P.hemiGround, P.hemiI);
+    scene.add(hemi);
+    var sun = new THREE.DirectionalLight(P.sunColor, P.sunI);
+    sun.position.set(P.sunDir[0] * 60, Math.max(9, P.sunDir[1] * 60), P.sunDir[2] * 60 + 6);
+    if (Q.shadow) {
+      sun.castShadow = true;
+      if (sun.shadow) {
+        sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
+        var sc = sun.shadow.camera;
+        if (sc) { sc.left = -13; sc.right = 13; sc.top = 13; sc.bottom = -7; sc.near = 4; sc.far = 130; if (sc.updateProjectionMatrix) sc.updateProjectionMatrix(); }
+        sun.shadow.bias = -0.0006;
+      }
     }
-  };
+    scene.add(sun);
+    if (sun.target) { sun.target.position.set(0, 0, -3); scene.add(sun.target); }
+    var lamp = new THREE.PointLight(0xffb45e, P.lamp, 13, 1.8);
+    lamp.position.set(-1.35, 2.1, 3.4); scene.add(lamp); state.lamp = lamp; state.lampBase = P.lamp;
 
-  /* 空ドーム */
-  var skyMat = new T.ShaderMaterial({
-    vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
-    uniforms: {
-      uZenith: { value: pal.zenith }, uHorizon: { value: pal.horizon },
-      uSunColor: { value: pal.sun }, uSunDir: { value: pal.sunDir },
-      uSunI: { value: wx === 'sunny' ? 1 : 0.35 }, uNight: { value: pal.night },
+    /* ---------- 空ドーム（グラデーション＋太陽グロー＋星＋薄雲） ---------- */
+    var skyUniforms = {
+      uTop: { value: new THREE.Color(P.skyTop) },
+      uHorizon: { value: new THREE.Color(P.skyHorizon) },
+      uSunDir: { value: new THREE.Vector3(P.sunDir[0], P.sunDir[1], P.sunDir[2]).normalize() },
+      uSunColor: { value: new THREE.Color(P.sunColor) },
+      uNight: { value: P.night },
+      uCloud: { value: weather === '晴れ' ? 0.35 : weather === '霧' ? 0.15 : 0.85 },
       uTime: { value: 0 }
-    },
-    side: T.BackSide, depthWrite: false, fog: false
-  });
-  var sky = new T.Mesh(new T.SphereGeometry(380, 28, 16), skyMat);
-  sky.position.set(0, 0, -60);
-  scene.add(sky);
+    };
+    state.skyUniforms = skyUniforms;
+    var sky = new THREE.Mesh(
+      new THREE.SphereGeometry(390, 32, 18),
+      new THREE.ShaderMaterial({
+        uniforms: skyUniforms, side: THREE.BackSide, depthWrite: false, fog: false,
+        vertexShader: [
+          'varying vec3 vDir;',
+          'void main(){ vDir = normalize(position);',
+          '  vec4 mv = modelViewMatrix * vec4(position,1.0);',
+          '  gl_Position = projectionMatrix * mv; }'
+        ].join('\n'),
+        fragmentShader: [
+          'uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunDir;',
+          'uniform vec3 uSunColor; uniform float uNight; uniform float uCloud; uniform float uTime;',
+          'varying vec3 vDir;',
+          'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }',
+          'float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);',
+          '  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }',
+          'void main(){',
+          '  vec3 d = normalize(vDir);',
+          '  float h = clamp(d.y, -0.08, 1.0);',
+          '  vec3 col = mix(uHorizon, uTop, pow(clamp(h,0.0,1.0), 0.52));',
+          '  float sd = max(dot(d, uSunDir), 0.0);',
+          '  col += uSunColor * (pow(sd, 350.0) * 1.15 + pow(sd, 24.0) * 0.28 + pow(sd, 4.0) * 0.10) * (1.0 - uNight * 0.55);',
+          '  if (uNight > 0.02 && d.y > 0.03) {',
+          '    vec2 sp = vec2(atan(d.x, -d.z) * 90.0, d.y * 160.0);',
+          '    float st = step(0.9975, hash(floor(sp))) * uNight * smoothstep(0.03, 0.25, d.y);',
+          '    col += vec3(0.9, 0.95, 1.0) * st * (0.55 + 0.45 * sin(uTime * 2.0 + hash(floor(sp)) * 40.0)); }',
+          '  if (d.y > 0.015) {',
+          '    vec2 cp = d.xz / (d.y + 0.22) * 1.35 + vec2(uTime * 0.006, 0.0);',
+          '    float cl = noise(cp) * 0.62 + noise(cp * 2.7) * 0.38;',
+          '    float cm = smoothstep(0.58, 0.86, cl) * uCloud * smoothstep(0.015, 0.16, d.y) * 0.5;',
+          '    vec3 cloudCol = mix(uHorizon, vec3(1.0), 0.55) * (1.0 - uNight * 0.82);',
+          '    col = mix(col, cloudCol, cm); }',
+          '  gl_FragColor = vec4(col, 1.0); }'
+        ].join('\n')
+      }));
+    sky.position.set(0, 0, -40); sky.renderOrder = -10; sky.frustumCulled = false;
+    scene.add(sky);
 
-  /* ライト */
-  var hemi = new T.HemisphereLight(pal.zenith.getHex(), pal.ground.getHex(), pal.hemiI);
-  scene.add(hemi);
-  var sun = new T.DirectionalLight(pal.sun.getHex(), pal.sunI);
-  sun.position.copy(pal.sunDir).multiplyScalar(85);
-  sun.target.position.set(0, 0, -18);
-  scene.add(sun); scene.add(sun.target);
-  if (q.shadow > 0) {
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(q.shadow, q.shadow);
-    sun.shadow.camera.left = -28; sun.shadow.camera.right = 28;
-    sun.shadow.camera.top = 28; sun.shadow.camera.bottom = -28;
-    sun.shadow.camera.near = 20; sun.shadow.camera.far = 220;
-    sun.shadow.bias = -0.0006;
-  }
+    /* ---------- 写真パノラマ遠景（湾曲プレーン） ---------- */
+    if (!isOffshore) {
+      var crop = PANO_CROP[spot.id] != null ? PANO_CROP[spot.id] : 0.42;
+      var panoW = 392, panoH = panoW * (1 - crop) / 2.027; // 画像 884x436 の実アスペクト
+      var panoGeo = new THREE.PlaneGeometry(panoW, panoH, 64, 1);
+      var pp = panoGeo.attributes.position;
+      for (var i = 0; i < pp.count; i++) {
+        var px = pp.getX(i);
+        pp.setZ(i, Math.pow(Math.abs(px) / (panoW / 2), 2) * 62); // 両端を手前へ湾曲
+      }
+      panoGeo.computeVertexNormals();
+      var panoMat = new THREE.MeshBasicMaterial({ color: P.pano, fog: false });
+      var pano = new THREE.Mesh(panoGeo, panoMat);
+      pano.position.set(0, panoH / 2 - 3.2, -158); // ショアラインを水面奥端へ
+      pano.renderOrder = -5; pano.frustumCulled = false;
+      scene.add(pano); state.pano = pano;
+      /* window.ASSETS の data URI を優先、無ければ実パス */
+      var key = 'assets/bg/' + spot.id + '.webp';
+      var src = (root.ASSETS && root.ASSETS[key]) || key;
+      try {
+        var loader = new THREE.TextureLoader();
+        loader.load(src, function (tex) {
+          tex.repeat.set(1, 1 - crop); tex.offset.set(0, crop);
+          if (THREE.ClampToEdgeWrapping != null) { tex.wrapS = THREE.ClampToEdgeWrapping; tex.wrapT = THREE.ClampToEdgeWrapping; }
+          tex.anisotropy = Q.aniso;
+          panoMat.map = tex; panoMat.needsUpdate = true;
+        }, undefined, function () { /* 読めなければティント色のまま（境界は尾根で隠す） */ });
+      } catch (e) { /* TextureLoader 不在環境でも構築は続ける */ }
 
-  /* 陸地（沖合便・大間はなし） */
-  if (!offshore) buildLand(ctx);
+      /* パノラマ手前の薄いシルエット尾根 2層。中央は谷状に開けて写真の主景を見せ、
+         両側でフレーミングする。プロファイルは正弦和で平滑化（尖らせない）。 */
+      var ridgeCols = [new THREE.Color(spot.mtn || 0x3d6b4f), new THREE.Color(spot.mtn || 0x3d6b4f)];
+      ridgeCols[0].multiplyScalar(0.72); ridgeCols[1].multiplyScalar(0.5);
+      if (opts.timeBand === '夜') { ridgeCols[0].multiplyScalar(0.45); ridgeCols[1].multiplyScalar(0.4); }
+      if (opts.timeBand === '朝まずめ' || opts.timeBand === '夕まずめ') {
+        ridgeCols[0].lerp(new THREE.Color(0x8a5a48), 0.22); ridgeCols[1].lerp(new THREE.Color(0x6e4a3e), 0.2);
+      }
+      function ridge(z, maxH, col, seedOff, sideBias) {
+        var N = 72, verts = [], idx = [];
+        for (var j = 0; j <= N; j++) {
+          var x = -210 + (420 * j) / N;
+          var side = smooth(18, 150, Math.abs(x));
+          var prof = 0.55 + 0.28 * Math.sin(x * 0.021 + seedOff) + 0.17 * Math.sin(x * 0.047 + seedOff * 2.3)
+                   + 0.10 * Math.sin(x * 0.11 + seedOff * 4.1);
+          var hgt = maxH * prof * (sideBias + (1 - sideBias) * side);
+          verts.push(x, -2.5, z + Math.pow(Math.abs(x) / 210, 2) * 26);
+          verts.push(x, hgt, z + Math.pow(Math.abs(x) / 210, 2) * 26);
+          if (j < N) { var a = j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        }
+        var g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+        g.setIndex(idx); g.computeVertexNormals();
+        var m = new THREE.Mesh(g, basic(col, { fog: true }));
+        m.frustumCulled = false; scene.add(m); return m;
+      }
+      if (!isStream) {
+        ridge(-112, 13, ridgeCols[0], rng() * 9, 0.16);
+        ridge(-82, 7.5, ridgeCols[1], rng() * 9, 0.05);
+      } else {
+        /* 渓流は両岸の森の壁として高め・中央を開ける */
+        ridge(-96, 30, ridgeCols[0], rng() * 9, 0.3);
+        ridge(-64, 17, ridgeCols[1], rng() * 9, 0.12);
+      }
+    }
 
-  /* 水面 */
-  var isStream = spot.type === 'stream' && !offshore;
-  var waterGeo = isStream
-    ? new T.PlaneGeometry(STREAM_W[spot.id] || 34, 260, 24, q.waterSeg)
-    : new T.PlaneGeometry(660, 660, q.waterSeg, q.waterSeg);
-  var w = ctx.water;
-  var waterMat = new T.ShaderMaterial({
-    vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
-    uniforms: {
+    /* ---------- 水面シェーダー ---------- */
+    var waterCol = new THREE.Color(spot.water || 0x17607f);
+    if (spot.id === 'kerama') waterCol.set(0x0e7d96);
+    var deep = waterCol.clone().multiplyScalar(P.deepMul);
+    var shallow = waterCol.clone().lerp(new THREE.Color(P.waterSky), 0.42).multiplyScalar(Math.min(1, P.deepMul + 0.25));
+    var waterUniforms = {
       uTime: { value: 0 },
-      uDeep: { value: pal.waterDeep }, uShallow: { value: pal.waterShallow },
-      uSkyRefl: { value: pal.skyRefl }, uMtnRefl: { value: offshore ? pal.skyRefl : pal.mtnRefl },
-      uSunColor: { value: pal.sun }, uSunDir: { value: pal.sunDir },
-      uRefl: { value: q.refl * (wx === 'rain' ? 0.55 : 1) },
-      uDetail: { value: q.detail },
-      uFoamZ: { value: w.foamZ }, uFoamAmt: { value: offshore ? 0 : w.foamAmt },
-      uShallowAmt: { value: w.shallow }, uWhitecap: { value: w.whitecap },
-      uFlow: { value: w.flow }, uWaveAmp: { value: w.waveAmp },
-      uFogColor: { value: pal.fog }, uFogNear: { value: pal.fogNear }, uFogFar: { value: pal.fogFar }
-    },
-    fog: false
-  });
-  waterMat.color = new T.Color(0xffffff); /* 旧ループ互換ダミー */
-  var water = new T.Mesh(waterGeo, waterMat);
-  water.rotation.x = -Math.PI / 2;
-  water.position.set(0, 0, isStream ? -85 : -175);
-  scene.add(water);
+      uDeep: { value: deep }, uShallow: { value: shallow },
+      uSky: { value: new THREE.Color(P.waterSky) },
+      uHorizon: { value: new THREE.Color(P.skyHorizon) },
+      uSunDir: { value: new THREE.Vector3(P.sunDir[0], Math.max(0.12, P.sunDir[1]), P.sunDir[2]).normalize() },
+      uSunColor: { value: new THREE.Color(P.sunColor) },
+      uSunI: { value: P.sunI },
+      uStream: { value: isStream ? 1 : 0 },
+      uRain: { value: weather === '雨' ? 1 : 0 },
+      uNight: { value: P.night }
+    };
+    state.waterUniforms = waterUniforms;
+    var waterGeo = new THREE.PlaneGeometry(460, 330, Q.waterSeg, Math.round(Q.waterSeg * 0.72));
+    var water = new THREE.Mesh(waterGeo, new THREE.ShaderMaterial({
+      uniforms: waterUniforms, fog: false,
+      vertexShader: [
+        'uniform float uTime; uniform float uStream;',
+        'varying vec3 vWorld; varying float vCrest;',
+        'void main(){',
+        '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+        '  float amp = mix(0.085, 0.045, uStream);',
+        '  float w = sin(wp.x * 0.32 + uTime * 1.15) * 0.55',
+        '          + sin(wp.z * 0.41 - uTime * (1.35 + uStream * 2.6)) * 0.38',
+        '          + sin((wp.x + wp.z) * 0.13 + uTime * 0.62) * 0.5;',
+        '  float calm = smoothstep(-165.0, -38.0, wp.z);', // 遠方は凪いで水平線を締める
+        '  wp.y += w * amp * (0.25 + 0.75 * calm);',
+        '  vCrest = w; vWorld = wp.xyz;',
+        '  gl_Position = projectionMatrix * viewMatrix * wp; }'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky;',
+        'uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunI;',
+        'uniform float uStream; uniform float uRain; uniform float uNight;',
+        'varying vec3 vWorld; varying float vCrest;',
+        'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }',
+        'float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);',
+        '  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }',
+        'void main(){',
+        '  vec2 p = vWorld.xz;',
+        '  float flow = uTime * (0.55 + uStream * 2.1);',
+        '  float n1 = noise(p * 0.55 + vec2(flow * 0.35, flow));',
+        '  float n2 = noise(p * 1.65 + vec2(-flow * 0.8, flow * 1.7));',
+        '  float n3 = noise(p * 4.2 + vec2(flow * 1.6, flow * 3.1));',
+        '  vec3 N = normalize(vec3((n1 - 0.5) * 0.42 + (n3 - 0.5) * 0.22, 1.0, (n2 - 0.5) * 0.42 + (n3 - 0.5) * 0.18));',
+        '  vec3 V = normalize(cameraPosition - vWorld);',
+        '  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);',
+        '  vec3 base = mix(uDeep, uShallow, clamp(n1 * 0.75 + vCrest * 0.16, 0.0, 1.0));',
+        '  vec3 col = mix(base, uSky, 0.16 + fres * 0.62);',
+        '  vec3 H = normalize(V + uSunDir);',
+        '  float spec = pow(max(dot(N, H), 0.0), 260.0);',
+        '  float glint = step(0.986, hash(floor(p * 3.4) + floor(uTime * 2.4))) * pow(max(dot(N, H), 0.0), 22.0);',
+        '  col += uSunColor * (spec * 1.25 + glint * 0.85) * uSunI;',
+        '  float foamN = noise(vec2(p.x * 1.3, p.y * 0.32 + flow * 1.9));',
+        '  float foam = smoothstep(0.74, 0.92, foamN) * uStream * 0.55',
+        '             + smoothstep(0.9, 0.99, n3) * uRain * 0.3;',
+        '  col = mix(col, vec3(0.93, 0.97, 0.97) * (1.0 - uNight * 0.7), clamp(foam, 0.0, 0.75));',
+        '  float dist = length(cameraPosition - vWorld);',
+        '  col = mix(col, uHorizon, smoothstep(95.0, 215.0, dist) * 0.82);', // 水平線色へ（境界は線で締まる）
+        '  gl_FragColor = vec4(col, 1.0); }'
+      ].join('\n')
+    }));
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(0, 0, isOffshore ? -118 : -92);
+    water.frustumCulled = false;
+    scene.add(water); state.water = water;
 
-  /* 前景 */
-  var foreground = null, isBoat = false;
-  if (isStream || mode === 'stream') foreground = buildBank(ctx);
-  else if (mode === 'pier' && !offshore) foreground = buildPier(ctx);
-  else { foreground = buildBoat(ctx); isBoat = true; }
+    /* ---------- 前景：桟橋 / 船 / 渓流岸（明確に作り分ける） ---------- */
+    var fg = new THREE.Group(); scene.add(fg); state.fg = fg;
+    function shadowed(m, cast, recv) { m.castShadow = !!cast && Q.shadow; m.receiveShadow = !!recv && Q.shadow; return m; }
 
-  /* 木・岩（InstancedMesh化） */
-  var shadow = q.shadow > 0;
-  var treesC = buildTrees(ctx.conifers, 'conifer', pal, shadow);
-  if (treesC) scene.add(treesC);
-  var treesB = buildTrees(ctx.broad, 'broad', pal, shadow);
-  if (treesB) scene.add(treesB);
-  var rocks = buildRocks(ctx.rocks, pal, shadow);
-  if (rocks) scene.add(rocks);
-
-  /* 竿・雲・鳥・霧・雨 */
-  var rod = buildRod(ctx);
-  buildSkyExtras(ctx);
-
-  ST = {
-    scene: scene, spot: spot, mode: mode, tb: tb, wx: wx, quality: quality,
-    waterMat: waterMat, skyMat: skyMat, rod: rod,
-    boatGroup: isBoat ? foreground : null, mooredBoat: ctx.mooredBoat,
-    state: state, isStream: isStream,
-    pose: { tiltX: -0.62, tiltZ: 0.34, bend: 0.04 },
-    phase: 'idle', phaseStart: 0, lastT: 0, reelAngle: 0,
-    tmpV: new T.Vector3()
-  };
-  var handle = {
-    rod: rod.group, water: water,
-    rendererHints: { shadowMap: q.shadow > 0, shadowMapSize: q.shadow }
-  };
-  scene.userData.scene3d = handle;
-  scene.userData.water = water;
-  return handle;
-}
-
-/* ---------- 毎フレーム更新 ---------- */
-function updateScene3D(t, phase, dragX) {
-  if (!ST) return;
-  phase = phase || 'idle';
-  dragX = clamp(dragX || 0, -1, 1);
-  var dt = clamp(t - ST.lastT, 0.001, 0.1);
-  if (ST.lastT === 0) dt = 0.016;
-  ST.lastT = t;
-  if (phase !== ST.phase) { ST.phase = phase; ST.phaseStart = t; }
-  var phaseT = t - ST.phaseStart;
-  var st = ST.state;
-
-  ST.waterMat.uniforms.uTime.value = t;
-  ST.skyMat.uniforms.uTime.value = t;
-  st.fallsTex.forEach(function (tex) { tex.offset.y -= dt * 0.85; });
-  if (st.wakeMat) st.wakeMat.opacity = 0.17 + Math.sin(t * 2.1) * 0.07;
-
-  st.clouds.forEach(function (c) {
-    c.g.position.x += c.speed * dt;
-    if (c.g.position.x > 215) c.g.position.x = -215;
-  });
-  st.mists.forEach(function (mi) {
-    mi.g.position.x += mi.speed * dt;
-    if (mi.g.position.x > 130) mi.g.position.x = -130;
-  });
-  st.birds.forEach(function (b) {
-    var a = b.off + t * b.speed;
-    b.g.position.set(b.cx + Math.cos(a) * b.r,
-      b.cy + Math.sin(t * 0.7 + b.off) * 1.3,
-      b.cz + Math.sin(a) * b.r * 0.55);
-    b.g.rotation.y = -a + (b.speed > 0 ? 0 : Math.PI);
-    var flap = Math.sin(t * b.flap + b.off * 3) * 0.65;
-    b.wl.rotation.z = flap;
-    b.wr.rotation.z = flap;
-  });
-  if (ST.mooredBoat) {
-    ST.mooredBoat.position.y = Math.sin(t * 1.05 + 2) * 0.07;
-    ST.mooredBoat.rotation.z = Math.sin(t * 0.8) * 0.02;
-  }
-  var boatBob = 0;
-  if (ST.boatGroup) {
-    boatBob = Math.sin(t * 1.15) * 0.05;
-    ST.boatGroup.position.y = boatBob;
-    ST.boatGroup.rotation.z = Math.sin(t * 0.9) * 0.012;
-    ST.boatGroup.rotation.x = Math.sin(t * 0.72 + 1) * 0.008;
-  }
-  if (st.rain) {
-    var base = st.rain.base, pos = st.rain.pos;
-    for (var i = 0; i < base.length; i += 3) {
-      pos[i] = base[i] + Math.sin(t * 0.7 + i) * 0.4;
-      pos[i + 1] = 26 - ((26 - base[i + 1] + t * 15) % 26);
-      pos[i + 2] = base[i + 2];
+    if (!isStream && !isBoat) {
+      /* --- 桟橋：板張りデッキ・杭・ボラード・クーラーボックス --- */
+      var pier = new THREE.Group(); fg.add(pier); state.pier = pier;
+      var plankMats = [0x9a7a54, 0x8d6e4b, 0xa4835e, 0x84653f].map(function (c) {
+        return std(c, 0.92, 0, woodTex ? { map: woodTex } : null);
+      });
+      for (var pi = 0; pi < 15; pi++) {
+        var pz = 7.4 - pi * 0.46;
+        var plank = box(pier, 9.6, 0.14, 0.42, plankMats[pi % 4], (rng() - 0.5) * 0.03, 0.52 + (rng() - 0.5) * 0.012, pz);
+        shadowed(plank, false, true);
+      }
+      /* 桁と前縁 */
+      box(pier, 9.6, 0.3, 0.18, std(0x5f4630, 0.95), 0, 0.36, 0.72);
+      box(pier, 0.22, 0.26, 7.0, std(0x6b4f34, 0.95), -3.1, 0.34, 4.1);
+      box(pier, 0.22, 0.26, 7.0, std(0x6b4f34, 0.95), 3.1, 0.34, 4.1);
+      /* 杭（水面下へ）＋ 斜め筋交い */
+      var pileMat = std(0x4e3a28, 0.98);
+      [-4.3, -1.5, 1.5, 4.3].forEach(function (px) {
+        cyl(pier, 0.17, 0.19, 2.6, pileMat, px, -0.55, 0.85, 0, 0, 0, 10);
+        cyl(pier, 0.17, 0.19, 2.6, pileMat, px, -0.55, 4.6, 0, 0, 0, 10);
+        tube(pier, px, 0.42, 0.9, px + (px < 0 ? 0.7 : -0.7), -0.9, 0.9, 0.06, pileMat, 7);
+      });
+      /* ボラード＋ロープ */
+      var bolMat = std(0x2e3438, 0.55, 0.65);
+      [-3.4, 3.55].forEach(function (bx) {
+        cyl(pier, 0.15, 0.19, 0.52, bolMat, bx, 0.85, 1.25, 0, 0, 0, 14);
+        cyl(pier, 0.23, 0.23, 0.13, bolMat, bx, 1.12, 1.25, 0, 0, 0, 14);
+        var rope = mesh(pier, new THREE.TorusGeometry(0.19, 0.045, 8, 20), std(0xb9a582, 1), bx, 0.98, 1.25, Math.PI / 2, 0, 0);
+        shadowed(rope, true, false);
+      });
+      /* クーラーボックス（左下） */
+      var cooler = new THREE.Group(); cooler.position.set(-1.28, 0.59, 4.7); cooler.rotation.y = 0.28; pier.add(cooler);
+      shadowed(box(cooler, 1.05, 0.62, 0.62, std(0xe8ecec, 0.5), 0, 0.31, 0), true, true);
+      shadowed(box(cooler, 1.1, 0.14, 0.66, std(0x1d5f8a, 0.45), 0, 0.69, 0), true, false);
+      box(cooler, 0.5, 0.05, 0.09, std(0x14425f, 0.5), 0, 0.8, 0);
+      box(cooler, 0.16, 0.1, 0.04, std(0x9fb4bc, 0.4, 0.5), 0, 0.5, -0.33);
+      /* バケツ＋タモの柄 */
+      cyl(pier, 0.3, 0.24, 0.46, std(0x27567e, 0.6), -2.75, 0.82, 3.5, 0, 0, 0, 16);
+      tube(pier, -2.45, 0.66, 5.6, -3.6, 0.72, 2.2, 0.035, std(0x3a3f42, 0.4, 0.7), 8);
+      var net = mesh(pier, new THREE.TorusGeometry(0.42, 0.03, 8, 24), std(0x9aa4a8, 0.35, 0.8), -3.72, 0.74, 1.95, Math.PI / 2.4, 0.4, 0);
+      shadowed(net, true, false);
+      /* ランタン柱（夕・夜の光源位置） */
+      cyl(pier, 0.05, 0.06, 1.7, std(0x3c4247, 0.5, 0.6), -1.35, 1.42, 3.4, 0, 0, 0, 10);
+      var lampGlass = box(pier, 0.2, 0.26, 0.2,
+        std(0xffd9a0, 0.3, 0, { emissive: 0xffa64d, emissiveIntensity: P.lamp * 1.4 }), -1.35, 2.32, 3.4);
+      box(pier, 0.3, 0.06, 0.3, std(0x2e3438, 0.5, 0.6), -1.35, 2.5, 3.4);
+      state.lampMesh = lampGlass;
     }
-    st.rain.points.geometry.attributes.position.needsUpdate = true;
-  }
 
-  /* 竿の姿勢（フェーズ別ターゲットへ滑らかに寄せる） */
-  var target;
-  switch (phase) {
-    case 'gauge':  target = { tiltX: -0.44, tiltZ: 0.50, bend: 0.12 }; break;
-    case 'wait':   target = { tiltX: -0.66, tiltZ: 0.32, bend: 0.09 }; break;
-    case 'bite':   target = { tiltX: -0.80, tiltZ: 0.30, bend: 0.34 }; break;
-    case 'fight':  target = { tiltX: -0.55, tiltZ: 0.34 + dragX * 0.40,
-                               bend: 0.58 + Math.sin(t * 2.3) * 0.16 }; break;
-    case 'circle': target = { tiltX: -0.44, tiltZ: 0.42, bend: 0.20 }; break;
-    default:       target = { tiltX: -0.62, tiltZ: 0.34, bend: 0.04 };
-  }
-  var k = 1 - Math.exp(-dt * (phase === 'bite' ? 16 : 6.5));
-  ST.pose.tiltX = lerp(ST.pose.tiltX, target.tiltX, k);
-  ST.pose.tiltZ = lerp(ST.pose.tiltZ, target.tiltZ, k);
-  ST.pose.bend = lerp(ST.pose.bend, target.bend, k);
-  var sway = phase === 'idle' ? Math.sin(t * 0.9) * 0.018
-    : phase === 'wait' ? Math.sin(t * 7.0) * 0.006 : 0;
-  var dip = phase === 'bite' ? -Math.sin(Math.min(1, phaseT * 2.6) * Math.PI) * 0.10 : 0;
-  var rod = ST.rod;
-  rod.tilt.rotation.x = ST.pose.tiltX + sway + dip;
-  rod.tilt.rotation.z = ST.pose.tiltZ + sway * 0.6;
-  rod.seg2.rotation.x = -ST.pose.bend * 0.38;
-  rod.seg3.rotation.x = -ST.pose.bend * 0.55;
-  rod.seg2.rotation.z = phase === 'fight' ? dragX * ST.pose.bend * 0.14 : 0;
-  rod.group.position.y = 0.55 + boatBob * 0.65 +
-    (ST.boatGroup ? 0 : Math.sin(t * 1.3) * 0.012);
-  rod.group.position.x = 1.8 + (phase === 'fight' ? dragX * 0.22 : 0);
-  if (phase === 'fight') ST.reelAngle -= dt * 10;
-  else if (phase === 'circle') ST.reelAngle -= dt * 3;
-  rod.handle.rotation.z = ST.reelAngle;
+    if (isBoat) {
+      /* --- 船：FRPデッキ・船体・ステンレス手すり・航跡。揺れは update で --- */
+      var boat = new THREE.Group(); fg.add(boat); state.boat = boat;
+      var frp = std(0xd4dadb, 0.62, 0, deckTex ? { map: deckTex } : null);
+      var hullMat = std(0x1c4d73, 0.42, 0.08);
+      var hullWhite = std(0xe9eeee, 0.48, 0.02);
+      /* デッキ（船首へ絞る台形を Shape で） */
+      var deckShape = new THREE.Shape();
+      /* Shape の +y は rotation.x=-PI/2 で -z（前方）へ倒れるので、船首を +y 側に置く */
+      deckShape.moveTo(-3.4, -7.8); deckShape.lineTo(3.4, -7.8);
+      deckShape.lineTo(2.55, -1.6); deckShape.quadraticCurveTo(1.7, 0.7, 0, 1.5);
+      deckShape.quadraticCurveTo(-1.7, 0.7, -2.55, -1.6); deckShape.closePath();
+      var deckGeo = new THREE.ShapeGeometry(deckShape, 10);
+      var deck = new THREE.Mesh(deckGeo, frp);
+      deck.rotation.x = -Math.PI / 2; deck.position.y = 0.55;
+      boat.add(deck); shadowed(deck, false, true);
+      /* ガンネル（舷側の縁）＋ 船体側面（前方が見える範囲） */
+      [-1, 1].forEach(function (s) {
+        var railPts = [[s * 3.4, 0.62, 7.6], [s * 3.05, 0.66, 4.2], [s * 2.55, 0.72, 1.6], [s * 1.55, 0.8, -0.55], [s * 0.35, 0.86, -1.42]];
+        for (var ri = 0; ri < railPts.length - 1; ri++) {
+          var a = railPts[ri], b = railPts[ri + 1];
+          tube(boat, a[0], a[1], a[2], b[0], b[1], b[2], 0.11, hullWhite, 10);
+          /* 船体側面パネル（ガンネルから水面下へ） */
+          var segLen = Math.hypot(b[0] - a[0], b[2] - a[2]);
+          var panel = box(boat, 0.09, 1.25, segLen + 0.12, hullMat,
+            (a[0] + b[0]) / 2 + s * 0.1, 0.02, (a[2] + b[2]) / 2);
+          panel.rotation.y = Math.atan2(b[0] - a[0], b[2] - a[2]);
+          var stripe = box(boat, 0.1, 0.16, segLen + 0.12, std(0xd8b13c, 0.5, 0.25),
+            (a[0] + b[0]) / 2 + s * 0.11, 0.42, (a[2] + b[2]) / 2);
+          stripe.rotation.y = panel.rotation.y;
+        }
+        /* ステンレス手すり：支柱＋上段・中段レール */
+        var steel = std(0xc9d2d6, 0.24, 0.92);
+        var posts = [[s * 3.15, 6.4], [s * 2.9, 3.9], [s * 2.42, 1.5], [s * 1.45, -0.5]];
+        posts.forEach(function (pp2) {
+          var baseY = pp2[1] < 0 ? 0.8 : 0.66;
+          tube(boat, pp2[0], baseY, pp2[1], pp2[0] * 0.97, baseY + 0.78, pp2[1], 0.032, steel, 8);
+        });
+        for (var qi = 0; qi < posts.length - 1; qi++) {
+          var pa = posts[qi], pb = posts[qi + 1];
+          var ya = (pa[1] < 0 ? 0.8 : 0.66) + 0.78, yb = (pb[1] < 0 ? 0.8 : 0.66) + 0.78;
+          tube(boat, pa[0] * 0.97, ya, pa[1], pb[0] * 0.97, yb, pb[1], 0.036, steel, 8);
+          tube(boat, pa[0] * 0.985, ya - 0.38, pa[1], pb[0] * 0.985, yb - 0.38, pb[1], 0.026, steel, 8);
+        }
+        /* ロッドホルダー */
+        cyl(boat, 0.07, 0.07, 0.5, steel, s * 2.15, 0.95, 2.6, 0.5, 0, s * 0.25, 10);
+      });
+      /* 船首のクリート・ビット・ハッチ */
+      box(boat, 1.5, 0.09, 1.1, std(0xb9c2c5, 0.6), 0, 0.6, 0.7);
+      cyl(boat, 0.09, 0.11, 0.34, std(0x8f9aa0, 0.3, 0.85), 0, 0.95, -0.95, 0, 0, 0, 12);
+      tube(boat, -0.28, 1.1, -0.95, 0.28, 1.1, -0.95, 0.04, std(0x8f9aa0, 0.3, 0.85), 8);
+      /* クーラーボックス＋生け簀 */
+      var bCooler = new THREE.Group(); bCooler.position.set(-1.85, 0.55, 4.7); bCooler.rotation.y = -0.2; boat.add(bCooler);
+      shadowed(box(bCooler, 1.15, 0.66, 0.68, std(0xeef1f1, 0.5), 0, 0.33, 0), true, true);
+      shadowed(box(bCooler, 1.2, 0.15, 0.72, std(0x14607e, 0.45), 0, 0.73, 0), true, false);
+      shadowed(box(boat, 1.0, 0.55, 0.8, std(0x9fb6bd, 0.55), 2.15, 0.83, 5.4), true, true);
+      cyl(boat, 0.26, 0.21, 0.42, std(0x27567e, 0.6), 1.55, 0.76, 3.3, 0, 0, 0, 16);
+      /* 航海灯（左舷赤・右舷緑、夜に点る） */
+      var navL = mesh(boat, new THREE.SphereGeometry(0.07, 10, 8),
+        std(0xff4a3c, 0.3, 0, { emissive: 0xff2a1c, emissiveIntensity: P.night * 2 }), -1.5, 1.62, -0.5);
+      var navR = mesh(boat, new THREE.SphereGeometry(0.07, 10, 8),
+        std(0x2fe07a, 0.3, 0, { emissive: 0x18c964, emissiveIntensity: P.night * 2 }), 1.5, 1.62, -0.5);
+      state.navLights = [navL, navR];
+      /* 航跡・舷側の泡（半透明の帯を両舷に。update で明滅） */
+      state.wakes = [];
+      [-1, 1].forEach(function (s) {
+        var wakeMat = basic(0xeef7f7, { transparent: true, opacity: 0.34, depthWrite: false });
+        var wake = mesh(fg, new THREE.PlaneGeometry(1.5, 17, 1, 8), wakeMat, s * 3.5, 0.045, 1.5, -Math.PI / 2, 0, s * 0.16);
+        wake.renderOrder = 2; state.wakes.push(wakeMat);
+        var bowMat = basic(0xf4fafa, { transparent: true, opacity: 0.42, depthWrite: false });
+        var bow = mesh(fg, new THREE.PlaneGeometry(1.1, 4.6), bowMat, s * 1.85, 0.05, -1.7, -Math.PI / 2, 0, s * 0.55);
+        bow.renderOrder = 2; state.wakes.push(bowMat);
+      });
+    }
 
-  /* ウキと糸 */
-  var showBobber = phase === 'wait' || phase === 'bite' || phase === 'fight' || phase === 'circle';
-  rod.bobber.visible = showBobber;
-  var endX, endY, endZ;
-  if (showBobber) {
-    if (ST.isStream) {
-      endX = -0.8 + Math.sin(t * 0.6) * 0.7;
-      endZ = -17 + ((t * 0.85) % 11);
+    if (isStream) {
+      /* --- 渓流：砂利岸・苔岩・両岸の岩壁 --- */
+      var bankMat = std(0xa3987f, 1, 0, gravelTex ? { map: gravelTex } : null);
+      var bankGeo = new THREE.PlaneGeometry(30, 13, 36, 14);
+      var bp = bankGeo.attributes.position;
+      for (var bi = 0; bi < bp.count; bi++) {
+        var bx2 = bp.getX(bi), by2 = bp.getY(bi);
+        var edge = smooth(2.2, 9.5, Math.abs(bx2));
+        bp.setZ(bi, edge * 1.5 + Math.sin(bx2 * 0.9) * 0.12 + rng() * 0.14 - smooth(3.5, 6.5, by2) * 0.55);
+      }
+      bankGeo.computeVertexNormals();
+      var bank = new THREE.Mesh(bankGeo, bankMat);
+      bank.rotation.x = -Math.PI / 2; bank.position.set(0, 0.34, 3.4);
+      fg.add(bank); shadowed(bank, false, true);
+      /* 小石 */
+      var pebbleMats = [std(0x8d8a80, 0.95), std(0x767a72, 0.95), std(0xa39a86, 0.95), std(0x5f6b5e, 0.95)];
+      for (var si2 = 0; si2 < Q.pebbles; si2++) {
+        var sx = (rng() - 0.5) * 15, sz = 6.8 - rng() * 9.5;
+        if (Math.abs(sx) < 1.6 && sz < 2.5) sx += sx < 0 ? -1.8 : 1.8; // 流心は空ける
+        var sr = 0.07 + rng() * 0.2;
+        var peb = mesh(fg, new THREE.IcosahedronGeometry(sr, 0), pebbleMats[si2 % 4],
+          sx, 0.36 + smooth(2.2, 9.5, Math.abs(sx)) * 1.3, sz, rng() * 3, rng() * 3, 0);
+        peb.scale.y = 0.62; shadowed(peb, true, true);
+      }
+      /* 苔岩：頂点を乱した岩＋上面の苔キャップ */
+      function mossRock(x, y, z, r, seed) {
+        var g = new THREE.Group(); g.position.set(x, y, z); fg.add(g);
+        var rgeo = new THREE.IcosahedronGeometry(r, 2);
+        var rp = rgeo.attributes.position, rr = mulberry(seed);
+        var seen = {};
+        for (var vi = 0; vi < rp.count; vi++) {
+          var vx = rp.getX(vi), vy = rp.getY(vi), vz = rp.getZ(vi);
+          var key2 = vx.toFixed(3) + ',' + vy.toFixed(3) + ',' + vz.toFixed(3);
+          if (seen[key2] == null) seen[key2] = 0.82 + rr() * 0.36;
+          var f = seen[key2];
+          rp.setXYZ(vi, vx * f, vy * f * 0.78, vz * f);
+        }
+        rgeo.computeVertexNormals();
+        var rock = new THREE.Mesh(rgeo, std(0x6d7268, 0.96, 0, { flatShading: true }));
+        g.add(rock); shadowed(rock, true, true);
+        var moss = mesh(g, new THREE.SphereGeometry(r * 0.94, 18, 10), std(0x4a7a34, 1), 0, r * 0.34, 0);
+        moss.scale.set(1, 0.42, 1); shadowed(moss, false, true);
+        var moss2 = mesh(g, new THREE.SphereGeometry(r * 0.55, 14, 8), std(0x5c8c3e, 1), r * 0.4, r * 0.52, r * 0.25);
+        moss2.scale.set(1, 0.4, 1);
+        return g;
+      }
+      state.mossRock = mossRock;
+      mossRock(-3.4, 0.15, 0.6, 1.25, 11); mossRock(3.7, 0.05, -0.6, 1.5, 22);
+      mossRock(-5.6, 0.2, -4.5, 2.1, 33); mossRock(6.0, 0.15, -6.5, 2.4, 44);
+      mossRock(-2.6, -0.25, -8.5, 1.1, 55); mossRock(2.9, -0.3, -11, 1.3, 66);
+      mossRock(-8.5, 0.4, -13, 3.2, 77); mossRock(9.0, 0.4, -16, 3.6, 88);
+      mossRock(0.4, -0.55, -17, 1.5, 99);
+      /* 倒木 */
+      var log = cyl(fg, 0.24, 0.3, 7.5, std(0x5c4630, 0.98), -4.6, 0.75, -9.5, 0, 0, Math.PI / 2.25, 10);
+      log.rotation.y = 0.5; shadowed(log, true, true);
+      /* 両岸の木立シルエット（幹＋樹冠の塊。遠景寄りで控えめに） */
+      var trunkMat = std(0x4a3a2c, 1), canopyMats = [std(0x33543a, 1), std(0x3e6442, 1), std(0x2c4c34, 1)];
+      for (var ti = 0; ti < 16; ti++) {
+        var side2 = ti % 2 ? 1 : -1;
+        var tx = side2 * (8.5 + rng() * 9), tz = -4 - rng() * 42, th = 6 + rng() * 6;
+        cyl(fg, 0.14, 0.24, th, trunkMat, tx, th / 2, tz, (rng() - 0.5) * 0.09, 0, (rng() - 0.5) * 0.09, 7);
+        for (var ci = 0; ci < 3; ci++) {
+          var can = mesh(fg, new THREE.IcosahedronGeometry(1.7 + rng() * 1.5, 1), canopyMats[(ti + ci) % 3],
+            tx + (rng() - 0.5) * 2.4, th + 0.6 + ci * 1.15, tz + (rng() - 0.5) * 2);
+          can.scale.y = 0.78;
+        }
+      }
+    }
+
+    /* ---------- ランドマーク（遠景シルエット寄り・控えめ） ---------- */
+    var lm = new THREE.Group(); scene.add(lm);
+    function sil(color, rough) { return std(color, rough == null ? 0.9 : rough, 0.02); }
+    if (!isOffshore) {
+      if (spot.id === 'ashino') {
+        /* 赤い鳥居（湖上、左手） */
+        var torii = new THREE.Group(); torii.position.set(-27, 0, -74); torii.rotation.y = 0.22; lm.add(torii);
+        var verm = sil(0xa63a2c, 0.75);
+        cyl(torii, 0.42, 0.5, 8.6, verm, -3.1, 3.4, 0, 0, 0, 0.035, 12);
+        cyl(torii, 0.42, 0.5, 8.6, verm, 3.1, 3.4, 0, 0, 0, -0.035, 12);
+        box(torii, 10.6, 0.75, 0.9, verm, 0, 8.15, 0);
+        box(torii, 9.2, 0.55, 0.7, verm, 0, 7.35, 0);
+        box(torii, 7.6, 0.5, 0.6, verm, 0, 5.6, 0);
+        box(torii, 0.55, 1.9, 0.55, verm, 0, 6.45, 0);
+      } else if (spot.id === 'shimanto') {
+        /* 沈下橋：欄干なしの低い橋桁＋橋脚 */
+        var bridge = new THREE.Group(); bridge.position.set(-6, 0, -66); bridge.rotation.y = 0.06; lm.add(bridge);
+        var conc = sil(0x9aa0a0, 0.95);
+        box(bridge, 118, 0.85, 4.4, conc, 0, 2.6, 0);
+        box(bridge, 118, 0.22, 4.7, sil(0x7e888a, 0.95), 0, 3.12, 0);
+        for (var bp2 = -5; bp2 <= 5; bp2++) box(bridge, 1.7, 2.7, 3.4, conc, bp2 * 10.5, 1.05, 0);
+      } else if (spot.id === 'kerama') {
+        /* 白砂の小島＋ヤシ */
+        var isle = mesh(lm, new THREE.SphereGeometry(17, 24, 12), sil(0xe6dcc2, 1), -30, -2.6, -92);
+        isle.scale.set(1.25, 0.24, 0.62);
+        var isle2 = mesh(lm, new THREE.SphereGeometry(11, 20, 10), sil(0xdfd2b2, 1), 37, -2.2, -104);
+        isle2.scale.set(1.3, 0.22, 0.6);
+        function palm(x, z, h, lean) {
+          var g = new THREE.Group(); g.position.set(x, 0.6, z); lm.add(g);
+          var prev = [0, 0, 0];
+          for (var sgi = 1; sgi <= 4; sgi++) {
+            var pt = [lean * sgi * sgi * 0.22, h * sgi / 4, 0];
+            tube(g, prev[0], prev[1], prev[2], pt[0], pt[1], pt[2], 0.17 - sgi * 0.02, sil(0x6e5a44, 1), 7);
+            prev = pt;
+          }
+          var frondMat = std(0x2f6b3e, 1, 0, { side: THREE.DoubleSide });
+          for (var fi = 0; fi < 8; fi++) {
+            var pivot = new THREE.Group();
+            pivot.position.set(prev[0], prev[1], prev[2]);
+            pivot.rotation.y = fi / 8 * Math.PI * 2 + rng() * 0.4;
+            g.add(pivot);
+            var fr = mesh(pivot, new THREE.ConeGeometry(0.34, 4.6, 5), frondMat, 1.9, 0.55, 0, 0, 0, -1.95);
+            fr.scale.z = 0.16;
+          }
+        }
+        palm(-36, -90, 8.5, 0.5); palm(-29, -94, 7, -0.4); palm(-23, -89, 9.5, 0.3); palm(35, -102, 7.5, -0.5);
+      } else if (spot.id === 'tokyo' || spot.id === 'setouchi') {
+        /* 吊り橋（遠景シルエット） */
+        var sb = new THREE.Group(); sb.position.set(spot.id === 'tokyo' ? 6 : -4, 0, -104); lm.add(sb);
+        var steelSil = sil(spot.id === 'tokyo' ? 0x7d8fa0 : 0x8a9aa4, 0.6);
+        box(sb, 230, 1.1, 3.2, steelSil, 0, 11, 0);
+        [-52, 52].forEach(function (tx2) {
+          box(sb, 2.2, 34, 2.2, steelSil, tx2, 15, -1.4);
+          box(sb, 2.2, 34, 2.2, steelSil, tx2, 15, 1.4);
+          box(sb, 2.4, 1.6, 5.4, steelSil, tx2, 27, 0);
+          box(sb, 2.4, 1.4, 5.4, steelSil, tx2, 16.5, 0);
+        });
+        [-1.7, 1.7].forEach(function (cz) {
+          var prevP = null;
+          for (var ci2 = 0; ci2 <= 40; ci2++) {
+            var cx = -112 + ci2 * 5.6;
+            var cy;
+            if (cx < -52) cy = 32 - (cx + 112) / 60 * 4 + Math.pow(Math.abs(cx + 82) / 30, 2) * 2.2;
+            else if (cx > 52) cy = 32 - (112 - cx) / 60 * 4 + Math.pow(Math.abs(cx - 82) / 30, 2) * 2.2;
+            else cy = 13.2 + Math.pow(cx / 52, 2) * 18.8;
+            if (prevP) tube(sb, prevP[0], prevP[1], cz, cx, cy, cz, 0.14, steelSil, 5);
+            if (ci2 % 2 === 0 && cy > 12.4) tube(sb, cx, 11.4, cz, cx, cy, cz, 0.05, steelSil, 4);
+            prevP = [cx, cy];
+          }
+        });
+        if (spot.id === 'tokyo') {
+          /* 対岸のビル群シルエット（左手・低く） */
+          var cityMat = sil(0x6d8296, 0.85);
+          var winMat = std(0xffd9a0, 0.4, 0, { emissive: 0xffb45e, emissiveIntensity: P.night * 1.6 });
+          for (var bdi = 0; bdi < 15; bdi++) {
+            var bw = 5 + rng() * 7, bh = 7 + rng() * 17;
+            var bx3 = -118 + bdi * 8.6 + rng() * 3;
+            if (bx3 > -18) break;
+            box(lm, bw, bh, 6, cityMat, bx3, bh / 2 - 0.5, -118 - rng() * 14);
+            if (P.night > 0.3) box(lm, bw * 0.7, bh * 0.6, 0.2, winMat, bx3, bh / 2, -114.6 - rng() * 14);
+          }
+        }
+      } else if (spot.id === 'kamikochi') {
+        /* 木橋（河童橋ふうのアーチ） */
+        var kb = new THREE.Group(); kb.position.set(3, 0, -52); kb.rotation.y = -0.05; lm.add(kb);
+        var woodSil = sil(0x6e5138, 0.95);
+        var prevK = null;
+        for (var ki = 0; ki <= 16; ki++) {
+          var kx = -26 + ki * 3.25;
+          var ky = 3.4 + (1 - Math.pow(kx / 26, 2)) * 2.6;
+          if (prevK) {
+            var seg = tube(kb, prevK[0], prevK[1], 0, kx, ky, 0, 0.42, woodSil, 6);
+            seg.scale.z = 3.4;
+            tube(kb, prevK[0], prevK[1] + 1.25, -1.35, kx, ky + 1.25, -1.35, 0.09, woodSil, 6);
+            tube(kb, prevK[0], prevK[1] + 1.25, 1.35, kx, ky + 1.25, 1.35, 0.09, woodSil, 6);
+          }
+          if (ki % 2 === 0) {
+            tube(kb, kx, ky, -1.35, kx, ky + 1.25, -1.35, 0.08, woodSil, 6);
+            tube(kb, kx, ky, 1.35, kx, ky + 1.25, 1.35, 0.08, woodSil, 6);
+          }
+          prevK = [kx, ky];
+        }
+        box(kb, 2.2, 3.6, 3.4, sil(0x7d7f78, 1), -17, 1.4, 0);
+        box(kb, 2.2, 3.6, 3.4, sil(0x7d7f78, 1), 17, 1.4, 0);
+      } else if (spot.id === 'mashu') {
+        /* 中島：なだらかな島影 */
+        var island = mesh(lm, new THREE.SphereGeometry(15, 28, 14), sil(0x2f5240, 1), -16, -3.4, -96);
+        island.scale.set(1.35, 0.42, 0.72);
+        var island2 = mesh(lm, new THREE.SphereGeometry(9, 22, 12), sil(0x38604a, 1), -30, -2.6, -90);
+        island2.scale.set(1.2, 0.4, 0.7);
+      } else if (spot.id === 'oirase') {
+        /* 滝：岩壁＋白い流れ（テクスチャを流す） */
+        var cliff = mesh(lm, new THREE.IcosahedronGeometry(9, 1), sil(0x4c5a4c, 1), 17, 3.2, -58);
+        cliff.scale.set(1.15, 0.95, 0.7);
+        var fallTex = canvasTex(64, 256, function (g, w, h) {
+          g.clearRect(0, 0, w, h);
+          for (var fi2 = 0; fi2 < 46; fi2++) {
+            g.strokeStyle = 'rgba(240,250,252,' + (0.25 + rng() * 0.6) + ')';
+            g.lineWidth = 1 + rng() * 2.6; g.beginPath();
+            var fx = rng() * w; g.moveTo(fx, -8); g.lineTo(fx + (rng() - 0.5) * 7, h + 8); g.stroke();
+          }
+        }, 1, 1.6);
+        var fallMat = basic(0xf2fafc, { transparent: true, opacity: fallTex ? 0.92 : 0.5, depthWrite: false });
+        if (fallTex) fallMat.map = fallTex;
+        var fall = mesh(lm, new THREE.PlaneGeometry(3.6, 11.5), fallMat, 15.4, 4.4, -52.6, 0.1, -0.18, 0);
+        fall.renderOrder = 3;
+        state.waterfall = { mat: fallMat, tex: fallTex };
+        var fall2 = mesh(lm, new THREE.PlaneGeometry(1.7, 7.5), fallMat, 19.6, 2.9, -53.4, 0.1, -0.3, 0);
+        fall2.renderOrder = 3;
+      } else if (spot.id === 'suwa') {
+        /* 湖畔の町：家並み＋灯り */
+        var wallMats = [sil(0xb9b2a4, 0.95), sil(0xa89e90, 0.95), sil(0xc4bcac, 0.95)];
+        var roofMat = sil(0x4c4a4e, 0.95);
+        var winMat2 = std(0xffd9a0, 0.4, 0, { emissive: 0xffb45e, emissiveIntensity: (P.night + P.lamp * 0.35) * 1.5 });
+        for (var hi = 0; hi < 17; hi++) {
+          var hx = -78 + hi * 9.4 + (rng() - 0.5) * 3;
+          if (Math.abs(hx) < 13) continue; // 中央は開ける
+          var hw = 6 + rng() * 3.4, hh = 3.6 + rng() * 3.2, hz = -92 - rng() * 12;
+          box(lm, hw, hh, 6, wallMats[hi % 3], hx, hh / 2 - 0.3, hz);
+          var roof = mesh(lm, new THREE.ConeGeometry(hw * 0.78, 2.1, 4), roofMat, hx, hh + 0.75, hz, 0, Math.PI / 4, 0);
+          roof.scale.z = 0.72;
+          if (P.night > 0.25 || P.lamp > 0.4) box(lm, hw * 0.55, hh * 0.4, 0.15, winMat2, hx, hh * 0.48, hz + 3.08);
+        }
+      } else if (spot.id === 'towada') {
+        /* 係留ボート（左手の入り江） */
+        function moored(x, z, ry, hullC) {
+          var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; lm.add(g);
+          var hull = box(g, 2.0, 0.95, 6.4, sil(hullC, 0.7), 0, 0.32, 0);
+          var bow = mesh(g, new THREE.ConeGeometry(1.0, 2.4, 4), sil(hullC, 0.7), 0, 0.32, -4.3, -Math.PI / 2, Math.PI / 4, 0);
+          bow.scale.y = 1; bow.scale.x = 1;
+          box(g, 1.7, 0.14, 7.6, sil(0xd9dcdc, 0.7), 0, 0.86, -0.5);
+          box(g, 1.35, 0.85, 1.9, sil(0xe4e7e7, 0.7), 0, 1.32, 0.9);
+          cyl(g, 0.06, 0.08, 4.6, sil(0x8a9296, 0.5), 0, 3.1, -1.7, 0, 0, 0, 8);
+          tube(g, 0, 5.3, -1.7, 0, 1.0, -5.2, 0.02, sil(0x555f64, 0.6), 4);
+          tube(g, 0, 5.3, -1.7, 0, 1.0, 2.9, 0.02, sil(0x555f64, 0.6), 4);
+          return g;
+        }
+        state.moored = [moored(-30, -56, 0.5, 0x2c5d84), moored(-37, -64, 0.85, 0x7a3b32), moored(-24, -68, 0.2, 0x3c6b5a)];
+      }
+    }
+
+    /* ---------- 鳥（遠景シルエット、羽ばたき） ---------- */
+    state.birds = [];
+    if (opts.timeBand !== '夜' && weather !== '雨') {
+      var birdMat = basic(0x22303c, { side: THREE.DoubleSide, fog: true });
+      var nb = isStream ? Math.max(2, Q.birds - 3) : Q.birds;
+      for (var bdi2 = 0; bdi2 < nb; bdi2++) {
+        var bird = new THREE.Group();
+        var wingGeo = new THREE.PlaneGeometry(1.9, 0.42, 4, 1);
+        var wp2 = wingGeo.attributes.position;
+        for (var wi = 0; wi < wp2.count; wi++) {
+          var wx = wp2.getX(wi);
+          wp2.setX(wi, wx + 0.95); /* ピボットを付け根へ */
+          wp2.setY(wi, wp2.getY(wi) * (1 - Math.abs(wx) / 1.6));
+        }
+        var wl = new THREE.Mesh(wingGeo, birdMat); bird.add(wl);
+        var wr = new THREE.Mesh(wingGeo, birdMat); wr.scale.x = -1; bird.add(wr);
+        var body = mesh(bird, new THREE.SphereGeometry(0.22, 8, 6), birdMat, 0, 0, 0);
+        body.scale.set(0.8, 0.7, 2.1);
+        bird.position.set(-70 + rng() * 140, 17 + rng() * 15, -66 - rng() * 46);
+        var bscale = 0.8 + rng() * 0.9; bird.scale.set(bscale, bscale, bscale);
+        scene.add(bird);
+        state.birds.push({ g: bird, wl: wl, wr: wr, speed: 2.2 + rng() * 2.4,
+          off: rng() * 200, y: bird.position.y, z: bird.position.z, flap: 5.5 + rng() * 3 });
+      }
+    }
+
+    /* ---------- 雨 ---------- */
+    if (weather === '雨') {
+      var rn = Q.rain, rpos = new Float32Array(rn * 6), rbase = new Float32Array(rn * 3);
+      for (var rii = 0; rii < rn; rii++) {
+        rbase[rii * 3] = (rng() - 0.5) * 34;
+        rbase[rii * 3 + 1] = rng() * 15;
+        rbase[rii * 3 + 2] = 6 - rng() * 30;
+      }
+      var rgeo2 = new THREE.BufferGeometry();
+      rgeo2.setAttribute('position', new THREE.Float32BufferAttribute(rpos, 3));
+      var rain = new THREE.LineSegments(rgeo2,
+        new THREE.LineBasicMaterial({ color: 0xcfe0e8, transparent: true, opacity: 0.38 }));
+      rain.frustumCulled = false; scene.add(rain);
+      state.rain = { mesh: rain, base: rbase, n: rn };
+    }
+
+    /* ---------- 竿・リール（右下前景、3分割ブランク） ---------- */
+    var rodPalettes = [
+      { blank: 0x3a3f45, accent: 0x8a9296 }, { blank: 0x2e3a44, accent: 0xb9c2c7 },
+      { blank: 0x24344e, accent: 0xd8b13c }, { blank: 0x1e2c3e, accent: 0xe8c65a },
+      { blank: 0x33241e, accent: 0xf0d078 }, { blank: 0x14202e, accent: 0xffd76a }
+    ];
+    var rp = rodPalettes[clamp(Math.floor(rank / 3), 0, rodPalettes.length - 1)];
+    var thick = (0.86 + Math.min(rank, 12) * 0.045) * (isStream ? 0.8 : 1);
+    var rodGroup = new THREE.Group();
+    rodGroup.position.set(0.82, 0.08, 4.85);
+    rodGroup.rotation.set(state.rodBaseX, -0.06, state.rodBaseZ);
+    scene.add(rodGroup); state.rod = rodGroup;
+
+    var blankMat = std(rp.blank, 0.34, 0.35);
+    var accentMat = std(rp.accent, 0.28, 0.85);
+    var segLens = isStream ? [2.5, 2.35, 2.1] : [2.35, 2.15, 1.95];
+    var segR = [[0.052, 0.042], [0.042, 0.03], [0.03, 0.013]];
+    state.segs = [];
+    var parentSeg = rodGroup;
+    var guideMat = std(0xd6dde0, 0.22, 0.95);
+    for (var sgi2 = 0; sgi2 < 3; sgi2++) {
+      var segG = new THREE.Group();
+      if (sgi2 > 0) segG.position.y = segLens[sgi2 - 1];
+      parentSeg.add(segG); state.segs.push(segG);
+      var blank = cyl(segG, segR[sgi2][1] * thick, segR[sgi2][0] * thick, segLens[sgi2], blankMat, 0, segLens[sgi2] / 2, 0, 0, 0, 0, 14);
+      shadowed(blank, true, false);
+      /* 継ぎ目の補強リング */
+      if (sgi2 > 0) cyl(segG, segR[sgi2][0] * thick * 1.22, segR[sgi2][0] * thick * 1.22, 0.09, accentMat, 0, 0.03, 0, 0, 0, 0, 14);
+      /* ガイドリング（糸を通す側 = ローカル +z） */
+      var guides = sgi2 === 0 ? [0.62, 0.9] : sgi2 === 1 ? [0.3, 0.62, 0.9] : [0.28, 0.55, 0.8, 0.985];
+      guides.forEach(function (gf) {
+        var gy = segLens[sgi2] * gf;
+        var gr = (0.085 - sgi2 * 0.018 - gf * 0.02) * (isStream ? 0.72 : 1);
+        var ring = mesh(segG, new THREE.TorusGeometry(Math.max(0.032, gr), 0.011, 8, 20), guideMat,
+          0, gy, gr + 0.035, Math.PI / 2, 0, 0);
+        tube(segG, 0, gy - 0.05, 0.01, 0, gy, gr + 0.03, 0.012, guideMat, 6);
+        if (sgi2 === 2 && gf > 0.97) state.tipGuide = ring;
+      });
+      parentSeg = segG;
+    }
+    state.tip = new THREE.Object3D();
+    state.tip.position.y = segLens[2];
+    parentSeg.add(state.tip);
+
+    /* グリップ・リールシート・バット */
+    var gripMat = std(isStream ? 0xc8a878 : 0x2b2f33, 0.92);
+    var grip = cyl(rodGroup, 0.068 * thick, 0.078 * thick, isStream ? 0.85 : 1.25, gripMat, 0, isStream ? 0.1 : -0.12, 0, 0, 0, 0, 14);
+    shadowed(grip, true, false);
+    if (!isStream) {
+      for (var gri = 0; gri < 5; gri++) {
+        mesh(rodGroup, new THREE.TorusGeometry(0.074 * thick, 0.008, 6, 18), std(0x454b50, 0.8),
+          0, -0.55 + gri * 0.24, 0, Math.PI / 2, 0, 0);
+      }
+    }
+    cyl(rodGroup, 0.082 * thick, 0.082 * thick, 0.3, accentMat, 0, isStream ? -0.42 : 0.62, 0, 0, 0, 0, 14);
+    cyl(rodGroup, 0.075 * thick, 0.085 * thick, 0.16, std(0x1c1f22, 0.6), 0, isStream ? -0.62 : -0.82, 0, 0, 0, 0, 14);
+
+    /* リール：金スプール、rank で色・大きさが変わる */
+    var reel = new THREE.Group();
+    var goldMat = std(rank >= 9 ? 0xf2c94c : rank >= 5 ? 0xd8b13c : rank >= 2 ? 0xb9a24e : 0x9aa4a8, 0.26, 0.92);
+    var reelBodyMat = std(rank >= 9 ? 0x1a2432 : 0x2c3339, 0.38, 0.7);
+    var reelScale = 0.9 + Math.min(rank, 12) * 0.028;
+    reel.scale.set(reelScale, reelScale, reelScale);
+    rodGroup.add(reel); state.reel = reel;
+    if (!isStream) {
+      /* スピニングリール（竿の下側 +z へ垂らす） */
+      reel.position.set(0, 0.58, 0.17);
+      tube(reel, 0, 0.16, -0.14, 0, 0.02, 0.02, 0.035, reelBodyMat, 8);      // フット
+      var rbody = mesh(reel, new THREE.SphereGeometry(0.17, 16, 12), reelBodyMat, 0, -0.08, 0.05);
+      rbody.scale.set(0.82, 1.05, 1.15); shadowed(rbody, true, false);
+      cyl(reel, 0.155, 0.155, 0.07, reelBodyMat, 0, 0.1, 0.1, 0, 0, 0, 20);   // ローター
+      var spool = cyl(reel, 0.135, 0.15, 0.17, goldMat, 0, 0.24, 0.1, 0, 0, 0, 22);
+      shadowed(spool, true, false);
+      cyl(reel, 0.155, 0.155, 0.035, goldMat, 0, 0.34, 0.1, 0, 0, 0, 22);     // スプールリップ
+      cyl(reel, 0.07, 0.09, 0.07, reelBodyMat, 0, 0.39, 0.1, 0, 0, 0, 14);    // ドラグノブ
+      var bail = mesh(reel, new THREE.TorusGeometry(0.21, 0.014, 8, 28), guideMat, 0, 0.2, 0.1, Math.PI / 2, 0, 0);
+      bail.scale.y = 1; state.bail = bail;
+      /* ハンドル（巻きで回る） */
+      var handle = new THREE.Group(); handle.position.set(0.15, -0.08, 0.05); reel.add(handle);
+      tube(handle, 0, 0, 0, 0.05, -0.2, 0.1, 0.028, guideMat, 8);
+      var knob = cyl(handle, 0.055, 0.055, 0.17, std(0x23282c, 0.7), 0.08, -0.24, 0.14, Math.PI / 2.4, 0, 0, 12);
+      shadowed(knob, true, false);
+      state.handle = handle;
     } else {
-      endX = -0.9 + Math.sin(t * 0.45) * 0.55 + (phase === 'fight' ? dragX * 1.6 : 0);
-      endZ = -11.5 + Math.cos(t * 0.38) * 0.7 + (phase === 'fight' ? Math.sin(t * 1.7) * 0.8 : 0);
+      /* フライリール（大きな円盤スプール、軸は横向き） */
+      reel.position.set(0, -0.42, 0.05);
+      tube(reel, 0, 0.14, -0.04, 0, 0.02, 0.02, 0.032, reelBodyMat, 8);
+      var fspool = cyl(reel, 0.24, 0.24, 0.11, goldMat, 0, -0.12, 0.05, 0, 0, Math.PI / 2, 26);
+      shadowed(fspool, true, false);
+      cyl(reel, 0.185, 0.185, 0.13, std(0xe8e2d2, 0.85), 0, -0.12, 0.05, 0, 0, Math.PI / 2, 22); // ライン
+      cyl(reel, 0.07, 0.07, 0.16, reelBodyMat, 0, -0.12, 0.05, 0, 0, Math.PI / 2, 14);
+      var fhandle = new THREE.Group(); fhandle.position.set(0.09, -0.12, 0.05); reel.add(fhandle);
+      cyl(fhandle, 0.04, 0.04, 0.14, std(0x6e5138, 0.8), 0.06, 0.17, 0, 0, 0, Math.PI / 2, 10);
+      state.handle = fhandle;
     }
-    endY = Math.sin(t * 2.2) * 0.07 - (phase === 'bite' ? 0.20 : 0);
-    rod.bobber.position.set(endX, endY, endZ);
-    endY += 0.30;
-  } else {
-    endX = 2.05 + Math.sin(t * 1.4) * 0.08;
-    endY = 0.05;
-    endZ = 4.15;
-  }
-  rod.group.updateMatrixWorld(true);
-  var tipPos = rod.tip.getWorldPosition(ST.tmpV);
-  var midX = (tipPos.x + endX) / 2, midZ = (tipPos.z + endZ) / 2;
-  var sag = showBobber ? 0.55 : 0.12;
-  var midY = (tipPos.y + endY) / 2 - sag;
-  var lp = rod.linePos, N = lp.length / 3;
-  for (var li = 0; li < N; li++) {
-    var u = li / (N - 1), iu = 1 - u;
-    lp[li * 3]     = iu * iu * tipPos.x + 2 * iu * u * midX + u * u * endX;
-    lp[li * 3 + 1] = iu * iu * tipPos.y + 2 * iu * u * midY + u * u * endY;
-    lp[li * 3 + 2] = iu * iu * tipPos.z + 2 * iu * u * midZ + u * u * endZ;
-  }
-  rod.line.geometry.attributes.position.needsUpdate = true;
-}
 
-global.buildScene3D = buildScene3D;
-global.updateScene3D = updateScene3D;
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { buildScene3D: buildScene3D, updateScene3D: updateScene3D };
-}
-})(typeof window !== 'undefined' ? window : globalThis);
+    /* 糸（竿先→ウキ/毛バリ、ベジェで垂らす） */
+    var LINE_PTS = 26;
+    var linePos = new Float32Array(LINE_PTS * 3);
+    var lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
+    var line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({
+      color: isStream ? 0xf0e6cc : 0xdfe9ee, transparent: true, opacity: 0.85 }));
+    line.frustumCulled = false; scene.add(line);
+    state.line = line; state.linePos = linePos; state.linePts = LINE_PTS;
+
+    /* ウキ（渓流は毛バリ＋インジケーター） */
+    var floatG = new THREE.Group(); scene.add(floatG); state.floatG = floatG;
+    state.floatBase = new THREE.Vector3(isStream ? -0.7 : -1.05, 0.02, isStream ? -11.5 : -13.5);
+    if (!isStream) {
+      cyl(floatG, 0.055, 0.075, 0.34, std(0xe8452e, 0.45), 0, 0.1, 0, 0, 0, 0, 12);
+      cyl(floatG, 0.075, 0.06, 0.16, std(0xf4f1e8, 0.5), 0, -0.12, 0, 0, 0, 0, 12);
+      cyl(floatG, 0.014, 0.014, 0.3, std(0xffd23c, 0.4, 0, { emissive: 0xcc8f00, emissiveIntensity: P.night * 0.9 }), 0, 0.4, 0, 0, 0, 0, 8);
+    } else {
+      var fly = mesh(floatG, new THREE.SphereGeometry(0.09, 10, 8), std(0xd8c9a8, 1), 0, 0.05, 0);
+      fly.scale.set(1, 0.7, 1.5);
+      mesh(floatG, new THREE.ConeGeometry(0.09, 0.3, 8), std(0x8a6a48, 1), 0, 0.14, 0, 0.7, 0, 0);
+      cyl(floatG, 0.045, 0.045, 0.12, std(0xff8c3a, 0.5), 0.35, 0.06, 0.5, 0, 0, 0, 10);
+    }
+    /* 波紋リング */
+    state.ripples = [];
+    for (var rpi = 0; rpi < 3; rpi++) {
+      var rmat = basic(0xeaf6f8, { transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+      var ring2 = mesh(scene, new THREE.RingGeometry(0.42, 0.5, 36), rmat, 0, 0.06, 0, -Math.PI / 2, 0, 0);
+      ring2.renderOrder = 2;
+      state.ripples.push({ m: ring2, mat: rmat, off: rpi / 3 });
+    }
+    /* 水しぶき（アタリ・ファイト時） */
+    var SP_N = 42, spPos = new Float32Array(SP_N * 3), spSeed = [];
+    for (var spi = 0; spi < SP_N; spi++) spSeed.push([rng() * Math.PI * 2, 0.4 + rng() * 1.1, rng()]);
+    var spGeo = new THREE.BufferGeometry();
+    spGeo.setAttribute('position', new THREE.Float32BufferAttribute(spPos, 3));
+    var splash = new THREE.Points(spGeo, new THREE.PointsMaterial({
+      color: 0xeaf7fa, size: 0.13, transparent: true, opacity: 0, depthWrite: false }));
+    splash.frustumCulled = false; scene.add(splash);
+    state.splash = { mesh: splash, pos: spPos, seed: spSeed, n: SP_N };
+
+    return {
+      rod: rodGroup,
+      water: water,
+      rendererHints: { shadowMap: Q.shadow, shadowMapSize: Q.shadowSize }
+    };
+  }
+
+  /* ---------- 毎フレーム更新 ---------- */
+  var _tipW = null, _floatW = null;
+  function updateScene3D(t, phase, dragX) {
+    if (!cur) return;
+    var THREE = cur.THREE;
+    if (!_tipW) { _tipW = new THREE.Vector3(); _floatW = new THREE.Vector3(); }
+    var dt = clamp(t - (cur.lastT || t), 0, 0.1) || 0.016;
+    cur.lastT = t;
+    phase = phase || 'idle';
+    dragX = clamp(dragX || 0, -1, 1);
+    cur.drag = lerp(cur.drag, phase === 'fight' ? dragX : 0, 1 - Math.exp(-dt * 7));
+
+    if (cur.waterUniforms) cur.waterUniforms.uTime.value = t;
+    if (cur.skyUniforms) cur.skyUniforms.uTime.value = t;
+
+    /* 竿のしなり：phase 別目標値へ滑らかに寄せる */
+    var bendTarget = { idle: 0.05, gauge: 0.16, wait: 0.13, bite: 0.42, fight: 0.62, circle: 0.34 }[phase];
+    if (bendTarget == null) bendTarget = 0.08;
+    if (phase === 'fight') bendTarget += Math.abs(cur.drag) * 0.22 + Math.sin(t * 9) * 0.035;
+    if (phase === 'bite') bendTarget += Math.sin(t * 22) * 0.05;
+    if (phase === 'gauge') bendTarget += Math.sin(t * 3.2) * 0.1;
+    cur.bend = lerp(cur.bend, bendTarget, 1 - Math.exp(-dt * (phase === 'bite' ? 16 : 6)));
+    var weights = [0.22, 0.38, 0.4]; // 元竿より穂先がよく曲がる
+    for (var i = 0; i < 3; i++) {
+      if (cur.segs[i]) cur.segs[i].rotation.x = -cur.bend * weights[i] * 1.55;
+    }
+    /* 竿全体の構え：fight は dragX で倒れ、gauge は振りかぶり、idle は微揺れ */
+    var sway = Math.sin(t * 1.15) * 0.012;
+    var castSwing = phase === 'gauge' ? Math.sin(t * 3.2) * 0.16 : 0;
+    cur.rod.rotation.x = cur.rodBaseX + castSwing * 0.7 - (phase === 'fight' ? 0.1 : 0) + sway;
+    cur.rod.rotation.z = cur.rodBaseZ + cur.drag * 0.5 + sway * 1.6;
+    cur.rod.rotation.y = -0.06 - cur.drag * 0.28;
+    cur.rod.position.y = 0.08 + Math.sin(t * 1.3) * 0.02 + (phase === 'fight' ? Math.sin(t * 9) * 0.012 : 0);
+    /* リールハンドル：wait（巻き）と fight で回る */
+    if (cur.handle) {
+      var spin = phase === 'fight' ? 7.5 : phase === 'wait' && !cur.isStream ? 2.6 : 0;
+      cur.handle.rotation.x += spin * dt;
+    }
+
+    /* 船の揺れ／係留ボートの微揺れ */
+    if (cur.boat) {
+      cur.boat.rotation.z = Math.sin(t * 0.85) * 0.014;
+      cur.boat.rotation.x = Math.sin(t * 0.62 + 1.2) * 0.008;
+      cur.boat.position.y = Math.sin(t * 0.95) * 0.045;
+    }
+    if (cur.moored) cur.moored.forEach(function (b, bi) {
+      b.rotation.z = Math.sin(t * 0.8 + bi * 1.7) * 0.02;
+      b.position.y = Math.sin(t * 0.9 + bi) * 0.06;
+    });
+    if (cur.wakes) cur.wakes.forEach(function (m, wi) {
+      m.opacity = (wi % 2 ? 0.36 : 0.28) + Math.sin(t * 1.7 + wi * 2.1) * 0.09;
+    });
+    if (cur.waterfall && cur.waterfall.tex) cur.waterfall.tex.offset.y = -(t * 0.55 % 1);
+    if (cur.lamp) cur.lamp.intensity = cur.lampBase * (0.92 + Math.sin(t * 7.3) * 0.05 + Math.sin(t * 13.7) * 0.03);
+
+    /* ウキ：浮沈・漂い。bite で沈み、fight で引きずられる */
+    var fb = cur.floatBase;
+    var driftX = cur.isStream ? Math.sin(t * 0.35) * 0.8 : Math.sin(t * 0.22) * 0.55;
+    var driftZ = cur.isStream ? Math.sin(t * 0.5) * 1.4 : Math.cos(t * 0.17) * 0.8;
+    var sink = phase === 'bite' ? -0.42 : phase === 'fight' ? -0.3 : phase === 'circle' ? -0.12 : 0;
+    if (phase === 'wait' && !cur.isStream) sink = Math.sin(t * 2.1) * 0.035 - 0.02; // 前アタリの上下
+    var fightPull = phase === 'fight' ? cur.drag * 1.6 : 0;
+    cur.floatG.position.set(
+      fb.x + driftX + fightPull,
+      fb.y + sink + Math.sin(t * 1.9) * 0.045,
+      fb.z + driftZ + (phase === 'fight' ? Math.sin(t * 2.6) * 0.7 : 0));
+    cur.floatG.rotation.z = Math.sin(t * 1.6) * 0.14 + (phase === 'bite' ? 0.3 : 0);
+    cur.floatG.rotation.x = Math.cos(t * 1.35) * 0.1;
+
+    /* 波紋 */
+    cur.ripples.forEach(function (r) {
+      var k = (t * 0.32 + r.off) % 1;
+      var s = 0.6 + k * (phase === 'fight' || phase === 'bite' ? 4.4 : 2.6);
+      r.m.scale.set(s, s, s);
+      r.m.position.set(cur.floatG.position.x, 0.06, cur.floatG.position.z);
+      r.mat.opacity = (1 - k) * (phase === 'idle' || phase === 'gauge' ? 0.1 : 0.34);
+    });
+    /* 水しぶき */
+    if (cur.splash) {
+      var sp = cur.splash;
+      var active = phase === 'bite' || phase === 'fight' || phase === 'circle';
+      sp.mesh.material.opacity = lerp(sp.mesh.material.opacity, active ? 0.9 : 0, 1 - Math.exp(-dt * 8));
+      if (sp.mesh.material.opacity > 0.02) {
+        for (var pi = 0; pi < sp.n; pi++) {
+          var sd = sp.seed[pi];
+          var life = (t * 1.5 + sd[2]) % 1;
+          var rad = sd[1] * life * 0.85;
+          sp.pos[pi * 3] = cur.floatG.position.x + Math.cos(sd[0]) * rad;
+          sp.pos[pi * 3 + 1] = 0.08 + life * (1 - life) * 2.4 * sd[1];
+          sp.pos[pi * 3 + 2] = cur.floatG.position.z + Math.sin(sd[0]) * rad;
+        }
+        sp.mesh.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+
+    /* 糸：竿先→ウキ。たるみは phase で変わる（fight は張る、フライはループ） */
+    if (cur.tip && cur.line) {
+      if (cur.rod.updateMatrixWorld) cur.rod.updateMatrixWorld(true);
+      cur.tip.getWorldPosition(_tipW);
+      _floatW.copy(cur.floatG.position); _floatW.y += 0.32;
+      var sag = phase === 'fight' ? 0.12 : phase === 'bite' ? 0.3 : cur.isStream ? -0.55 : 0.85;
+      var midX = (_tipW.x + _floatW.x) / 2 + (cur.isStream ? Math.sin(t * 1.4) * 0.5 : cur.drag * 0.4);
+      var midY = (_tipW.y + _floatW.y) / 2 - sag;
+      var midZ = (_tipW.z + _floatW.z) / 2;
+      for (var li = 0; li < cur.linePts; li++) {
+        var u = li / (cur.linePts - 1), iu = 1 - u;
+        cur.linePos[li * 3] = iu * iu * _tipW.x + 2 * iu * u * midX + u * u * _floatW.x;
+        cur.linePos[li * 3 + 1] = iu * iu * _tipW.y + 2 * iu * u * midY + u * u * _floatW.y;
+        cur.linePos[li * 3 + 2] = iu * iu * _tipW.z + 2 * iu * u * midZ + u * u * _floatW.z;
+      }
+      cur.line.geometry.attributes.position.needsUpdate = true;
+    }
+
+    /* 鳥 */
+    if (cur.birds) cur.birds.forEach(function (b) {
+      var bx = -95 + ((t * b.speed + b.off) % 190);
+      b.g.position.set(bx, b.y + Math.sin(t * 0.9 + b.off) * 1.1, b.z);
+      var flap = Math.sin(t * b.flap + b.off) * 0.62;
+      b.wl.rotation.z = flap; b.wr.rotation.z = -flap;
+    });
+    /* 雨 */
+    if (cur.rain) {
+      var rp2 = cur.rain.mesh.geometry.attributes.position;
+      var arr = rp2.array;
+      for (var ri2 = 0; ri2 < cur.rain.n; ri2++) {
+        var ry = 15 - ((cur.rain.base[ri2 * 3 + 1] + t * 11) % 15);
+        var rx = cur.rain.base[ri2 * 3], rz = cur.rain.base[ri2 * 3 + 2];
+        arr[ri2 * 6] = rx; arr[ri2 * 6 + 1] = ry; arr[ri2 * 6 + 2] = rz;
+        arr[ri2 * 6 + 3] = rx + 0.06; arr[ri2 * 6 + 4] = ry - 0.55; arr[ri2 * 6 + 5] = rz;
+      }
+      rp2.needsUpdate = true;
+    }
+  }
+
+  root.buildScene3D = buildScene3D;
+  root.updateScene3D = updateScene3D;
+})();
