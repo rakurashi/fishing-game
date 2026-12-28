@@ -94,7 +94,7 @@ const loadedChunks=new Set(['assets-bg.js']);
 function loadChunk(name){
   if(loadedChunks.has(name))return Promise.resolve();
   loadedChunks.add(name);
-  return new Promise(res=>{const s=document.createElement('script');s.src=name+'?v=20261228c';s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)});
+  return new Promise(res=>{const s=document.createElement('script');s.src=name+'?v=20261228d';s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)});
 }
 const loadFish=()=>loadChunk('assets-fish.js');
 const loadTackle=()=>loadChunk('assets-tackle.js');
@@ -265,52 +265,58 @@ function prep(i){
 }
 function renderPrep(){
   const sp=curSpot,eq=equippedFor(sp),mis=tackleMismatch(sp);
-  const opts=sp.kind==='stream'
-    ?[{mode:'stream',label:'渓流',fee:0,casts:20,desc:'毛バリのドリフトとライズ合わせ。入場無料。',reco:recommendedRank(sp,'free')}]
-    :sp.offshoreOnly
-    ?[{mode:'offshore',label:'船・沖／大物便',fee:sp.boatFees.offshore,casts:20,desc:'遠洋の沖合便のみ。桟橋・近海便はない。黒いダイヤが待つ。',reco:5}]
-    :[{mode:'pier',label:'桟橋',fee:0,casts:20,desc:'入場無料。桟橋から狙える魚が中心。',reco:recommendedRank(sp,'shore')},
-      {mode:'half',label:sp.kind==='lake'?'ボート・半日便':'船・半日便',fee:sp.boatFees.half,casts:15,desc:'沖へ出て、船でしか出会えない魚も狙える。',reco:recommendedRank(sp,'boat-full')},
-      {mode:'full',label:sp.kind==='lake'?'ボート・1日便':'船・1日便',fee:sp.boatFees.full,casts:30,desc:'たっぷり30投。大物率も上がる本命便。',reco:recommendedRank(sp,'boat-full')},
-      ...(sp.boatFees.offshore?[{mode:'offshore',label:'船・沖／大物便',fee:sp.boatFees.offshore,casts:20,desc:'沖の大物を狙う特別便。大物率がさらに上がる。',reco:recommendedRank(sp,'boat-offshore')}]:[])];
+  const boatName=sp.kind==='lake'?'ボート':'船';
+  const opts=sp.offshoreOnly
+    ?[{mode:'offshore',label:'船・沖／大物便',fee:sp.boatFees.offshore,feeLabel:'乗船料・遠洋の沖合便',casts:20,desc:'大間は遠洋の沖合便のみ。桟橋・近海便では釣れない。本マグロと、その主が待つ津軽海峡の沖へ。マグロ専用装備を推奨。',reco:5}]
+    :sp.kind==='stream'
+    ?[{mode:'stream',label:'桟橋',fee:0,feeLabel:'入場無料',casts:20,desc:'毛バリ専用区間。フライロッドと毛バリを装備して臨もう。',reco:recommendedRank(sp,'free')}]
+    :[{mode:'pier',label:'桟橋',fee:0,feeLabel:'桟橋（無料）',casts:20,desc:'桟橋から手軽に。小物〜中物中心で、桟橋でしか釣れない魚もいる。',reco:recommendedRank(sp,'shore')},
+      {mode:'half',label:'船・半日便',fee:sp.boatFees.half,feeLabel:`乗船料・${boatName}半日便`,casts:15,desc:`沖のポイントへ。大きな魚と、${boatName}でしか釣れない魚種が狙える。`,reco:recommendedRank(sp,'boat-half')},
+      {mode:'full',label:'船・1日便',fee:sp.boatFees.full,feeLabel:`乗船料・${boatName}1日便`,casts:30,desc:'朝から夕方まで。投げ回数が多く、大物率も高い。',reco:recommendedRank(sp,'boat-full')},
+      ...(sp.boatFees.offshore?[{mode:'offshore',label:'船・沖／大物便',fee:sp.boatFees.offshore,feeLabel:'乗船料・沖／大物便',casts:20,desc:'遠征便。幻級を本気で狙うならこれ。装備も相応に。',reco:recommendedRank(sp,'boat-offshore')}]:[])];
   const rodItem=sp.kind==='stream'?gear(S.equip.flyrod):gear(S.equip.rod);
   $('#prep').innerHTML=`
   <button class="btn glass-panel" style="padding:.5rem 1rem;font-size:.875rem" onclick="show('spots')">← 釣り場一覧へ</button>
-  <h2 class="screenTitle font-mincho" style="margin-top:.75rem">${sp.name}への準備</h2>
+  <h2 class="font-mincho" style="margin:.75rem 0 0;font-size:1.875rem;font-weight:900">${sp.pref}・${sp.name}</h2>
   <p class="sub">${sp.tagline}</p>
   <div class="prepHero"><img src="${A(sp.bg)}" alt="">
     <div class="tag glass-panel"><span class="font-mincho" style="font-size:1.25rem;font-weight:900">${sp.name}</span>
-    <span class="dim" style="margin-left:.5rem;font-size:.75rem;font-weight:700">${sp.pref}・図鑑 ${spotDex(sp.id)}/${sp.fish.length}種・${timeBand()}・${weather}</span></div>
+    <span class="dim" style="margin-left:.5rem;font-size:.75rem;font-weight:700">${sp.pref}</span></div>
   </div>
   <div class="glass-panel panel" style="margin-top:.75rem;font-size:.875rem">
-    <p style="margin:0">装備：${eq.map(g=>`<b>${esc(g.fullName)}</b>`).join(' ／ ')}</p>
-    <div class="equipGrid">${eq.map(g=>`<figure class="equipFig">${itemArtHTML(g,'art')}<figcaption>${esc(g.name)}</figcaption></figure>`).join('')}</div>
+    <p style="margin:0">現在の装備：${eq.map((g,gi)=>`${gi===eq.length-1?'糸：':''}<b>${esc(gi===eq.length-2?g.name:g.fullName)}</b>`).join(' ／ ')}</p>
+    <div class="equipGrid">${eq.map(g=>`<figure class="equipFig">${itemArtHTML(g,'art')}<figcaption>${esc(g.fullName)}</figcaption></figure>`).join('')}</div>
     <div style="margin-top:.5rem;display:flex;flex-wrap:wrap;align-items:center;gap:.75rem">
-      <button class="btn" style="background:var(--accent);color:#fff;padding:.5rem 1rem" onclick="show('equip')">装備を変更</button>
-      <button onclick="show('shop')" style="font-weight:700;color:var(--gold);text-decoration:underline">釣具屋で買う</button>
-      <span class="dim">所持金 <b class="gold">${yen(S.money)}</b></span>
+      <button class="btn" style="background:var(--accent);color:#fff;padding:.5rem 1rem" onclick="show('equip')">装備を変更する</button>
+      <button onclick="show('shop')" style="font-weight:700;color:var(--gold);text-decoration:underline">釣具屋で装備を整える・修理する</button>
+      
     </div>
     ${mis?`<div class="warnBox"><b>⚠ ${esc(mis)}</b><br>
-      <button class="btn btnGold" style="margin-top:.5rem;padding:.5rem 1rem" onclick="autoSwapTackle()">使える仕掛けに付け替える</button></div>`:''}
-    ${rodItem.rank<recommendedRank(sp,sp.kind==='stream'?'free':'boat-full')?`<p style="margin:.5rem 0 0;font-weight:700;color:#e8b44a">今の竿は${RANK_LABEL[rodItem.rank]}ランク。推奨は${RANK_LABEL[recommendedRank(sp,sp.kind==='stream'?'free':'boat-full')]}ランク以上。大物相手では長く厳しい戦いになる。</p>`:''}
+      <button class="btn btnGold" style="margin-top:.5rem;padding:.5rem 1rem" onclick="autoSwapTackle()">${sp.kind==='stream'?'毛バリに付け替える':'餌・ルアーに付け替える'}</button></div>`:''}
+    ${(S.dur[rodItem.id]??100)<50?`<p style="margin:.5rem 0 0;font-weight:700;color:#e8b44a">⚠ 竿の耐久が減っている（${S.dur[rodItem.id]}/100）。性能が落ちるので釣具屋で修理しよう。</p>`:''}
+    ${(S.dur[S.equip.line]??100)<50?`<p style="margin:.5rem 0 0;font-weight:700;color:#e8b44a">⚠ 糸が傷んでいる（耐久${S.dur[S.equip.line]}/100）。切れやすくなっているので釣具屋で巻き替え（修理）しよう。</p>`:''}
+    <p class="dim" style="margin:.5rem 0 0">所持金 <b class="gold">${yen(S.money)}</b>${session?'（新しい釣行を始めると、現在の釣行は終了する）':''}</p>
+    ${false?`<p style="margin:.5rem 0 0;font-weight:700;color:#e8b44a">今の竿は${RANK_LABEL[rodItem.rank]}ランク。推奨は${RANK_LABEL[recommendedRank(sp,sp.kind==='stream'?'free':'boat-full')]}ランク以上。大物相手では長く厳しい戦いになる。</p>`:''}
   </div>
-  ${opts.map(o=>`<article class="modeCard glass-panel">
+  <div style="margin-top:1rem;display:flex;flex-direction:column;gap:.75rem">
+  ${opts.map(o=>`<article class="modeCard glass-panel" style="margin-top:0;border-radius:1.5rem">
     <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem">
       <h3 class="font-mincho">${o.label}</h3>
-      <span class="badge glass-chip">${o.casts}投</span>
-      <span class="badge glass-chip">推奨 ${RANK_LABEL[o.reco]}ランク〜</span>
+      <span class="badge glass-chip">${o.casts}投まで</span>
     </div>
     <p class="sub">${o.desc}</p>
+    <p style="margin:.25rem 0 0;font-size:.875rem;font-weight:700;color:#bfe3f2">推奨装備：${RANK_LABEL[o.reco]}ランク以上${rodItem.rank<o.reco?`<span style="color:#e8b44a">（今の竿は${RANK_LABEL[rodItem.rank]}ランク。大物は長く厳しい戦いになる）</span>`:''}</p>
+    ${sp.fish.some(f=>f.rarity>=5)?'<p style="margin:.25rem 0 0;font-size:.875rem;font-weight:700;color:#e8b44a">主クラス（ボス）は別格。推奨より上のランクの装備と、暴れたら緩める冷静さがないとまず獲れない。</p>':''}
     <dl>
-      <div><dt>${o.fee?'乗船料':'入場料'}</dt><dd>${o.fee?yen(o.fee):'¥0'}</dd></div>
+      <div><dt>${o.feeLabel}</dt><dd>${o.fee===0?'¥0':yen(o.fee)}</dd></div>
       <div class="total"><dt style="color:var(--text);font-weight:700">合計</dt><dd class="gold">${yen(o.fee)}</dd></div>
       <div style="font-size:.75rem"><dt>支払い後の残高</dt><dd class="dim">${yen(S.money-o.fee)}</dd></div>
     </dl>
     <button class="btn btnBlock" style="margin-top:.75rem;background:var(--accent);color:#fff;font-size:1.125rem;padding:.875rem"
       ${S.money<o.fee||mis?'disabled':''} onclick="depart('${o.mode}',${o.fee},${o.casts},'${o.label}')">
-      ${mis?'仕掛けを付け替えてから出発':S.money<o.fee?'お金が足りない':'この便で出発する'}</button>
-    ${o.fee?'<p class="sub" style="text-align:center;font-size:.75rem">出発すると乗船料が引かれる。釣行中は他の画面へ行っても残り投数は保持される。</p>':''}
-  </article>`).join('')}`;
+      ${mis?(sp.kind==='stream'?'毛バリに付け替えてから出発':'餌・ルアーに付け替えてから出発'):S.money<o.fee?`お金が足りない（あと ${yen(o.fee-S.money)}）`:o.fee===0?'無料で出発する':`${yen(o.fee)} 払って出発する`}</button>
+    ${S.money<o.fee&&o.fee>0?'<p class="sub" style="text-align:center;font-size:.75rem">桟橋は無料。魚を売って船代を稼ごう。</p>':''}
+  </article>`).join('')}</div>`;
 }
 function autoSwapTackle(){
   const want=curSpot.kind==='stream'?'kebari':'bait';
