@@ -251,7 +251,8 @@ function renderTitle(){
     <p style="margin:0;flex:1 1 12rem;min-width:0"><b>端末内保存で遊んでいる。</b><span class="dim">登録すれば別端末でも続きを遊べて、ランキングにも載る。</span></p>
     <button class="btn glass-chip" onclick="show('account')">アカウント画面で登録する</button>
   </div>
-  <p class="centerNote">入場は無料。船代と装備代は、魚の売値で稼いでまかなっていく。釣った魚はその場で売るか、水槽で育てて大きくしてから売るか選べる。渓流では毛バリのドリフトとライズ合わせ、海では船に乗るほど大物率が上がる。朝まずめ・夕まずめと天候でも釣れ方が変わる。</p>`;
+  <p class="centerNote">入場は無料。船代と装備代は、魚の売値で稼いでまかなっていく。釣った魚はその場で売るか、水槽で育てて大きくしてから売るか選べる。渓流では毛バリのドリフトとライズ合わせ、海では船に乗るほど大物率が上がる。朝まずめ・夕まずめと天候でも釣れ方が変わる。</p>
+  <p class="dim" style="margin:.5rem auto 0;text-align:center;font-size:.75rem;line-height:1.6;opacity:.85">趣味で作っているゲームです。データが消えたり、突然閉鎖したりすることがあります。あらかじめご了承ください。</p>`;
 }
 /* ================= 釣り場選択 ================= */
 function renderSpots(){
