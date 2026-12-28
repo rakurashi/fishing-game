@@ -112,9 +112,9 @@ const OLD_GEAR_MIG={};
 const STARTERS=['rod-starter','reel-starter','fly-starter','tackle-mimizu','tackle-kebari-basic','line-starter'];
 let S;
 try{S=JSON.parse(localStorage.getItem('fishing-save')||'null')}catch(e){S=null}
-const freshSave=()=>({money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[],repairTickets:0,bossRecords:[],catchRecords:[],presets:{lakeSea:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu'},stream:{flyrod:'fly-starter',line:'line-starter',tackle:'tackle-kebari-basic'}}});
+const freshSave=()=>({money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[],repairTickets:0,bossRecords:[],catchRecords:[],achievements:{},achFlags:{},achStats:{},achInit:false,presets:{lakeSea:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu'},stream:{flyrod:'fly-starter',line:'line-starter',tackle:'tackle-kebari-basic'}}});
 if(!S||typeof S!=='object')S=freshSave();
-S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];S.catchRecords=S.catchRecords||[];
+S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];S.catchRecords=S.catchRecords||[];S.achievements=S.achievements||{};S.achFlags=S.achFlags||{};S.achStats=S.achStats||{};
 Object.entries(OLD_FISH_MIG).forEach(([o,n])=>{if(S.dex[o]&&!S.dex[n])S.dex[n]=S.dex[o]});
 S.tank.forEach(t=>{if(OLD_FISH_MIG[t.id])t.id=OLD_FISH_MIG[t.id]});
 S.owned=[...new Set((S.owned||[]).map(id=>OLD_GEAR_MIG[id]||id).filter(id=>gear(id)))];
@@ -128,7 +128,7 @@ if(S.equip.lure&&!S.equip.tackle)S.equip.tackle=OLD_GEAR_MIG[S.equip.lure]||'tac
 ensurePresets();
 S.tankCap=S.tankCap||5;S.filter=S.filter||0;S.total=S.total||0;
 const saveLocal=()=>{try{localStorage.setItem('fishing-save',JSON.stringify(S))}catch(e){}};
-const save=()=>{saveLocal();schedulePushSave()};
+const save=()=>{checkAchievements();saveLocal();schedulePushSave()};
 /* --- アカウントAPI（Cloudflare Workers。URL未設定の間は準備中表示） --- */
 const API_BASE=(window.FISHING_API_BASE||'').replace(/\/+$/,'');
 let auth=null;try{auth=JSON.parse(localStorage.getItem('fishing-auth')||'null')}catch(e){auth=null}
@@ -157,7 +157,7 @@ function applyServerSave(sv){
   if(!sv||typeof sv!=='object')return;
   suppressPush=true;
   S={...freshSave(),...sv};
-  S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];S.catchRecords=S.catchRecords||[];
+  S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;S.bossRecords=S.bossRecords||[];S.catchRecords=S.catchRecords||[];S.achievements=S.achievements||{};S.achFlags=S.achFlags||{};S.achStats=S.achStats||{};
   S.owned=[...new Set((S.owned||[]).filter(id=>gear(id)))];
   STARTERS.forEach(id=>{if(!S.owned.includes(id))S.owned.push(id)});
   ['rod','reel','line','tackle','flyrod'].forEach(k=>{
@@ -166,6 +166,7 @@ function applyServerSave(sv){
   });
   ensurePresets();equipDraft=null;
   saveLocal();suppressPush=false;
+  if(!S.achInit)initAchievements();else checkAchievements({silent:true});
 }
 async function initAccount(){
   if(!API_BASE||!auth||!auth.token)return;
@@ -252,6 +253,145 @@ function unlockHint(rank){
 }
 let weather=['晴れ','晴れ','曇り','雨','霧'][Math.floor(Math.random()*5)];
 function timeBand(){const h=new Date().getHours();return h>=4&&h<8?'朝まずめ':h>=8&&h<16?'昼':h>=16&&h<19?'夕まずめ':'夜'}
+/* ================= 実績 =================
+   判定はセーブの数値から。イベント系（ガチャ・船・登録など）は achFlags、
+   糸切れ・逃げ回数は achStats に記録する。報酬なしの称号。 */
+const achFlag=k=>(S.achFlags&&S.achFlags[k])?1:0;
+const achStat=k=>(S.achStats&&S.achStats[k])||0;
+const bossDexCount=()=>FISH.filter(f=>f.boss&&S.dex[f.id]).length;
+const histHas=sub=>(S.history||[]).some(h=>String(h.label||'').includes(sub))?1:0;
+const ACHIEVEMENTS=[
+ /* 通常 */
+ {id:'first',cat:'normal',icon:'🎣',name:'初めての一匹',cond:'魚を1匹釣る',goal:1,cur:()=>S.total},
+ {id:'total10',cat:'normal',icon:'🐟',name:'釣り人見習い',cond:'累計10匹釣る',goal:10,cur:()=>S.total},
+ {id:'total50',cat:'normal',icon:'🐠',name:'一人前の釣り人',cond:'累計50匹釣る',goal:50,cur:()=>S.total},
+ {id:'total100',cat:'normal',icon:'🎏',name:'百匹斬り',cond:'累計100匹釣る',goal:100,cur:()=>S.total},
+ {id:'total500',cat:'normal',icon:'🌊',name:'海の男',cond:'累計500匹釣る',goal:500,cur:()=>S.total},
+ {id:'dex10',cat:'normal',icon:'📖',name:'図鑑の第一歩',cond:'図鑑に10種登録する',goal:10,cur:()=>dexTotal()},
+ {id:'dex30',cat:'normal',icon:'📚',name:'魚博士の卵',cond:'図鑑に30種登録する',goal:30,cur:()=>dexTotal()},
+ {id:'dex60',cat:'normal',icon:'🔬',name:'魚博士',cond:'図鑑に60種登録する',goal:60,cur:()=>dexTotal()},
+ {id:'boss1',cat:'normal',icon:'👑',name:'主との初対面',cond:'主クラスを1種釣る',goal:1,cur:()=>bossDexCount()},
+ {id:'boss5',cat:'normal',icon:'⚔️',name:'主ハンター',cond:'主クラスを5種釣る',goal:5,cur:()=>bossDexCount()},
+ {id:'spots6',cat:'normal',icon:'🗾',name:'旅の折り返し',cond:'釣り場を6か所解放する',goal:6,cur:()=>unlockedCount()},
+ {id:'ooma',cat:'normal',icon:'🚢',name:'大間到達',cond:'最終釣り場・大間を解放する',goal:11,cur:()=>unlockedCount()},
+ {id:'money100k',cat:'normal',icon:'💰',name:'小金持ち',cond:'所持金¥100,000に到達する',goal:100000,fmt:'yen',cur:()=>S.money},
+ {id:'money1m',cat:'normal',icon:'💎',name:'大金持ち',cond:'所持金¥1,000,000に到達する',goal:1000000,fmt:'yen',cur:()=>S.money},
+ {id:'gacha1',cat:'normal',icon:'🎰',name:'運試しデビュー',cond:'装備ガチャを1回引く',goal:1,cur:()=>Math.max(achFlag('gacha'),histHas('装備ガチャ'))},
+ {id:'gachaFlagship',cat:'normal',icon:'🌈',name:'虹の向こう側',cond:'ガチャで旗艦ランク以上の装備を出す',goal:1,cur:()=>achFlag('gachaFlagship')},
+ {id:'boat',cat:'normal',icon:'⛵',name:'船出',cond:'船・ボートに乗って釣る',goal:1,cur:()=>Math.max(achFlag('boat'),FISH.some(f=>f.where==='boat'&&S.dex[f.id])?1:0)},
+ {id:'stream',cat:'normal',icon:'🏞️',name:'渓流デビュー',cond:'渓流で魚を1匹釣る',goal:1,cur:()=>FISH.some(f=>S.dex[f.id]&&(SPOTS.find(sp=>sp.id===f.spot)||{}).kind==='stream')?1:0},
+ {id:'tank',cat:'normal',icon:'🫧',name:'水槽のある暮らし',cond:'魚を水槽に入れる',goal:1,cur:()=>Math.max(achFlag('tank'),S.tank.length?1:0)},
+ {id:'registered',cat:'normal',icon:'🏆',name:'ランキングデビュー',cond:'アカウント登録する',goal:1,cur:()=>Math.max(achFlag('registered'),auth?1:0)},
+ {id:'rare4',cat:'normal',icon:'✨',name:'激レアハンター',cond:'★4以上の魚を釣る',goal:1,cur:()=>FISH.some(f=>f.rarity>=4&&S.dex[f.id])?1:0},
+ {id:'local10',cat:'normal',icon:'📍',name:'ご当地コレクター',cond:'ご当地魚を10種釣る',goal:10,cur:()=>FISH.filter(f=>f.local&&S.dex[f.id]).length},
+ {id:'big100',cat:'normal',icon:'📏',name:'メートル級',cond:'100cm以上の魚を釣る',goal:100,unit:'cm',cur:()=>Math.floor(Math.max(0,...Object.values(S.dex||{})))},
+ {id:'gear20',cat:'normal',icon:'🧰',name:'道具道楽',cond:'装備を20点所有する',goal:20,cur:()=>S.owned.length},
+ {id:'allSpotsCatch',cat:'normal',icon:'🧭',name:'全国行脚',cond:'全11か所で魚を釣る',goal:11,cur:()=>SPOTS.filter(sp=>spotDex(sp.id)>0).length},
+ /* 鬼畜 */
+ {id:'dex120',cat:'brutal',icon:'👹',name:'図鑑コンプリート',cond:'図鑑120種すべて登録する',goal:120,cur:()=>dexTotal()},
+ {id:'boss11',cat:'brutal',icon:'👹',name:'主クラス全討伐',cond:'主クラス11種すべて釣る',goal:11,cur:()=>bossDexCount()},
+ {id:'total1000',cat:'brutal',icon:'👹',name:'千匹斬り',cond:'累計1000匹釣る',goal:1000,cur:()=>S.total},
+ {id:'money5m',cat:'brutal',icon:'👹',name:'五百万の男',cond:'所持金¥5,000,000に到達する',goal:5000000,fmt:'yen',cur:()=>S.money},
+ {id:'oomaBoss',cat:'brutal',icon:'👹',name:'大間の主討伐',cond:'大間の主・巨大本マグロを釣る',goal:1,cur:()=>S.dex['ooma-maguro-nushi']?1:0},
+ {id:'gearAll',cat:'brutal',icon:'👹',name:'釣具屋まるごと',cond:'装備64点すべて所有する',goal:64,cur:()=>S.owned.length},
+ {id:'gachaMaguro',cat:'brutal',icon:'👹',name:'マグロ専用ガチャ',cond:'ガチャでマグロ専用ランクを出す',goal:1,cur:()=>achFlag('gachaMaguro')},
+ /* ふざけ */
+ {id:'linebreak10',cat:'funny',icon:'🧵',name:'糸切り職人',cond:'糸を10回切る',goal:10,cur:()=>achStat('lineBreaks')},
+ {id:'escape10',cat:'funny',icon:'💨',name:'逃がした魚は大きい',cond:'魚に10回逃げられる',goal:10,cur:()=>achStat('escapes')},
+ {id:'gachaEntry10',cat:'funny',icon:'🫠',name:'入門コレクター',cond:'ガチャで入門ランクを累計10個出す',goal:10,cur:()=>achStat('gachaEntry')},
+ {id:'broke',cat:'funny',icon:'👛',name:'財布が軽い',cond:'所持金が¥100未満になる',goal:1,cur:()=>achFlag('broke')},
+ {id:'night',cat:'funny',icon:'🦉',name:'夜更かし釣り師',cond:'夜に魚を釣る',goal:1,cur:()=>achFlag('nightCatch')},
+ {id:'tankFull',cat:'funny',icon:'🐡',name:'満員御礼',cond:'水槽を満杯にする',goal:1,cur:()=>Math.max(achFlag('tankFull'),S.tank.length>=S.tankCap?1:0)},
+ {id:'baito',cat:'funny',icon:'🧹',name:'バイトリーダー',cond:'釣具屋で手伝う',goal:1,cur:()=>histHas('釣具屋で手伝う')},
+];
+const ACH_CATS=[['normal','実績'],['brutal','鬼畜実績'],['funny','ふざけた実績']];
+let achPopupQueue=[],achPopupShowing=false;
+function achProgress(a){const cur=Math.max(0,Math.floor(a.cur()||0));return{cur,goal:a.goal,done:!!(S.achievements&&S.achievements[a.id])}}
+function achFmt(a,v){return a.fmt==='yen'?yen(v):v.toLocaleString()+(a.unit||'')}
+function shareAchievement(id){
+  const a=ACHIEVEMENTS.find(x=>x.id===id);if(!a)return;
+  const text=`実績「${a.name}」を達成！（${a.cond}）\n#日本全国釣り紀行\nhttps://rakurashi.github.io/fishing-game/`;
+  window.open('https://x.com/intent/post?text='+encodeURIComponent(text),'_blank','noopener');
+}
+function showAchPopup(a){
+  achPopupQueue.push(a);
+  if(achPopupShowing)return;
+  achPopupShowing=true;
+  const next=()=>{
+    const cur=achPopupQueue.shift();
+    if(!cur){achPopupShowing=false;const o=$('#achPopup');if(o)o.remove();return}
+    let ov=$('#achPopup');
+    if(!ov){ov=document.createElement('div');ov.id='achPopup';document.body.appendChild(ov)}
+    const brutal=cur.cat==='brutal';
+    ov.style.cssText='position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(3,12,24,.55);padding:1rem';
+    ov.innerHTML=`<div role="alertdialog" aria-label="実績達成 ${esc(cur.name)}" style="width:min(92vw,22rem);text-align:center;padding:1.5rem 1.25rem;border-radius:1.5rem;background:linear-gradient(160deg,rgba(16,48,80,.97),rgba(6,24,43,.97));border:2px solid ${brutal?'var(--gold)':'rgba(126,193,224,.5)'};box-shadow:0 25px 60px rgba(0,0,0,.6)${brutal?',0 0 32px rgba(232,180,74,.55)':''}">
+      <p style="margin:0;font-size:.8125rem;font-weight:900;letter-spacing:.2em;color:${brutal?'var(--gold)':'#9fd3ee'}">${brutal?'👹 鬼畜実績達成！':'実績達成！'}</p>
+      <p style="margin:.75rem 0 0;font-size:3rem;line-height:1" aria-hidden="true">${cur.icon}</p>
+      <h3 class="font-mincho" style="margin:.5rem 0 0;font-size:1.5rem;font-weight:900">${esc(cur.name)}</h3>
+      <p class="dim" style="margin:.375rem 0 0;font-size:.875rem">${esc(cur.cond)}</p>
+      ${achPopupQueue.length?`<p class="dim" style="margin:.5rem 0 0;font-size:.75rem">ほか${achPopupQueue.length}件達成</p>`:''}
+      <div style="display:flex;gap:.5rem;margin-top:1.25rem">
+        <button class="btn glass-chip" style="flex:1;padding:.75rem;font-weight:700" onclick="shareAchievement('${cur.id}')" aria-label="実績「${esc(cur.name)}」をXでシェアする">Xでシェア</button>
+        <button class="btn" style="flex:1;padding:.75rem;background:var(--accent);color:#fff;font-weight:900" id="achPopupClose">閉じる</button>
+      </div></div>`;
+    if(S.vibe&&navigator.vibrate)navigator.vibrate(brutal?[120,60,200]:80);
+    let closed=false;
+    const close=()=>{if(closed)return;closed=true;clearTimeout(timer);next()};
+    const timer=setTimeout(close,8000);
+    ov.querySelector('#achPopupClose').onclick=close;
+    ov.onclick=e=>{if(e.target===ov)close()};
+  };
+  setTimeout(next,450);
+}
+function checkAchievements(opts){
+  if(!S||typeof S!=='object')return [];
+  S.achievements=S.achievements||{};S.achFlags=S.achFlags||{};S.achStats=S.achStats||{};
+  if(S.money<100&&(S.total>0||S.achInit))S.achFlags.broke=1;
+  if(S.tank&&S.tankCap&&S.tank.length>=S.tankCap)S.achFlags.tankFull=1;
+  const newly=[];
+  ACHIEVEMENTS.forEach(a=>{
+    if(!S.achievements[a.id]&&(a.cur()||0)>=a.goal){S.achievements[a.id]=Date.now();newly.push(a)}
+  });
+  if(newly.length&&!(opts&&opts.silent))newly.forEach(showAchPopup);
+  return newly;
+}
+function initAchievements(){
+  if(S.achInit){checkAchievements();return}
+  const newly=checkAchievements({silent:true});
+  S.achInit=true;saveLocal();schedulePushSave();
+  if(newly.length&&!(auth&&auth.username==='らくらし')){
+    setTimeout(()=>toast(`これまでの記録で実績を${newly.length}個達成済みにした。メニューの「実績」で見られる。`),800);
+  }
+}
+function renderAchievements(){
+  checkAchievements({silent:true});
+  const doneCount=ACHIEVEMENTS.filter(a=>S.achievements[a.id]).length;
+  const card=a=>{
+    const{cur,goal,done}=achProgress(a),brutal=a.cat==='brutal';
+    const pct=Math.min(100,Math.round(cur/goal*100));
+    const date=done?new Date(S.achievements[a.id]).toLocaleDateString('ja-JP'):'';
+    return `<article class="glass-panel" style="padding:1rem;border-radius:1.25rem;${done?'':`opacity:.55;filter:grayscale(.7)`}${brutal?`;border:2px solid ${done?'var(--gold)':'rgba(232,180,74,.45)'};box-shadow:${done?'0 0 18px rgba(232,180,74,.35)':'none'}`:''}">
+      <div style="display:flex;gap:.75rem;align-items:flex-start">
+        <span style="font-size:2rem;line-height:1" aria-hidden="true">${a.icon}</span>
+        <div style="flex:1;min-width:0">
+          <h3 class="font-mincho" style="margin:0;font-size:1.0625rem;font-weight:900">${esc(a.name)}${brutal?' <span class="badge badgeGold" style="font-size:11px">鬼畜</span>':''}${done?' <span class="badge" style="font-size:11px;background:#2e7d5b;color:#fff">達成済み</span>':''}</h3>
+          <p class="dim" style="margin:.25rem 0 0;font-size:.8125rem">${esc(a.cond)}</p>
+          <div class="bar" style="margin-top:.5rem"><i style="width:${pct}%;${brutal?'background:linear-gradient(90deg,#e8b44a,#ffd97a)':''}"></i></div>
+          <p style="margin:.375rem 0 0;font-size:.8125rem;font-weight:700">${achFmt(a,Math.min(cur,goal))} / ${achFmt(a,goal)}${done?` <span class="dim" style="font-weight:400">（${date}達成）</span>`:''}</p>
+          ${done?`<button class="btn glass-chip" style="margin-top:.5rem;padding:.4375rem .875rem;font-size:.8125rem;font-weight:700" onclick="shareAchievement('${a.id}')" aria-label="実績「${esc(a.name)}」をXでシェアする">Xでシェア</button>`:''}
+        </div>
+      </div></article>`;
+  };
+  $('#achievements').innerHTML=`
+  <h2 class="screenTitle screen-title font-mincho">実績</h2>
+  <p class="sub">達成 ${doneCount} / ${ACHIEVEMENTS.length} 個。報酬はない、称号だけ。鬼畜は金枠。</p>
+  ${ACH_CATS.map(([cat,label])=>`
+    <h3 class="font-mincho" style="margin:1.25rem 0 .625rem;font-size:1.25rem;font-weight:900">${label}</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:.75rem">
+      ${ACHIEVEMENTS.filter(a=>a.cat===cat).map(card).join('')}
+    </div>`).join('')}`;
+}
+
 /* --- アセット遅延読み込み（base64チャンク） --- */
 const loadedChunks=new Set(['assets-bg.js']);
 function loadChunk(name){
@@ -275,12 +415,13 @@ const ICONS={
  manual:'<path d="M12 6c-1.8-1.4-4.2-2-7-2v14c2.8 0 5.2.6 7 2 1.8-1.4 4.2-2 7-2V4c-2.8 0-5.2.6-7 2Z M12 6v14"/>',
  gear:'<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
  pen:'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1Z M14.5 6.5l3 3"/>',
+ medal:'<circle cx="12" cy="14" r="5.5"/><path d="M8.8 9.5 6 3.5h4l2 4 2-4h4l-2.8 6M12 11.5l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3Z"/>',
  fish:'<path d="M3 12c3.5-4.5 8-7 12.5-7 2.8 0 5 .8 5.5 1.2-.6 1.8-.6 9.8 0 11.6-.5.4-2.7 1.2-5.5 1.2C11 19 6.5 16.5 3 12Z M15.5 5.5c1.2-1.6 3-2.6 5-2.8-.2 2-1 3.8-2.4 5.2 M7.5 10.2h.01"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||''}</svg>`;
 const NAV_GROUPS=[
  {title:'あそぶ',items:[['title','トップ','home'],['spots','釣り場','pin']]},
  {title:'そなえる',items:[['equip','装備','rod'],['shop','釣具屋','shop']]},
- {title:'ながめる',items:[['dex','図鑑','book'],['tank','水槽','tank'],['ranking','ランキング','trophy']]},
+ {title:'ながめる',items:[['dex','図鑑','book'],['tank','水槽','tank'],['ranking','ランキング','trophy'],['achievements','実績','medal']]},
  {title:'その他',items:[['account','アカウント','user'],['manual','マニュアル','manual'],['settings','設定','gear'],['creator','作成者','pen']]}];
 const NAV_ITEMS=NAV_GROUPS.flatMap(g=>g.items);
 let curScreen='title',curSpot=null,mode='pier',casts=0,phase='idle',hooked=null,gauge=0,gaugeDir=1,fight=null,pending=null,session=null,aimX=0;
@@ -341,6 +482,7 @@ function show(id){
   if(id==='dex')loadFish().then(()=>{if(curScreen==='dex')renderDex(dexSpot)});
   if(id==='tank')loadFish().then(()=>{if(curScreen==='tank')renderTank()});
   if(id==='ranking')renderRanking(rankTab);
+  if(id==='achievements')renderAchievements();
   if(id==='account')renderAccount();
   if(id==='manual')renderManual();
   if(id==='settings'){settingsOpen=true;renderSettings()}
@@ -349,7 +491,7 @@ function show(id){
 /* ================= タイトル ================= */
 function renderTitle(){
   const menu=[['装備','rod','equip'],['釣具屋','shop','shop'],['図鑑','book','dex'],['水槽','tank','tank'],
-    ['ランキング','trophy','ranking'],['アカウント','user','account'],['マニュアル','manual','manual'],['作成者','pen','creator']];
+    ['ランキング','trophy','ranking'],['実績','medal','achievements'],['アカウント','user','account'],['マニュアル','manual','manual'],['作成者','pen','creator']];
   $('#title').innerHTML=`
   <div class="hero">
     <img class="bg anim-title-pan" src="${A('assets/spot-mashu.webp')}" alt="">
@@ -374,6 +516,7 @@ function renderTitle(){
     <button class="btn glass-chip" onclick="show('account')">アカウント画面で登録する</button>
   </div>
   <p class="centerNote">入場は無料。船代と装備代は、魚の売値で稼いでまかなっていく。釣った魚はその場で売るか、水槽で育てて大きくしてから売るか選べる。渓流では毛バリのドリフトとライズ合わせ、海では船に乗るほど大物率が上がる。朝まずめ・夕まずめと天候でも釣れ方が変わる。</p>
+  <p style="margin:.75rem auto 0;text-align:center"><button class="btn glass-chip" style="padding:.5rem 1rem;font-size:.8125rem;font-weight:700" onclick="shareTopX()" aria-label="このゲームをXでシェアする">Xでシェア</button></p>
   <p id="accessCounter" class="dim" style="margin:.75rem auto 0;text-align:center;font-size:.75rem;line-height:1.6;opacity:.85">${accessCounterText()}</p>
   <p class="dim" style="margin:.5rem auto 0;text-align:center;font-size:.75rem;line-height:1.6;opacity:.85">趣味で作っているゲームです。データが消えたり、突然閉鎖したりすることがあります。あらかじめご了承ください。バグや不明点は<a href="#" onclick="show('creator');return false" style="color:inherit;text-decoration:underline">作成者ページ</a>からメールでお知らせください。</p>`;
 }
@@ -512,6 +655,7 @@ function depart(m,cost,n,label){
   if(S.money<cost)return toast('お金が足りない');
   weather=['晴れ','晴れ','曇り','雨','霧'][Math.floor(Math.random()*5)];
   S.money-=cost;mode=m;casts=n;session={spot:curSpot,label};
+  if(m==='half'||m==='full'||m==='offshore'){S.achFlags=S.achFlags||{};S.achFlags.boat=1}
   if(cost)S.history.unshift({label:curSpot.name+' '+label,amount:-cost,at:Date.now()});
   save();show('fishing');init3D();setPhase('idle');
   $('#fishTitle').textContent=curSpot.name+'・'+timeBand()+'・'+weather;
@@ -548,23 +692,32 @@ function castDone(){
   const crit=gauge>88;
   toast(crit?'クリティカル！遠くへ飛んだ':'キャスト！');sfx(600,.2,'sine',.15);setPhase('wait');
   const kind=tackleKindOf(gear(S.equip.tackle));
-  biteState={crit,isLure:kind==='lure'&&curSpot.kind!=='stream',isFly:curSpot.kind==='stream',prog:0,pre:0,retrieving:false,drift:0,preStyle:null,castAt:performance.now()};
+  const isLureCast=kind==='lure'&&curSpot.kind!=='stream';
+  /* ルアーは巻き切るまでに必ず食うわけではない。基本約45%ヒット（クリティカル・高性能ルアーで少し上がる）。
+     外れのうち約7割は魚影が追ってきて見切って反転、残りは反応なしで巻き終わる。餌・毛バリは従来通り。 */
+  const lureHitChance=Math.min(.62,Math.max(.35,.44+(crit?.10:0)+((gear(S.equip.tackle).lure||3)-3)*.02));
+  const lureWillHit=!isLureCast||Math.random()<lureHitChance;
+  biteState={crit,isLure:isLureCast,isFly:curSpot.kind==='stream',prog:0,pre:0,retrieving:false,drift:0,preStyle:null,castAt:performance.now(),
+    willHit:lureWillHit,follow:lureWillHit||Math.random()<.7,turned:false,
+    biteAt:.55+Math.random()*.5,turnAt:.5+Math.random()*.35};
   $('#msg').textContent=biteState.isFly?'毛バリが流れている…':biteState.isLure?'長押しで巻いて誘う':'ウキが流れていく…';
   const iv=setInterval(()=>{
     if(phase!=='wait'||!biteState){clearInterval(iv);return}
     const b=biteState;
-    if(b.isLure){if(!b.retrieving){$('#msg').textContent='止めている間はアタリが進まない。長押しで巻く';return}b.prog+=.012}
+    if(b.isLure){if(!b.retrieving){$('#msg').textContent='止めている間はアタリが進まない。長押しで巻く';return}b.prog+=.012;
+      if(!b.willHit&&b.follow&&!b.turned&&b.prog>=b.turnAt){b.turned=true;$('#msg').textContent='魚影が追ってきた…が、見切って反転した';sfx(320,.18,'sine',.1)}
+      else if(!b.turned)$('#msg').textContent=b.pre?'コツコツ…前アタリだ。巻き続けろ。':(b.follow&&b.prog>.3?'魚影がルアーを追っている…':'巻いて誘っている…')}
     else if(b.isFly){b.drift+=.008;b.prog+=.006;$('#msg').textContent='毛バリが自然に流れている…';
       if(b.drift>1){clearInterval(iv);toast('流し切った。投げ直し');setPhase('idle');return}}
     else{b.drift+=.005;b.prog+=.007;$('#msg').textContent='ウキが少しずつ流れていく…'}
-    if(b.prog>.45&&b.pre===0){b.pre=1;b.preStyle=['chon','mozo','yoko'][Math.floor(Math.random()*3)];
-      $('#msg').textContent={chon:'チョンチョン…前アタリだ。まだ合わせるな。',mozo:'モゾモゾ沈む…前アタリ。魚が餌を咥え直している。',yoko:'ウキが横に走る…前アタリ。魚が餌を引いている。'}[b.preStyle];
+    if(b.prog>.45&&b.pre===0&&(!b.isLure||b.willHit)){b.pre=1;b.preStyle=['chon','mozo','yoko'][Math.floor(Math.random()*3)];
+      $('#msg').textContent=b.isLure?'コツコツ…前アタリだ。巻き続けろ。':{chon:'チョンチョン…前アタリだ。まだ合わせるな。',mozo:'モゾモゾ沈む…前アタリ。魚が餌を咥え直している。',yoko:'ウキが横に走る…前アタリ。魚が餌を引いている。'}[b.preStyle];
       sfx(900,.08,'sine',.12)}
-    if(b.prog>=1){clearInterval(iv);hooked=pickFish(b.crit);setPhase('bite');
+    if(b.prog>=(b.isLure?b.biteAt:1)&&(!b.isLure||b.willHit)){clearInterval(iv);hooked=pickFish(b.crit);setPhase('bite');
       $('#msg').textContent=b.isFly?'ライズ！毛バリが消えた！':b.isLure?'ガツン！手応え！':'ウキが沈んだ！本アタリ！';
       sfx(1200,.2,'square',.2);if(S.vibe&&navigator.vibrate)navigator.vibrate([80,40,120]);
       setTimeout(()=>{if(phase==='bite'){toast('逃げられた…');setPhase('idle')}},1400)}
-    if(b.isLure&&b.prog>1.4){clearInterval(iv);toast('巻き切った。投げ直し');setPhase('idle')}
+    if(b.isLure&&b.prog>1.4){clearInterval(iv);toast(b.turned?'見切られた。投げ直し':'反応なし。巻き切った。投げ直し');setPhase('idle')}
   },100);
 }
 document.addEventListener('pointerdown',e=>{if(phase==='wait'&&biteState&&biteState.isLure&&e.target.id==='actionBtn')biteState.retrieving=true});
@@ -646,6 +799,9 @@ function startFight(){
     setTimeout(()=>document.body.style.filter='',900)}
 }
 function doEscape(reason){
+  S.achStats=S.achStats||{};S.achStats.escapes=(S.achStats.escapes||0)+1;
+  if(reason==='linebreak')S.achStats.lineBreaks=(S.achStats.lineBreaks||0)+1;
+  save();
   const text={linebreak:'糸が切れた！テンションをかけすぎた。',slack:'緩みすぎて針が外れた…',landing:'取り込みで暴れて逃げられた…あと一歩だった。'}[reason]||'逃げられた…';
   if(fight)fight.holding=false;
   wear();toast(text);$('#msg').textContent=text;setPhase('idle');
@@ -863,11 +1019,126 @@ function circleTap(){
 function fishImgHTML(f,cls){
   return `<img src="${A(f.img)}" alt="${esc(f.name)}" loading="lazy" class="${cls||''} ${f.boss?'bossGlow':''}">`;
 }
+
+/* ================= Xシェア ================= */
+const GAME_URL='https://rakurashi.github.io/fishing-game/';
+let shareInfo=null;
+function catchShareText(info){
+  const f=info.fish,size=info.size.toFixed(1),price=yen(info.price);
+  if(f.boss)return `【主クラス討伐！】${info.spotName}で「${f.name}」${size}cmを釣り上げた！売値${price}。主との激闘に勝った…！\nブラウザ釣りゲーム『日本全国釣り紀行』\n${GAME_URL}`;
+  if(f.rarity>=4||info.size>=f.max*.85)return `【大物！】${info.spotName}で${f.name} ${size}cmを釣り上げた！売値${price}。\nブラウザ釣りゲーム『日本全国釣り紀行』\n${GAME_URL}`;
+  return `${info.spotName}で${f.name} ${size}cmを釣り上げた！売値${price}。\nブラウザ釣りゲーム『日本全国釣り紀行』\n${GAME_URL}`;
+}
+function xIntentUrl(text){return 'https://x.com/intent/post?text='+encodeURIComponent(text)}
+function shareTopX(){
+  const text=`日本全国の名所11か所で釣るブラウザ釣りゲーム『日本全国釣り紀行』。魚を売って道具を揃え、船に乗って大物と主クラスを狙おう。\n${GAME_URL}`;
+  window.open(xIntentUrl(text),'_blank','noopener');
+}
+function shareCatchX(){
+  if(!shareInfo)return;
+  window.open(xIntentUrl(catchShareText(shareInfo)),'_blank','noopener');
+}
+function loadImg(src){
+  return new Promise((resolve,reject)=>{
+    const img=new Image();
+    img.onload=()=>resolve(img);
+    img.onerror=reject;
+    img.src=src;
+  });
+}
+async function makeCatchShareImage(info){
+  const W=1200,H=630,cv=document.createElement('canvas');
+  cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d');
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,'#0a2a47');grad.addColorStop(1,'#06182b');
+  ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+  // 釣り場背景（読めれば）
+  try{
+    const bg=await loadImg(A(info.spotBg));
+    const sc=Math.max(W/bg.width,H/bg.height);
+    ctx.globalAlpha=.45;
+    ctx.drawImage(bg,(W-bg.width*sc)/2,(H-bg.height*sc)/2,bg.width*sc,bg.height*sc);
+    ctx.globalAlpha=1;
+    ctx.fillStyle='rgba(6,24,43,.45)';ctx.fillRect(0,0,W,H);
+  }catch(e){}
+  // 枠（主クラスは金枠）
+  ctx.lineWidth=info.fish.boss?14:6;
+  ctx.strokeStyle=info.fish.boss?'#e8b44a':'rgba(126,193,224,.7)';
+  ctx.strokeRect(ctx.lineWidth/2+6,ctx.lineWidth/2+6,W-ctx.lineWidth-12,H-ctx.lineWidth-12);
+  if(info.fish.boss){
+    ctx.lineWidth=3;ctx.strokeStyle='rgba(232,180,74,.65)';
+    ctx.strokeRect(34,34,W-68,H-68);
+  }
+  ctx.textAlign='center';
+  // ゲーム名
+  ctx.fillStyle='#e8b44a';
+  ctx.font='700 34px "Hiragino Mincho ProN","Yu Mincho",serif';
+  ctx.fillText('日本全国釣り紀行',W/2,78);
+  // 見出し
+  const head=info.fish.boss?'主クラス討伐！':(info.fish.rarity>=4||info.size>=info.fish.max*.85)?'大物が釣れた！':'釣り上げた！';
+  ctx.fillStyle='#fff';
+  ctx.font='900 52px "Hiragino Sans","Noto Sans JP",sans-serif';
+  ctx.fillText(head,W/2,142);
+  // 魚イラスト
+  try{
+    const img=await loadImg(A(info.fish.img));
+    const maxW=760,maxH=250,sc=Math.min(maxW/img.width,maxH/img.height);
+    const w=img.width*sc,h=img.height*sc;
+    if(info.fish.boss){ctx.shadowColor='rgba(232,180,74,.9)';ctx.shadowBlur=36}
+    ctx.drawImage(img,(W-w)/2,160+(maxH-h)/2,w,h);
+    ctx.shadowBlur=0;
+  }catch(e){}
+  // 魚名（長ければ縮小）
+  let fs=64;
+  ctx.font=`900 ${fs}px "Hiragino Mincho ProN","Yu Mincho",serif`;
+  while(ctx.measureText(info.fish.name).width>W-140&&fs>30){fs-=4;ctx.font=`900 ${fs}px "Hiragino Mincho ProN","Yu Mincho",serif`}
+  ctx.fillStyle=info.fish.boss?'#ffd97a':'#fff';
+  ctx.fillText(info.fish.name,W/2,478);
+  // サイズ・売値・釣り場
+  ctx.fillStyle='#dceefb';
+  ctx.font='700 36px "Hiragino Sans","Noto Sans JP",sans-serif';
+  ctx.fillText(`${info.size.toFixed(1)}cm　売値 ${yen(info.price)}　＠${info.spotName}`,W/2,532);
+  // URL
+  ctx.fillStyle='rgba(220,238,251,.85)';
+  ctx.font='500 26px "Hiragino Sans","Noto Sans JP",sans-serif';
+  ctx.fillText(GAME_URL,W/2,582);
+  return new Promise((resolve,reject)=>{
+    cv.toBlob(b=>b?resolve(b):reject(new Error('画像生成に失敗')),'image/png');
+  });
+}
+async function shareCatchImage(btn){
+  if(!shareInfo)return;
+  const info=shareInfo,text=catchShareText(info);
+  if(btn){btn.disabled=true;btn.textContent='画像を作成中…'}
+  try{
+    const blob=await makeCatchShareImage(info);
+    const file=new File([blob],'fishing-catch.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],text});
+    }else{
+      // 非対応：画像ダウンロード＋X投稿画面
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;a.download='fishing-catch.png';
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),4000);
+      toast('シェア画像を保存した。Xの投稿画面で画像を添付してね。');
+      window.open(xIntentUrl(text),'_blank','noopener');
+    }
+  }catch(e){
+    if(e&&e.name==='AbortError'){/* ユーザーがキャンセル */}
+    else{toast('画像シェアに失敗した。Xでシェアを使ってね。');window.open(xIntentUrl(text),'_blank','noopener')}
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent='画像でシェア'}
+  }
+}
 function land(bonus){
   wear();setPhase('caught');
   const ratio=hooked.max>hooked.min?(fight.size-hooked.min)/(hooked.max-hooked.min):.5;
   const price=Math.round(hooked.baseValue*(0.7+0.6*ratio)*bonus);
   pending={fish:hooked,size:fight.size,price};
+  shareInfo={fish:hooked,size:fight.size,price,spotName:curSpot.name,spotBg:curSpot.bg};
   const isNew=!S.dex[hooked.id];
   const estPrice=(f,size)=>Math.round(f.baseValue*(0.7+0.6*(f.max>f.min?Math.max(0,Math.min(1,(size-f.min)/(f.max-f.min))):.5)));
   const spotBestPrice=Math.max(
@@ -877,6 +1148,7 @@ function land(bonus){
   S.dex[hooked.id]=Math.max(S.dex[hooked.id]||0,fight.size);
   S.dexCount[hooked.id]=(S.dexCount[hooked.id]||0)+1;S.total++;
   if(hooked.boss){S.bossRecords=S.bossRecords||[];S.bossRecords.push({fishId:hooked.id,size:fight.size,at:Date.now()})}
+  if(timeBand()==='夜'){S.achFlags=S.achFlags||{};S.achFlags.nightCatch=1}
   save();
   const head=hooked.boss||hooked.rarity>=5||(hooked.rarity>=4&&fight.size>=hooked.max*.85)?'すごいのが釣れた！'
     :hooked.rarity>=4?'レア魚だ！':fight.size>=hooked.max*.85?'大物だ！':'釣り上げた！';
@@ -895,6 +1167,10 @@ function land(bonus){
     <p>${chips.map(c=>`<span class="badge glass-chip" style="margin:2px">${esc(c)}</span>`).join('')}</p>
     <button class="btn btnGold btnBlock" style="padding:1rem;font-size:1.125rem" onclick="sellPending()">売る（${yen(price)}）</button>
     <button class="btn glass-chip btnBlock" style="margin-top:.5rem;padding:1rem;font-size:1.125rem" onclick="tankPending()">水槽に入れる（${S.tank.length}/${S.tankCap}匹）</button>
+    <div style="display:flex;gap:.5rem;margin-top:.5rem">
+      <button class="btn glass-chip" style="flex:1;padding:.75rem;font-size:1rem;font-weight:700" onclick="shareCatchX()" aria-label="釣果をXでシェアする">Xでシェア</button>
+      <button class="btn glass-chip" style="flex:1;padding:.75rem;font-size:1rem;font-weight:700" onclick="shareCatchImage(this)" aria-label="釣果のシェア画像を作って共有する">画像でシェア</button>
+    </div>
     <p class="dim" style="font-size:.8125rem">水槽で育てると売値は釣った時の+5%まで上がる。図鑑にはどちらでも記録される。<br>選択前に閉じたり更新したりすると、自動で売ったことになる。放流はない。</p>`;
   show('catch');sfx(hooked.boss?520:880,.35,'triangle',.3);
   if(S.vibe&&navigator.vibrate)navigator.vibrate(hooked.boss?[120,60,200]:120);
@@ -908,6 +1184,7 @@ function sellPending(auto){
 }
 function tankPending(){
   if(S.tank.length>=S.tankCap)return toast('水槽がいっぱい');
+  S.achFlags=S.achFlags||{};S.achFlags.tank=1;
   S.tank.push({id:pending.fish.id,size:pending.size,caughtSize:pending.size,base:pending.price,at:Date.now(),spot:curSpot.name});
   save();pending=null;show('fishing');setPhase('idle');updateHUD();
 }
@@ -1155,6 +1432,10 @@ function gacha(n){
     else{S.owned.push(g.id);results.push({g,dup:false})}
   }
   const news=results.filter(r=>!r.dup),dups=n-news.length;
+  S.achFlags=S.achFlags||{};S.achStats=S.achStats||{};S.achFlags.gacha=1;
+  if(results.some(r=>r.g.rank>=4))S.achFlags.gachaFlagship=1;
+  if(results.some(r=>r.g.rank>=5))S.achFlags.gachaMaguro=1;
+  S.achStats.gachaEntry=(S.achStats.gachaEntry||0)+results.filter(r=>r.g.rank===1).length;
   S.history.unshift({label:'装備ガチャ'+(n===10?' 10連':'')+(n===1?'（'+results[0].g.fullName+(results[0].dup?'・被り→修理チケット':'')+'）':'（新規'+news.length+'点・修理チケット'+dups+'枚）'),amount:-cost,at:Date.now()});
   save();renderShop(shopCat);playGachaAnim(results,()=>showGachaResult(results));
 }
@@ -1734,6 +2015,7 @@ async function accountRegister(){
   try{
     const d=await api('/api/register',{method:'POST',body:JSON.stringify({username,password:pw,save:S})});
     setAuth({token:d.token,username:d.username});
+    S.achFlags=S.achFlags||{};S.achFlags.registered=1;save();
     rankData=null;toast('登録した。ランキングにも載るようになった。');
   }catch(e){accountError=e.message}
   accountBusy=false;renderAccount();renderHead();
@@ -1746,6 +2028,7 @@ async function accountLogin(){
     const d=await api('/api/login',{method:'POST',body:JSON.stringify({username,password:pw})});
     setAuth({token:d.token,username:d.username});
     if(d.save)applyServerSave(d.save);
+    S.achFlags=S.achFlags||{};S.achFlags.registered=1;save();
     rankData=null;toast('ログインした。セーブを引き継いだ。');
   }catch(e){accountError=e.message}
   accountBusy=false;renderAccount();renderHead();
@@ -1804,7 +2087,7 @@ function renderAccount(){
   </div>`;
 }
 /* ================= マニュアル / 設定 / 作成者 ================= */
-const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせ、アタリはラインの張りと竿先の動きで読む。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。巻き続けていれば巻き合わせも決まる。アタリ判定は巻いている間だけ進み、止めている間は前アタリも本アタリも来ない。足元まで巻き切って反応がなければ投げ直し（キャストの精度が良いほど食われやすい）。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。判定は甘めで、倒し遅れても即切れたりはしない。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑・水槽は今までどおりリアルなイラスト。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽に入れた魚は泳いで育ち、放っておいても3日で約5%大きくなって売値が上がる（オフライン中も育ち、ろ過装置で短縮できる）。餌やり（1回¥50で約1%成長）で成長を早めることもできる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "装備画面は「湖・海用」「渓流用」「すべての持ち物」の3タブ。湖・海用セット（竿・リール・糸・餌／ルアー）と渓流用セット（フライロッド・糸・毛バリ）は、アイテムをタップするとその枠専用の持ち物一覧が出て付け替えられ、最後に「保存」を押すとセットと今の装備に反映される（保存するまでは仮選択で、未保存の変更には表示が出る）。すべての持ち物タブでは所持品の一覧からその場で装備したり売ったりできる。釣り場の準備画面からも、保存したセットをワンタップで一括装備でき、その釣り場に合ったセットには「この釣り場向け」と表示される。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。装備画面か釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は装備画面と釣具屋のどちらでもできる（糸は巻き替え）。各カードの「修理」ボタンから、修理チケットがあれば無料修理も選べる。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。まずめは大物のチャンス。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順、主の記録（ボス魚の大きさ順）、釣り場別（その場所で一番高く売れた魚の金額順、サイズも表示）の3種類で、どれもアカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる。未登録時代の記録も登録すれば載る）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]],["10. 装備ガチャと修理チケット",["釣具屋には装備ガチャがある。1回¥3,000、10連¥27,000で、竿・リール・糸・フライロッド・餌／ルアー／毛バリからランダムで1点が出る（入門セットは出ない）。排出されるのは解放済みのランクまでで、未解放の高ランク装備は出ない。10連では10個目が保証枠になり、上級ランク以上の装備が1個確定する（保証枠の中身は通常の上級以上の比率通りで、上級が大半、旗艦・マグロ専用は稀）。上級ランクがまだ解放されていない間は、解放済みの中で一番上のランクが確定する。","排出率は釣具屋のガチャ欄に、今の解放状況に合わせた数値で表示される。高ランクほど出にくい設定なので、欲しい装備を確実に手に入れたい時は定価で買う方が確実。ガチャは運試しと割り切ろう。","すでに持っている装備が出た場合は、修理チケット1枚に変換される。修理チケットを使うと、竿・リール・毛バリ竿・糸の修理（糸は巻き替え）が無料になる。所持枚数は釣具屋と装備画面で確認でき、修理ボタンから使える。","不要になった装備は、装備画面と釣具屋の「売る」ボタンで売却できる。売値は定価の70%×耐久率（10円単位切り捨て）で、耐久が減っているほど安くなる。餌・ルアー・毛バリは耐久がないので70%。装備中のものと入門セットは売れないので、売りたい時は先に付け替えよう。壊れた装備（耐久0）は¥0になるので、売る前に修理代と見比べるのも手。"]]];
+const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせ、アタリはラインの張りと竿先の動きで読む。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。巻き続けていれば巻き合わせも決まる。アタリ判定は巻いている間だけ進み、止めている間は前アタリも本アタリも来ない。魚影が追ってきても食わずに見切って反転したり、反応がないまま足元まで巻き切ったりすることも多い。その時は投げ直し（キャストの精度が良いほど、性能の良いルアーほど食われやすい）。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。判定は甘めで、倒し遅れても即切れたりはしない。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑・水槽は今までどおりリアルなイラスト。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽に入れた魚は泳いで育ち、放っておいても3日で約5%大きくなって売値が上がる（オフライン中も育ち、ろ過装置で短縮できる）。餌やり（1回¥50で約1%成長）で成長を早めることもできる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "装備画面は「湖・海用」「渓流用」「すべての持ち物」の3タブ。湖・海用セット（竿・リール・糸・餌／ルアー）と渓流用セット（フライロッド・糸・毛バリ）は、アイテムをタップするとその枠専用の持ち物一覧が出て付け替えられ、最後に「保存」を押すとセットと今の装備に反映される（保存するまでは仮選択で、未保存の変更には表示が出る）。すべての持ち物タブでは所持品の一覧からその場で装備したり売ったりできる。釣り場の準備画面からも、保存したセットをワンタップで一括装備でき、その釣り場に合ったセットには「この釣り場向け」と表示される。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。装備画面か釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は装備画面と釣具屋のどちらでもできる（糸は巻き替え）。各カードの「修理」ボタンから、修理チケットがあれば無料修理も選べる。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。まずめは大物のチャンス。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順、主の記録（ボス魚の大きさ順）、釣り場別（その場所で一番高く売れた魚の金額順、サイズも表示）の3種類で、どれもアカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる。未登録時代の記録も登録すれば載る）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]],["10. 装備ガチャと修理チケット",["釣具屋には装備ガチャがある。1回¥3,000、10連¥27,000で、竿・リール・糸・フライロッド・餌／ルアー／毛バリからランダムで1点が出る（入門セットは出ない）。排出されるのは解放済みのランクまでで、未解放の高ランク装備は出ない。10連では10個目が保証枠になり、上級ランク以上の装備が1個確定する（保証枠の中身は通常の上級以上の比率通りで、上級が大半、旗艦・マグロ専用は稀）。上級ランクがまだ解放されていない間は、解放済みの中で一番上のランクが確定する。","排出率は釣具屋のガチャ欄に、今の解放状況に合わせた数値で表示される。高ランクほど出にくい設定なので、欲しい装備を確実に手に入れたい時は定価で買う方が確実。ガチャは運試しと割り切ろう。","すでに持っている装備が出た場合は、修理チケット1枚に変換される。修理チケットを使うと、竿・リール・毛バリ竿・糸の修理（糸は巻き替え）が無料になる。所持枚数は釣具屋と装備画面で確認でき、修理ボタンから使える。","不要になった装備は、装備画面と釣具屋の「売る」ボタンで売却できる。売値は定価の70%×耐久率（10円単位切り捨て）で、耐久が減っているほど安くなる。餌・ルアー・毛バリは耐久がないので70%。装備中のものと入門セットは売れないので、売りたい時は先に付け替えよう。壊れた装備（耐久0）は¥0になるので、売る前に修理代と見比べるのも手。"]],["11. 実績",["メニューの「実績」から一覧が見られる。累計釣果・図鑑・主討伐・所持金・ガチャなど、条件を満たすと達成になり、画面中央にポップアップで知らせる。達成済みは色付き、未達成はグレーで進捗（○/○）も表示される。","金枠の「鬼畜実績」は図鑑コンプリートや主クラス全討伐など、達成が大変なもの。「ふざけた実績」は糸を切りまくるとか、財布が軽くなるとか、そういうやつ。","報酬はない。称号だけ。達成した実績はポップアップや一覧からXでシェアできる。実績の状態はセーブに保存され、アカウント登録すれば別端末にも引き継がれる。"]]];
 function renderManual(){
   $('#manual').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">マニュアル</h2>
@@ -1906,7 +2189,7 @@ function sceneProps(){
     runDir:fight?fight.dir:0,
     rodLean:(phase==='idle'||phase==='gauge')?aimX:(dragX>26/60?1:dragX<-26/60?-1:0),
     aimX,
-    approach:phase==='wait'&&b?Math.min(1,b.prog):0,
+    approach:phase==='wait'&&b?(b.isLure?(b.follow?(b.turned?Math.max(0,.85-(b.prog-b.turnAt)*1.2):Math.min(.9,b.prog*.9)):0):Math.min(1,b.prog)):0,
     lureRetrieve:b&&b.isLure?Math.min(1,b.prog):0,
     rigDrift:b?b.drift*10:0,
     rodItemId:rodItem?rodItem.id:undefined,
@@ -2022,4 +2305,4 @@ function saveChoice(){
     </div>`;
   document.body.appendChild(ov);
 }
-setBackdrop('mashu');renderHead();renderTitle();saveChoice();initAccount();initAccessCounter();
+setBackdrop('mashu');renderHead();renderTitle();saveChoice();initAchievements();initAccount();initAccessCounter();
