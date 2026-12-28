@@ -606,7 +606,7 @@ vec3 skyReflect(vec3 r){
 void main(){
   vec2 p = vWorld.xz;
   float dist = distance(cameraPosition, vWorld);
-  float detail = clamp(exp(-dist * 0.011), 0.22, 1.0);
+  float detail = clamp(exp(-dist * 0.014), 0.10, 1.0);
   vec2 g = waveGrad(p) * detail;
   /* 着水・跳ね・暴れの波紋（中心から広がる輪が法線と泡を揺らす） */
   float rippleFoam = 0.0;
@@ -647,17 +647,17 @@ void main(){
   vec3 col = mix(body, refl, clamp(fres * 0.84 + depthFade * 0.09, 0.0, 0.92));
   /* 太陽／月のきらめき（光の道） */
   vec3 hv = normalize(viewDir + uSunDir);
-  float spec = pow(max(dot(n, hv), 0.0), 260.0);
+  float spec = pow(max(dot(n, hv), 0.0), 80.0 + 180.0 * detail);
   float sheen = pow(max(dot(n, hv), 0.0), 48.0);
   float pathC = vWorld.z * (uSunDir.x / max(-uSunDir.z, 0.2)) * -1.0;
   float pathW = 2.2 + abs(vWorld.z) * 0.16;
   float path = exp(-pow((vWorld.x - pathC) / pathW, 2.0));
   float glitter = spec * (0.30 + 0.85 * path);
   if (uQuality > 1.5) {
-    float gn = vnoise(p * 6.5 + vec2(uTime * 1.4, -uTime * 1.1));
-    glitter *= 0.35 + 0.9 * smoothstep(0.55, 0.97, gn);
+    float gn = vnoise(p * (1.1 + 5.4 * detail) + vec2(uTime * 1.4, -uTime * 1.1));
+    glitter *= (0.35 + 0.9 * smoothstep(0.55, 0.97, gn)) * (0.45 + 0.55 * detail);
   }
-  col += uSunColor * (glitter * 0.85 + sheen * 0.09 * (0.4 + path)) * (1.0 + uNight * 0.7);
+  col += uSunColor * (glitter * 0.58 + sheen * 0.09 * (0.4 + path)) * (1.0 + uNight * 0.7);
   col = mix(col, vec3(0.93, 0.97, 0.97) * uDim, clamp(rippleFoam, 0.0, 0.55));
   col *= uDim;
   /* light haze only, capped well below full fog colour: the far
@@ -753,6 +753,42 @@ function buildEnvironment(spotId, kind, mode, bgSrc) {
   backdrop.renderOrder = -2;
   if (!offshore)
     group.add(backdrop);
+  /* 山並みの稜線レイヤー（空気遠近）：背景パノラマと前景地形の間をなじませる */
+  const ridgeMats = [];
+  if (!offshore) {
+    const haze = new THREE.Color(11060948);
+    const ridgeLayer = (z, baseH, amp, hazeMix, opacity, seed) => {
+      const seg = 96, pos = [], col = [], idx = [];
+      const cTop = new THREE.Color(look.bankHigh).lerp(haze, hazeMix);
+      const cBot = new THREE.Color(look.bankLow).lerp(haze, hazeMix * 0.82);
+      for (let i = 0; i <= seg; i++) {
+        const x = -300 + 600 * i / seg;
+        const hh = Math.max(3.5, baseH + noise1(x * 0.016 + seed) * amp + noise1(x * 0.055 + seed * 2) * amp * 0.38);
+        pos.push(x, hh, 0, x, -3, 0);
+        const sh = 0.92 + noise1(x * 0.11 + seed) * 0.10;
+        col.push(cTop.r * sh, cTop.g * sh, cTop.b * sh, cBot.r, cBot.g, cBot.b);
+        if (i < seg) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      }
+      const geo = new THREE.BufferGeometry;
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx);
+      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true,
+        opacity: look.urban ? opacity * 0.45 : opacity, depthWrite: false, fog: false });
+      ridgeMats.push(mat);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.z = z;
+      mesh.renderOrder = -1;
+      group.add(mesh);
+    };
+    if (isStream) {
+      ridgeLayer(-178, 26, 13, 0.78, 0.55, 4.7);
+      ridgeLayer(-128, 17, 9, 0.62, 0.62, 9.2);
+    } else {
+      ridgeLayer(-212, 20, 10, 0.80, 0.50, 4.7);
+      ridgeLayer(-156, 12, 7, 0.64, 0.58, 9.2);
+    }
+  }
   const bedTex = canvasTex(512, 512, (x) => {
     const deep = `#${new THREE.Color(look.deep).getHexString()}`;
     const mid = `#${new THREE.Color(look.mid).getHexString()}`;
@@ -1359,6 +1395,31 @@ function buildEnvironment(spotId, kind, mode, bgSrc) {
     rock.receiveShadow = true;
     group.add(rock);
   }
+  /* 前景の岩（画面の両端を締めて奥行きを出す） */
+  if (!onBoat && !offshore && !look.urban) {
+    const fgRockMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(look.rock).offsetHSL(0, 0.02, -0.16), roughness: 1, flatShading: true });
+    [-1, 1].forEach((sd) => {
+      for (let i = 0; i < 3; i++) {
+        const rad = rand(0.9, 1.9) * (i === 0 ? 1.35 : 1);
+        const g = new THREE.IcosahedronGeometry(rad, 1);
+        const pa = g.attributes.position;
+        const seedOff = rand(0, 20);
+        for (let k = 0; k < pa.count; k++) {
+          const vx = pa.getX(k), vy = pa.getY(k), vz = pa.getZ(k);
+          const n = 0.88 + 0.20 * Math.abs(Math.sin(vx * 3.1 + vy * 4.3 + vz * 2.6 + seedOff));
+          pa.setXYZ(k, vx * n, vy * n * 0.62, vz * n);
+        }
+        g.computeVertexNormals();
+        const rock = new THREE.Mesh(g, fgRockMat);
+        rock.position.set(sd * rand(6.9, 9.6), rand(-0.55, -0.1), 3.6 - i * rand(2.6, 4.2));
+        rock.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        group.add(rock);
+      }
+    });
+  }
   if (look.reeds > 0.05 && !onBoat) {
     const reedN = Math.round(150 * look.reeds);
     const stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.016, 0.026, 1.5, 5), new THREE.MeshStandardMaterial({ color: 16777215, roughness: 1, envMapIntensity: 0.2 }), reedN);
@@ -1507,7 +1568,7 @@ function buildEnvironment(spotId, kind, mode, bgSrc) {
     group.add(bird);
     birds.push(bird);
   }
-  return { group, veg, clouds, birds, treeTops, waterMat, skyMat, backdropMat };
+  return { group, veg, clouds, birds, treeTops, waterMat, skyMat, backdropMat, ridgeMats };
 }
 function disposeObject(root) {
   root.traverse((o) => {
@@ -1928,18 +1989,35 @@ function buildShadow() {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uSwim = mat.userData.uSwim;
     sh.uniforms.uSwimAmp = mat.userData.uSwimAmp;
-    sh.vertexShader = "uniform float uSwim; uniform float uSwimAmp;\n" + sh.vertexShader.replace(
+    sh.vertexShader = "uniform float uSwim; uniform float uSwimAmp; varying vec2 vLocal;\n" + sh.vertexShader.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
+       vLocal = position.xy;
        float tailW = smoothstep(0.55, -1.35, position.y);
        transformed.x += sin(uSwim + position.y * 2.1) * uSwimAmp * (0.25 + tailW);
        transformed.x += sin(uSwim * 0.5) * 0.03;`);
+    /* 中心が濃く縁が薄い魚影（水中の体の厚み） */
+    sh.fragmentShader = "varying vec2 vLocal;\n" + sh.fragmentShader.replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+       float bodyD = length(vec2(vLocal.x * 2.6, (vLocal.y + 0.12) * 0.82));
+       diffuseColor.a *= clamp(1.25 - bodyD * 0.85, 0.18, 1.0);`);
   };
   const mesh = new THREE.Mesh(geo, mat);
   mesh.rotation.x = -Math.PI / 2;
   mesh.renderOrder = 3;
   const g = new THREE.Group;
   g.add(mesh);
+  /* 水面側の淡い縁光（魚影の輪郭を水となじませる） */
+  const rim = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    color: 12648447, transparent: true, opacity: 0.10, depthWrite: false,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+  }));
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.y = 0.014;
+  rim.scale.set(1.10, 1.06, 1);
+  rim.renderOrder = 2;
+  g.add(rim);
   return g;
 }
 const QUALITY_NAMES = ["低", "中", "高"];
@@ -2466,6 +2544,7 @@ function Scene3D(props) {
       wu.uNight.value = L.night;
       const dim = (0.05 + 0.95 * L.waterDim * L.waterDim) * L.backdropDim;
       env.backdropMat.color.setRGB(dim, dim, dim * (L.night ? 1.12 : 1));
+      (env.ridgeMats || []).forEach((m) => m.color.setRGB(dim, dim, dim * (L.night ? 1.12 : 1)));
       env.clouds.forEach((c) => {
         c.material.color.setScalar(L.night ? 0.35 : p.weather === "晴れ" ? 1 : 0.78);
       });
