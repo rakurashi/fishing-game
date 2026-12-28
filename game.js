@@ -773,17 +773,18 @@ let lineOsc=null,lineGain=null;
 function lineTone(tensionRatio,active){
   if(!AC||S.sound===false){active=false}
   if(active&&!lineOsc){
-    lineOsc=AC.createOscillator();lineOsc.type='sawtooth';
-    const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=1400;f.Q.value=6;
+    /* 糸の唸りは控えめに。鋭い持続音（フォーン）にならないよう三角波・低め・小さく */
+    lineOsc=AC.createOscillator();lineOsc.type='triangle';
+    const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=900;f.Q.value=.7;
     lineGain=AC.createGain();lineGain.gain.value=0;
     lineOsc.connect(f);f.connect(lineGain);lineGain.connect(sfxGain);lineOsc.start();
     lineOsc._f=f;
   }
   if(lineOsc){
     const t=AC.currentTime,r=Math.max(0,Math.min(1,tensionRatio));
-    lineOsc.frequency.setTargetAtTime(320+r*980,t,.06);
-    lineOsc._f.frequency.setTargetAtTime(900+r*1900,t,.06);
-    lineGain.gain.setTargetAtTime(active?Math.max(0,r-.25)*.16:0,t,.08);
+    lineOsc.frequency.setTargetAtTime(220+r*420,t,.08);
+    lineOsc._f.frequency.setTargetAtTime(600+r*700,t,.08);
+    lineGain.gain.setTargetAtTime(active?Math.max(0,r-.35)*.07:0,t,.1);
   }
 }
 /* ドラグのジジジ音と竿のきしみ音（テンション連動） */
@@ -804,20 +805,47 @@ function dragClick(ratio,offset){
   gn.gain.exponentialRampToValueAtTime(.001,t0+.028);
   src.connect(f);f.connect(gn);gn.connect(sfxGain);src.start(t0);
 }
-function rodCreak(ratio){
+/* 竿のきしみ：持続する電子音にせず、短いノイズの粒を不規則に重ねた
+   「ギシッ／ミシッ」という軋みにする。低い共振＋速い減衰で、ピッチは揺らさない */
+let creakNoiseBuf=null;
+function rodCreak(ratio,dest,scale){
   if(!AC||S.sound===false)return;
-  const t0=AC.currentTime,dur=.26+Math.random()*.2;
-  const o=AC.createOscillator();o.type='sawtooth';
-  const f0=120+Math.random()*90+ratio*60;
+  if(!creakNoiseBuf){
+    const len=Math.floor(AC.sampleRate*.25);
+    creakNoiseBuf=AC.createBuffer(1,len,AC.sampleRate);
+    const d=creakNoiseBuf.getChannelData(0);
+    let last=0;
+    for(let i=0;i<len;i++){const w=Math.random()*2-1;last=(last+.35*w)/1.35;d[i]=last*2.2} /* 低域寄りのノイズ */
+  }
+  const t0=AC.currentTime;
+  const grains=2+Math.floor(Math.random()*3); /* 2〜4粒 */
+  let at=0;
+  for(let i=0;i<grains;i++){
+    const dur=.02+Math.random()*.04; /* 1粒20〜60msで短く切る */
+    const src=AC.createBufferSource();src.buffer=creakNoiseBuf;
+    src.playbackRate.value=.7+Math.random()*.5;
+    const lp=AC.createBiquadFilter();lp.type='lowpass';
+    lp.frequency.value=450+ratio*450+Math.random()*250;lp.Q.value=.7;
+    const bp=AC.createBiquadFilter();bp.type='bandpass';
+    bp.frequency.value=180+Math.random()*140+ratio*90;bp.Q.value=2.2; /* 低い共振、鋭くしない */
+    const gn=AC.createGain();
+    const peak=(.05+ratio*.1)*(.55+Math.random()*.75)*(scale||1);
+    gn.gain.setValueAtTime(0,t0+at);
+    gn.gain.linearRampToValueAtTime(peak,t0+at+.004);
+    gn.gain.exponentialRampToValueAtTime(.001,t0+at+dur);
+    src.connect(lp);lp.connect(bp);bp.connect(gn);gn.connect(dest||sfxGain);
+    src.start(t0+at,Math.random()*.15);src.stop(t0+at+dur+.02);
+    at+=dur*(.35+Math.random()*.65); /* 粒の間隔を不規則にして軋みらしく（全体0.2秒以内） */
+  }
+  /* 竿の胴が鳴る低い一撃（短く減衰、ピッチはほぼ固定） */
+  const o=AC.createOscillator();o.type='sine';
+  const f0=80+Math.random()*24+ratio*18;
   o.frequency.setValueAtTime(f0,t0);
-  o.frequency.linearRampToValueAtTime(f0*(1.35+Math.random()*.45),t0+dur*.55);
-  o.frequency.linearRampToValueAtTime(f0*.92,t0+dur);
-  const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=650+ratio*550;f.Q.value=8;
-  const gn=AC.createGain();
-  gn.gain.setValueAtTime(0,t0);
-  gn.gain.linearRampToValueAtTime(.035+ratio*.07,t0+dur*.35);
-  gn.gain.linearRampToValueAtTime(0,t0+dur);
-  o.connect(f);f.connect(gn);gn.connect(sfxGain);o.start(t0);o.stop(t0+dur+.05);
+  o.frequency.exponentialRampToValueAtTime(f0*.85,t0+.09);
+  const og=AC.createGain();
+  og.gain.setValueAtTime((.012+ratio*.022)*(scale||1),t0);
+  og.gain.exponentialRampToValueAtTime(.001,t0+.09);
+  o.connect(og);og.connect(dest||sfxGain);o.start(t0);o.stop(t0+.11);
 }
 /* ファイトの50ms tickから呼ぶ。魚が走って糸が出る時ほどドラグが速く鳴り、
    竿のしなり（テンション）が大きいほどきしみが頻繁・大きくなる */
@@ -2382,7 +2410,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ah');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ai');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
@@ -2509,15 +2537,7 @@ function updateAmbient(){
     const creak=()=>{
       if(!boatNodes)return;
       if(S.sound!==false&&curScreen==='fishing'){
-        const o=AC.createOscillator(),gn=AC.createGain(),f=AC.createBiquadFilter();
-        o.type='sawtooth';const f0=180+Math.random()*160,t0=AC.currentTime;
-        o.frequency.setValueAtTime(f0,t0);
-        o.frequency.linearRampToValueAtTime(f0*(1.3+Math.random()*.5),t0+.16);
-        o.frequency.linearRampToValueAtTime(f0*.9,t0+.34);
-        f.type='bandpass';f.frequency.value=900;f.Q.value=9;
-        gn.gain.setValueAtTime(0,t0);gn.gain.linearRampToValueAtTime(.05,t0+.1);
-        gn.gain.linearRampToValueAtTime(0,t0+.38);
-        o.connect(f);f.connect(gn);gn.connect(ambGain);o.start(t0);o.stop(t0+.42);
+        rodCreak(.3,ambGain,.7); /* 船体のきしみも短いノイズの軋みで */
       }
       creakTimer=setTimeout(creak,3500+Math.random()*6000);
     };
