@@ -635,6 +635,7 @@ function show(id){
   if(curScreen==='fishing'&&phase==='caught'&&pending&&id!=='catch'){toast('釣り上げた魚を「売る」か「水槽に入れる」か選んでね。');return}
   const nt=$('#notice');if(nt)nt.style.display='none';
   curScreen=id;
+  updateAmbient(); /* 釣り画面を離れたら船のエンジン音・きしみを止める（桟橋やトップで残らないように） */
   document.body.classList.toggle('fishing-mode',id==='fishing');
   $$('.screen').forEach(e=>e.classList.toggle('active',e.id===id));
   toggleMenu(false);renderHead();
@@ -2812,7 +2813,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228bb');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228bc');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
@@ -2868,41 +2869,103 @@ function initAudio(){
     ambLfo.frequency.value=.05;ambLfoGain.gain.value=.18;
     const ag=AC.createGain();ag.gain.value=.55;ambLfo.connect(ambLfoGain);ambLfoGain.connect(ag.gain);
     src.connect(ambFilter);ambFilter.connect(ag);ag.connect(ambGain);src.start();ambLfo.start();
-    /* BGM：爽やかなCメジャー進行（Cadd9→G→Am7→Fmaj9）＋跳ねるベース＋ベル風アルペジオ。ファイトで熱くなる */
-    const PROG=[[130.8,261.6,329.6,392,587.3],[98,246.9,293.7,392,493.9],[110,261.6,329.6,392,523.3],[87.3,220,261.6,329.6,392]];
-    const ARP=[1,2,3,4,3,4,2,3,1,2,3,4,3,2,4,0];
+    /* BGM：日本の田舎風。ヨナ抜き音階（ドレミソラ）の懐かしい旋律を篠笛風に、
+       琴の爪弾きと三味線のバチを静かに添える。ファイトで熱くなる変化は維持 */
+    const mf=m=>440*Math.pow(2,(m-69)/12); /* MIDI→周波数 */
+    /* 8小節の旋律（ヨナ抜き：C D E G A のみ）。[小節,ステップ,MIDI,長さステップ] */
+    const MELODY=[
+      [0,0,76,6],[0,8,74,4],[0,12,72,4],
+      [1,0,69,8],[1,8,72,4],[1,12,74,4],
+      [2,0,76,6],[2,6,74,2],[2,8,72,4],[2,12,69,4],
+      [3,0,67,8],[3,8,69,4],[3,12,72,4],
+      [4,0,76,6],[4,8,79,4],[4,12,76,4],
+      [5,0,74,8],[5,8,72,4],[5,12,74,4],
+      [6,0,69,6],[6,6,72,2],[6,8,74,4],[6,12,76,4],
+      [7,0,72,12],[7,12,67,4]];
+    /* 小節ごとの和音（C→Am→F→G→C→Am→F→C）。伴奏の音もヨナ抜き内から選ぶ */
+    const CHORDS=[
+      {bass:48,pad:[60,64,67],koto:[72,76,79,74]},
+      {bass:45,pad:[57,60,64],koto:[69,72,76,67]},
+      {bass:41,pad:[57,60,64],koto:[69,72,76,74]},
+      {bass:43,pad:[55,62,67],koto:[67,74,79,74]},
+      {bass:48,pad:[60,64,67],koto:[72,76,79,74]},
+      {bass:45,pad:[57,60,64],koto:[69,72,76,67]},
+      {bass:41,pad:[57,60,64],koto:[69,72,76,74]},
+      {bass:48,pad:[60,64,67],koto:[67,72,76,72]}];
     let step=0;
     const note=(fr,dur,type,vol,when=0)=>{const o=AC.createOscillator(),gn=AC.createGain();
       o.type=type;o.frequency.value=fr;const t0=AC.currentTime+when;
       gn.gain.setValueAtTime(0,t0);gn.gain.linearRampToValueAtTime(vol,t0+.02);
       gn.gain.exponentialRampToValueAtTime(.001,t0+dur);
       o.connect(gn);gn.connect(bgmGain);o.start(t0);o.stop(t0+dur+.05)};
-    const bell=(fr,dur,vol)=>{ /* ベル／ピアノ風：基音＋倍音を重ねて澄んだ音色に */
-      note(fr,dur,'sine',vol);note(fr*2,dur*.55,'sine',vol*.35);note(fr*3.01,dur*.3,'sine',vol*.12)};
+    const flute=(midi,dur,vol)=>{ /* 篠笛風：息のノイズ＋ビブラート＋ゆっくりした立ち上がり */
+      const fr=mf(midi),t0=AC.currentTime;
+      const o=AC.createOscillator(),gn=AC.createGain();
+      o.type='sine';o.frequency.value=fr;
+      const vib=AC.createOscillator(),vibG=AC.createGain();
+      vib.frequency.value=5.2;vibG.gain.setValueAtTime(0,t0);
+      vibG.gain.linearRampToValueAtTime(fr*.006,t0+Math.min(.5,dur*.6));
+      vib.connect(vibG);vibG.connect(o.frequency);
+      gn.gain.setValueAtTime(0,t0);
+      gn.gain.linearRampToValueAtTime(vol,t0+.09);
+      gn.gain.setValueAtTime(vol,Math.max(t0+.09,t0+dur-.12));
+      gn.gain.linearRampToValueAtTime(.0001,t0+dur);
+      o.connect(gn);gn.connect(bgmGain);
+      o.start(t0);o.stop(t0+dur+.05);vib.start(t0);vib.stop(t0+dur+.05);
+      note(fr*2,dur*.7,'sine',vol*.14); /* 笛の倍音を薄く */
+      const len=Math.floor(AC.sampleRate*Math.min(dur,.4)),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+      for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len)*.5;
+      const src=AC.createBufferSource();src.buffer=buf;
+      const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=fr*2;f.Q.value=1.2;
+      const ng=AC.createGain();ng.gain.value=vol*.35;
+      src.connect(f);f.connect(ng);ng.connect(bgmGain);src.start();
+    };
+    const koto=(midi,vol)=>{ /* 琴風：爪弾きの速い減衰＋倍音 */
+      const fr=mf(midi);
+      note(fr,1.1,'triangle',vol);note(fr*2,.5,'sine',vol*.4);note(fr*3.01,.25,'sine',vol*.15)};
+    const shamisen=(midi,vol)=>{ /* 三味線風：バチの打撃ノイズ＋短く切れる胴鳴り */
+      const fr=mf(midi),t0=AC.currentTime;
+      const o=AC.createOscillator(),gn=AC.createGain(),f=AC.createBiquadFilter();
+      o.type='square';o.frequency.value=fr;
+      f.type='lowpass';f.frequency.setValueAtTime(2400,t0);
+      f.frequency.exponentialRampToValueAtTime(700,t0+.18);
+      gn.gain.setValueAtTime(vol,t0);
+      gn.gain.exponentialRampToValueAtTime(.001,t0+.22);
+      o.connect(f);f.connect(gn);gn.connect(bgmGain);o.start(t0);o.stop(t0+.3);
+      const len=Math.floor(AC.sampleRate*.03),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+      for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+      const src=AC.createBufferSource();src.buffer=buf;
+      const hf=AC.createBiquadFilter();hf.type='highpass';hf.frequency.value=2500;
+      const ng=AC.createGain();ng.gain.value=vol*.8;
+      src.connect(hf);hf.connect(ng);ng.connect(bgmGain);src.start();
+    };
     const tickBgm=()=>{
       if(!AC)return;
       bgmHeat+=(bgmHeatTarget-bgmHeat)*.08;
-      const bar=Math.floor(step/16)%4,s=step%16,ch=PROG[bar],heat=bgmHeat;
-      if(s===0)ch.slice(1,4).forEach(fr=>note(fr,2.6,'triangle',.038+heat*.03));
-      if(s%8===0)note(ch[0],.5,'sine',.2+heat*.16);
-      if(s===12)note(ch[0]*1.5,.3,'sine',.11+heat*.08);
-      if(heat>.35&&s%4===2)note(ch[0]*1.5,.3,'sine',.15);
-      const ai=ARP[s];
-      if(ai>0&&(heat>.18||s%2===0)){
-        bell(ch[ai]*(heat>.65?2:1),.6,.045+heat*.055);
-        if(heat>.5)note(ch[ai],.3,'square',.035);
-      }
-      if(s===14&&heat<.5)bell(ch[4]*2,.8,.022); /* 小節終わりのきらめき */
+      const bar=Math.floor(step/16)%8,s=step%16,ch=CHORDS[bar],heat=bgmHeat;
+      const stepMs=heat>.5?178:heat>.25?216:258; /* 静かでゆったり。ファイトで速くなる */
+      if(s===0)ch.pad.forEach(m=>note(mf(m),3.4,'triangle',.016+heat*.014)); /* 薄い和音 */
+      if(s===0)note(mf(ch.bass),1.6,'sine',.11+heat*.1);
+      if(s===8)note(mf(ch.bass+7),1.0,'sine',.06+heat*.07);
+      /* 旋律（篠笛） */
+      MELODY.forEach(([b,st,midi,len])=>{
+        if(b===bar&&st===s)flute(midi,len*stepMs/1000*.96,.052+heat*.03)});
+      /* 琴：まばらな爪弾き。熱くなると密度が上がる */
+      const kotoSteps=heat>.5?[0,4,6,8,12,14]:heat>.25?[0,6,8,14]:[0,8,14];
+      if(kotoSteps.includes(s))koto(ch.koto[(bar+s)%4],.02+heat*.018);
+      /* 三味線：裏拍のバチ。熱くなると刻みが増える */
+      if(s===4||s===12||(heat>.35&&(s===0||s===8))||(heat>.6&&s%4===2))
+        shamisen(ch.bass+24,.022+heat*.03);
       if(heat>.55&&s%2===1)noiseBurstBgm();
       step++;
-      bgmTimer=setTimeout(tickBgm,heat>.5?148:heat>.25?176:208);
+      bgmTimer=setTimeout(tickBgm,stepMs);
     };
-    const noiseBurstBgm=()=>{ /* ハイハット代わり（BGM側へ） */
+    const noiseBurstBgm=()=>{ /* ハイハット代わり（BGM側へ、ファイト時のみ） */
       const len=Math.floor(AC.sampleRate*.05),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
       for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
       const src=AC.createBufferSource();src.buffer=buf;
       const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=6000;
-      const gn=AC.createGain();gn.gain.value=.055;
+      const gn=AC.createGain();gn.gain.value=.04;
       src.connect(f);f.connect(gn);gn.connect(bgmGain);src.start();
     };
     tickBgm();
@@ -2913,7 +2976,8 @@ function initAudio(){
 /* 環境音を場所・船/桟橋/渓流で切り替える。船はエンジン＋船体に当たる波＋きしみ */
 function updateAmbient(){
   if(!AC||!ambFilter)return;
-  const onBoat=mode==='half'||mode==='full'||mode==='offshore';
+  /* 船音（エンジン・船体・きしみ）は船モードの釣り画面／釣果画面だけ。桟橋・渓流・他画面では波音のみ */
+  const onBoat=(curScreen==='fishing'||curScreen==='catch')&&(mode==='half'||mode==='full'||mode==='offshore');
   const kind=curSpot?curSpot.kind:'lake',t=AC.currentTime;
   ambFilter.frequency.setTargetAtTime(onBoat?520:kind==='stream'?1400:kind==='sea'?700:450,t,.6);
   if(ambLfo)ambLfo.frequency.setTargetAtTime(onBoat?.16:kind==='sea'?.12:.05,t,.6);
@@ -2945,7 +3009,7 @@ function updateAmbient(){
     /* きしみ：時々ギシッと鳴る */
     const creak=()=>{
       if(!boatNodes)return;
-      if(S.sound!==false&&curScreen==='fishing'){
+      if(S.sound!==false&&curScreen==='fishing'&&(mode==='half'||mode==='full'||mode==='offshore')){
         rodCreak(.3,ambGain,.45); /* 船体のきしみも短いノイズの軋みで */
       }
       creakTimer=setTimeout(creak,3500+Math.random()*6000);
@@ -2954,8 +3018,8 @@ function updateAmbient(){
   }else if(!onBoat&&boatNodes){
     const bn=boatNodes;boatNodes=null;
     if(creakTimer){clearTimeout(creakTimer);creakTimer=null}
-    bn.g.gain.setTargetAtTime(0,t,.5);
-    setTimeout(()=>{bn.osc.forEach(o=>{try{o.stop()}catch(e){}});try{bn.g.disconnect()}catch(e){}},1600);
+    bn.g.gain.setTargetAtTime(0,t,.12); /* 桟橋へ移ったらすぐ消えるよう速くフェード */
+    setTimeout(()=>{bn.osc.forEach(o=>{try{o.stop()}catch(e){}});try{bn.g.disconnect()}catch(e){}},700);
   }
 }
 document.addEventListener('pointerdown',()=>{initAudio();if(AC&&AC.state==='suspended')AC.resume()});
