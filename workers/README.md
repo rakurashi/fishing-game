@@ -46,3 +46,4 @@ curl -X POST https://fishing-game-api.<サブドメイン>.workers.dev/api/admin
   （全釣り場解放・全装備所持・図鑑120種・所持金100万円）に戻る。
   公開ゲーム側にテスト/全開放機能は入れていない。クライアントからのセーブ保存は無視される。
 - CORS: `https://rakurashi.github.io` とローカル確認用 localhost:8000 のみ許可。
+- アクセスカウンター: 起動時に総アクセスを+1し、匿名IDの最終アクセス時刻だけを保持して直近5分の人数を数える。IPアドレス等の個人情報は保存せず、1日より古い presence は ping 時に削除する。

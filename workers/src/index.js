@@ -11,6 +11,8 @@
  *   GET  /api/ranking/boss                               主の記録（登録ユーザーのみ）
  *   GET  /api/ranking/spots                              釣り場別・最高売値（11か所まとめて、サイズ併記）
  *   GET  /api/ranking/spot/:spotId                       釣り場別・最高売値（1か所、サイズ併記）
+ *   POST /api/access/ping     {visitorId,countVisit}    アクセス記録（総数＋直近5分の人数）
+ *   GET  /api/access                                     アクセス数取得
  *   POST /api/admin/seed-master（X-Admin-Secret）        マスター「らくらし」作成/更新
  *
  * 秘密情報は wrangler secret で入れる（コードに書かない）:
@@ -32,6 +34,8 @@ const LOCK_MS = 15 * 60 * 1000;
 const PBKDF2_ITERATIONS = 100000;
 const MAX_SAVE_BYTES = 512 * 1024;
 const MASTER_USERNAME = 'らくらし';
+const ACCESS_WINDOW_MS = 5 * 60 * 1000;
+const ACCESS_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /* ---------- ユーティリティ ---------- */
 const enc = new TextEncoder();
@@ -242,6 +246,44 @@ async function getSave(env, userId) {
   try { return { save: JSON.parse(row.save_json), updatedAt: row.updated_at }; } catch { return null; }
 }
 
+
+/* ---------- アクセスカウンター ---------- */
+// IPアドレス等の個人情報は保存しない。端末側の匿名IDと最終アクセス時刻だけを使う。
+async function accessStats(env, now = Date.now()) {
+  const counter = await env.DB.prepare('SELECT total FROM access_counter WHERE id = 1').first();
+  const presence = await env.DB.prepare(
+    'SELECT COUNT(*) AS online FROM access_presence WHERE last_seen_at >= ?1'
+  ).bind(now - ACCESS_WINDOW_MS).first();
+  return {
+    ok: true,
+    total: counter ? counter.total : 0,
+    online: presence ? presence.online : 0,
+    windowMinutes: ACCESS_WINDOW_MS / 60000,
+  };
+}
+async function handleAccessPing(env, req) {
+  const body = await readBody(req);
+  const visitorId = typeof body.visitorId === 'string' ? body.visitorId : '';
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(visitorId)) return err(req, 400, 'visitorId が不正です');
+  const now = Date.now();
+  const stmts = [
+    env.DB.prepare(
+      `INSERT INTO access_presence (visitor_id, last_seen_at) VALUES (?1, ?2)
+       ON CONFLICT(visitor_id) DO UPDATE SET last_seen_at = ?2`
+    ).bind(visitorId, now),
+    env.DB.prepare('DELETE FROM access_presence WHERE last_seen_at < ?1')
+      .bind(now - ACCESS_RETENTION_MS),
+  ];
+  if (body.countVisit === true) {
+    stmts.push(env.DB.prepare(
+      `INSERT INTO access_counter (id, total, updated_at) VALUES (1, 1, ?1)
+       ON CONFLICT(id) DO UPDATE SET total = total + 1, updated_at = ?1`
+    ).bind(now));
+  }
+  await env.DB.batch(stmts);
+  return json(req, 200, await accessStats(env, now));
+}
+
 /* ---------- ルート ---------- */
 async function handleRegister(env, req) {
   const body = await readBody(req);
@@ -340,6 +382,8 @@ export default {
       if (path === '/api/register' && req.method === 'POST') return await handleRegister(env, req);
       if (path === '/api/login' && req.method === 'POST') return await handleLogin(env, req);
       if (path === '/api/admin/seed-master' && req.method === 'POST') return await handleSeedMaster(env, req);
+      if (path === '/api/access/ping' && req.method === 'POST') return await handleAccessPing(env, req);
+      if (path === '/api/access' && req.method === 'GET') return json(req, 200, await accessStats(env));
 
       if (path === '/api/ranking/money' && req.method === 'GET') {
         const { results } = await env.DB.prepare(

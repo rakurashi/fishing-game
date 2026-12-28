@@ -56,3 +56,18 @@ CREATE TABLE IF NOT EXISTS catch_records (
   PRIMARY KEY (user_id, spot_id)
 );
 CREATE INDEX IF NOT EXISTS idx_catch_spot_price ON catch_records(spot_id, price_yen DESC);
+
+-- アクセスカウンター。総数は1行だけ保持し、個人情報・IPアドレスは保存しない
+CREATE TABLE IF NOT EXISTS access_counter (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  total INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO access_counter (id, total, updated_at) VALUES (1, 0, 0);
+
+-- リアルタイム表示用。端末側で作る匿名IDと最終アクセス時刻だけを保持し、古い行は間引く
+CREATE TABLE IF NOT EXISTS access_presence (
+  visitor_id TEXT PRIMARY KEY,
+  last_seen_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_access_presence_last_seen ON access_presence(last_seen_at);
