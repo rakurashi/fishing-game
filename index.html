@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228be">
+<link rel="stylesheet" href="theme.css?v=20261228bf">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -177,13 +177,17 @@ header{position:relative;z-index:20;display:flex;flex-wrap:wrap;align-items:cent
 /* tank */
 .tankHead{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.5rem}.tankHead>div{flex:1;min-width:0}
 .tankStage{position:relative;margin-top:.75rem;height:52dvh;min-height:340px;overflow:hidden;border-radius:1.6rem;border:2px solid rgba(150,210,235,.45);box-shadow:0 18px 44px rgba(2,20,40,.55),inset 0 0 60px rgba(20,110,160,.35)}
-.tankStage>img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tankFallback{position:absolute;inset:0}
+.tankStage.tank3d-on .tankFallback{display:none}
+.tankGl{position:absolute;inset:0}
+.tankGl canvas{display:block;width:100%;height:100%}
+.tankStage>img.bg,.tankFallback>img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tankStage .sheen{position:absolute;inset:0;pointer-events:none;background:linear-gradient(112deg,rgba(255,255,255,.16),rgba(255,255,255,.02) 26%,transparent 55%,rgba(255,255,255,.07) 82%,transparent)}
 .bubble{position:absolute;bottom:-4%;border-radius:999px;border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.15)}
 .tankFish{position:absolute;padding:0;background:none}
 .tankFish img{width:100%;display:block}
-.tankTag{position:absolute;bottom:.75rem;padding:.5rem .875rem;font-size:.75rem;font-weight:700;color:var(--dim);pointer-events:none}
-.tankEmpty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;padding:0 1.5rem;text-align:center}
+.tankTag{position:absolute;bottom:.75rem;z-index:5;padding:.5rem .875rem;font-size:.75rem;font-weight:700;color:var(--dim);pointer-events:none}
+.tankEmpty{position:absolute;inset:0;z-index:4;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;padding:0 1.5rem;text-align:center}
 .tankEmpty h3{margin:0;font-size:1.5rem;font-weight:900;color:#fff;text-shadow:0 2px 10px rgba(2,24,44,.9)}
 .tankEmpty p{margin:0;max-width:24rem;font-size:.875rem;font-weight:700;line-height:1.7;color:#d9edf7;text-shadow:0 2px 8px rgba(2,24,44,.9)}
 .careGrid{margin-top:.75rem;display:grid;gap:.75rem}
@@ -480,10 +484,10 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228be"></script>
-<script src="data.js?v=20261228be"></script>
-<script src="knowledge.js?v=20261228be"></script>
-<script src="i18n.js?v=20261228be"></script>
-<script src="game.js?v=20261228be"></script>
+<script src="assets-bg.js?v=20261228bf"></script>
+<script src="data.js?v=20261228bf"></script>
+<script src="knowledge.js?v=20261228bf"></script>
+<script src="i18n.js?v=20261228bf"></script>
+<script src="game.js?v=20261228bf"></script>
 </body>
 </html>
