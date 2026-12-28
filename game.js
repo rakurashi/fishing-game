@@ -151,3 +151,43 @@ setTimeout(()=>{if(phase==='bite'){toast('逃げられた…');setPhase('idle')}
 if(b.isLure&&b.prog>1.4){clearInterval(iv);toast('巻き切った。投げ直し');setPhase('idle')}},100)};
 document.addEventListener('pointerdown',e=>{if(phase==='wait'&&biteState&&biteState.isLure&&e.target.id==='actionBtn')biteState.retrieving=true});
 document.addEventListener('pointerup',()=>{if(biteState)biteState.retrieving=false});
+
+// --- Fidelity pass: weather/time, first-save choice, richer screens ---
+let weather='晴れ';
+function timeBand(){let h=new Date().getHours();return h>=4&&h<8?'朝まずめ':h>=8&&h<16?'昼':h>=16&&h<19?'夕まずめ':'夜'}
+const _depart=depart;
+depart=function(m,cost,n){weather=['晴れ','晴れ','曇り','雨','霧'][Math.floor(Math.random()*5)];_depart(m,cost,n);
+$('#fishTitle').textContent=curSpot.name+'・'+timeBand()+'・'+weather+'・残り'+casts+'投';
+toast(cost?'乗船料'+yen(cost)+'を支払った':'入場無料で釣行開始')};
+if(!localStorage.getItem('fishing-save-chosen')){
+ let ov=document.createElement('div');ov.id='saveChoice';
+ ov.style.cssText='position:fixed;inset:0;z-index:60;background:linear-gradient(rgba(5,20,38,.35),rgba(5,20,38,.85)),url('+A('assets/bg/mashu.webp')+') center/cover;display:flex;flex-direction:column;justify-content:center;padding:24px;text-align:center';
+ ov.innerHTML=`<div>北から南へ、竿一本</div><h1 style="font-family:serif;font-size:52px;margin:8px">日本全国<br>釣り紀行</h1>
+ <h2>まず保存方法を選ぼう</h2><p>登録は任意。本編は全部遊べる。ランキングに載るのは登録済みユーザーのみ。</p>
+ <button class="big" style="background:#1d6fb8" onclick="localStorage.setItem('fishing-save-chosen','local');document.querySelector('#saveChoice').remove()">登録なしで遊ぶ（端末内保存）</button>
+ <div class="card" style="border-color:#f2c14e">端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。</div>
+ <button class="big" onclick="localStorage.setItem('fishing-save-chosen','account');document.querySelector('#saveChoice').remove();show('account')">ユーザー名とパスワードで登録／ログイン</button>
+ <div class="card" style="border-color:#e85d4a">これは趣味程度のゲームです。万一の情報流出に備え、普段使っているパスワードやユーザー名は絶対に入れないでください。ゲーム専用の名前とパスワードを使ってください。パスワードを忘れると復旧できません。</div>`;
+ document.body.appendChild(ov);
+}
+// catch headings/chips
+const _land=land;
+land=function(bonus){_land(bonus);let h=hooked.boss?'すごいのが釣れた！':hooked.rarity>=4?'レア魚だ！':fight.size>hooked.max*.85?'大物だ！':'釣り上げた！';
+$('#catchBody').insertAdjacentHTML('afterbegin',`<h2>${h}</h2>`);
+let chips=[];if(bonus>=1.2)chips.push('ナイス！取り込みボーナス 売値+20%');else if(bonus>1)chips.push('取り込み成功 売値+5%');
+if(hooked.boss)chips.push('主クラス討伐！');if(hooked.local)chips.push(curSpot.name+'のご当地魚');
+$('#catchBody').insertAdjacentHTML('beforeend',chips.map(c=>`<span class="chip" style="position:static;display:inline-block;margin:3px">${c}</span>`).join('')+'<p><small>選択前に閉じたり更新したりすると、自動で売ったことになる。放流はない。</small></p>');
+sfx(hooked.boss?520:880,.35,'triangle',.3);if(S.vibe&&navigator.vibrate)navigator.vibrate(hooked.boss?[120,60,200]:120)};
+// shop status bars + unlock display (wrap renderShop output post-process via MutationObserver-free interval)
+setInterval(()=>{$$('#shopList .card,#equipList .card').forEach(c=>{if(c.dataset.done)return;c.dataset.done=1;
+let m=c.textContent.match(/性能 ([\d.]+)/);if(m){let v=Math.min(10,parseFloat(m[1])*2);c.insertAdjacentHTML('beforeend',`<div class="bar"><i style="width:${v*10}%"></i></div><small>粘り・感度・飛距離／ドラグ・巻速／集魚／強さ（性能 ${m[1]}）</small>`)}})},800);
+// tank swimming animation
+const _renderTank=renderTank;
+renderTank=function(){_renderTank();let stage=document.createElement('div');
+stage.style.cssText='position:relative;height:320px;border-radius:18px;overflow:hidden;background:linear-gradient(rgba(10,60,90,.25),rgba(5,30,60,.55)),url('+A('assets/bg/kerama.webp')+') center/cover;margin-bottom:12px';
+S.tank.slice(0,12).forEach((t,i)=>{let f=FISH.find(x=>x.id===t.id);let el=document.createElement('div');
+el.innerHTML=fishImg(f,110);el.style.cssText=`position:absolute;left:${5+((i*37)%70)}%;top:${10+((i*23)%65)}%;animation:swim ${6+i}s ease-in-out infinite alternate;cursor:pointer;${f.boss?'filter:drop-shadow(0 0 10px gold)':''}`;
+el.title=f.name;stage.appendChild(el)});
+if(!S.tank.length)stage.innerHTML='<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">まだ魚がいない。釣った魚を入れよう。</div>';
+let list=$('#tankList');list.insertAdjacentElement('beforebegin',stage);
+if(!document.querySelector('#swimStyle')){let st=document.createElement('style');st.id='swimStyle';st.textContent='@keyframes swim{from{transform:translateX(0) scaleX(1)}49%{transform:translateX(60px) scaleX(1)}50%{transform:translateX(60px) scaleX(-1)}to{transform:translateX(-40px) scaleX(-1)}}';document.head.appendChild(st)}};
