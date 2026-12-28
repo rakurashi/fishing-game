@@ -2662,8 +2662,13 @@ function Scene3D(props) {
     const sway = a.reduced ? 0 : 1;
     a.shake = Math.max(0, a.shake - dt * 1.7);
     const boatRock = onBoat && !a.reduced ? Math.sin(t * 0.75) * 0.05 : 0;
-    w.camera.position.set(CAM_BASE.x + Math.sin(t * 0.5) * 0.05 * sway + (Math.random() - 0.5) * 0.05 * a.shake * sway, CAM_BASE.y + Math.sin(t * 0.85) * 0.035 * sway + boatRock + (Math.random() - 0.5) * 0.05 * a.shake * sway, CAM_BASE.z);
-    const lookTarget = phase === "fight" || phase === "landing" ? fishX * 0.5 : phase === "waiting" || phase === "bite" ? a.rigPos.x * 0.45 : p.pan && !a.reduced ? Math.sin(t * 0.11) * 9 : 0;
+    /* cast direction: turning the aim turns the whole view (camera yaw +
+       a little sideways shift for parallax), so the scenery swings with
+       the rod instead of staying fixed. The rod is a camera child, so it
+       keeps its place in frame while the world rotates around it. */
+    const aim = clamp(p.aimX ?? 0, -1, 1);
+    w.camera.position.set(CAM_BASE.x + aim * 0.35 + Math.sin(t * 0.5) * 0.05 * sway + (Math.random() - 0.5) * 0.05 * a.shake * sway, CAM_BASE.y + Math.sin(t * 0.85) * 0.035 * sway + boatRock + (Math.random() - 0.5) * 0.05 * a.shake * sway, CAM_BASE.z);
+    const lookTarget = phase === "fight" || phase === "landing" ? fishX * 0.5 + aim * 6 : phase === "waiting" || phase === "bite" || phase === "casting" ? aim * 10 + a.rigPos.x * 0.25 : phase === "caught" ? aim * 4 : p.pan && !a.reduced ? Math.sin(t * 0.11) * 9 : aim * 13;
     a.lookX = lerp(a.lookX, lookTarget, Math.min(1, dt * 2.6));
     w.camera.lookAt(a.lookX, phase === "gauge" ? 1.7 : 1.05, -30);
     if (onBoat && !a.reduced)

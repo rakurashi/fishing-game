@@ -463,25 +463,70 @@ function pickFish(crit){
   for(let i=0;i<pool.length;i++){r-=w[i];if(r<=0)return pool[i]}
   return pool[0];
 }
-function gearPower(){
-  const rod=gear(S.equip[curSpot.kind==='stream'?'flyrod':'rod']);
-  const reel=gear(S.equip.reel),line=gear(S.equip.line);
-  return (rod.power+(reel.stats.drag||3)+line.power)/3;
+/* --- 難易度：スペース版オリジナル（App.tsx fishDifficulty / BOSS_FIGHT）移植 --- */
+const BOSS_FIGHT={
+  'mashu-itou':{struggleDuration:1.65,struggleInterval:.62,progress:.68,tension:1.4,releaseLoss:1.8,slack:.8,zone:.8,needle:1.14,missEscape:.1,missReset:60},
+  'tokyo-kihada':{struggleDuration:1.65,struggleInterval:.62,progress:.68,tension:1.4,releaseLoss:1.8,slack:.8,zone:.8,needle:1.14,missEscape:.1,missReset:60},
+  'towada-nushi':{struggleDuration:1.65,struggleInterval:.62,progress:.68,tension:1.4,releaseLoss:1.8,slack:.8,zone:.8,needle:1.14,missEscape:.1,missReset:60},
+  'ashino-golden':{struggleDuration:1.65,struggleInterval:.62,progress:.68,tension:1.4,releaseLoss:1.8,slack:.8,zone:.8,needle:1.14,missEscape:.1,missReset:60},
+  'oirase-nushi':{struggleDuration:1.55,struggleInterval:.65,progress:.78,tension:1.3,releaseLoss:1.68,slack:.84,zone:.8,needle:1.14,missEscape:.1,missReset:60},
+  'suwa-nushi':{struggleDuration:1.78,struggleInterval:.56,progress:.62,tension:1.48,releaseLoss:1.9,slack:.74,zone:.76,needle:1.18,missEscape:.15,missReset:56},
+  'kami-nushi':{struggleDuration:1.62,struggleInterval:.6,progress:.68,tension:1.38,releaseLoss:1.74,slack:.79,zone:.76,needle:1.18,missEscape:.15,missReset:56},
+  'seto-oumadai':{struggleDuration:1.95,struggleInterval:.5,progress:.54,tension:1.6,releaseLoss:2.08,slack:.68,zone:.72,needle:1.22,missEscape:.2,missReset:52},
+  'kerama-ryugu':{struggleDuration:1.95,struggleInterval:.5,progress:.54,tension:1.6,releaseLoss:2.08,slack:.68,zone:.72,needle:1.22,missEscape:.2,missReset:52},
+  'shima-ayu-nushi':{struggleDuration:1.7,struggleInterval:.56,progress:.67,tension:1.42,releaseLoss:1.82,slack:.75,zone:.72,needle:1.22,missEscape:.2,missReset:52},
+  'ooma-maguro-nushi':{struggleDuration:2.2,struggleInterval:.42,progress:.38,tension:1.8,releaseLoss:2.25,slack:.6,zone:.62,needle:1.35,missEscape:.25,missReset:45,fatigueStart:60,fatigueRate:.004,fatigueFloor:.55,fatigueMsgAt:90},
+};
+function durabilityFactor(d){return d>=50?1:d>=25?.85:d>0?.7:0}
+function effStats(){
+  const isFly=curSpot.kind==='stream';
+  const rod=gear(S.equip[isFly?'flyrod':'rod']),reel=gear(S.equip.reel),line=gear(S.equip.line),tackle=gear(S.equip.tackle);
+  const rf=durabilityFactor(S.dur[rod.id]??100),ef=durabilityFactor(S.dur[reel.id]??100),lf=durabilityFactor(S.dur[line.id]??100);
+  return{isFly,rod,reel,line,tackle,
+    rodPower:Math.max(1,(rod.stats.power??3)*rf),
+    sensitivity:Math.max(1,(rod.stats.sensitivity??3)*rf),
+    reelDrag:Math.max(1,(reel.stats.drag??3)*ef),
+    retrieve:Math.max(1,(reel.stats.retrieve??3)*ef),
+    linePower:Math.max(1,(line.stats.power??3)*lf)};
+}
+function fishDifficulty(fish,size,sensitivity,drag){
+  const sizeRatio=fish.max>fish.min?Math.max(0,Math.min(1,(size-fish.min)/(fish.max-fish.min))):.5;
+  const gearRelief=Math.max(0,sensitivity-3)+Math.max(0,drag-3)*.6;
+  const boss=BOSS_FIGHT[fish.id];
+  const zoneDeg=Math.max(boss?22:30,Math.min(68,70-fish.rarity*5-sizeRatio*14-fish.power*.9+gearRelief*1.4)*(boss?boss.zone:1));
+  const needleDegPerSec=Math.max(110,Math.min(boss?340:300,(115+fish.rarity*18+fish.power*6+sizeRatio*40)*(1-gearRelief*.016)*(boss?boss.needle:1)));
+  return{sizeRatio,progressScale:1/(1+sizeRatio*.35+(fish.rarity-1)*.04),
+    tensionScale:1+sizeRatio*.25,struggleScale:1+sizeRatio*.25,
+    slackLimitMs:(1700-sizeRatio*300)*(boss?boss.slack:1),
+    zoneDeg,niceDeg:boss?Math.max(5,zoneDeg*.2):Math.max(7,zoneDeg*.24),needleDegPerSec};
 }
 function lineLimit(){
-  const line=gear(S.equip.line),rod=gear(S.equip[curSpot.kind==='stream'?'flyrod':'rod']),reel=gear(S.equip.reel);
-  const tuna=[rod,reel,line,gear(S.equip.tackle)].filter(g=>g.rank===5).length;
-  const strength=line.power+(line.rank===5?2:0);
-  return Math.max(76,Math.min(124,Math.round(78+strength*2.2+rod.power*0.8+(reel.stats.drag||3)*0.7+tuna*1.5)));
+  const e=effStats();
+  const tuna=[e.rod,e.reel,e.line,e.tackle].filter(g=>g&&g.rank===5).length;
+  const strength=e.linePower+(e.line.rank===5?2:0);
+  const reelDrag=e.isFly?4+e.rodPower*.4:e.reelDrag;
+  return Math.max(76,Math.min(124,Math.round(78+strength*2.2+e.rodPower*.8+reelDrag*.7+tuna*1.5)));
 }
+let landing=null;
 function startFight(){
   const size=hooked.min+Math.random()*(hooked.max-hooked.min);
-  fight={size,prog:15,tension:45,stam:100,dir:Math.random()<.5?-1:1,drag:3,auto:true,holding:false,t:0,
-    power:hooked.power/5*(hooked.boss?1.9:1)*(0.6+size/hooked.max*0.7),gearPow:gearPower()};
-  setPhase('fight');
-  $('#msg').textContent=hooked.boss?'主が現れた！':(size>=70||hooked.power>=8?'魚影が大きい…大物の気配！':size>=40||hooked.power>=6?'魚影はそこそこ大きい。何が来る？':size>=20?'魚影が見えてきた。まだ正体は分からない。':'魚影は小さめ。何がかかっているんだろう。');
-  if(hooked.boss){document.body.style.transition='filter .2s';document.body.style.filter='brightness(.55)';
+  const now=Date.now(),boss=!!BOSS_FIGHT[hooked.id];
+  landing={misses:0};
+  fight={size,prog:boss?4:6,tension:boss?48:42,stam:100,dir:0,drag:3,auto:true,holding:false,t:0,
+    slackMs:0,struggling:false,struggleUntil:0,wasStruggling:false,tickCount:0,
+    nextStruggle:now+(boss?900+Math.random()*1100:1400+Math.random()*1500),
+    runUntil:0,nextRun:now+1600+Math.random()*1600,
+    startedAt:now,fatigueMsgShown:false,staminaMsgShown:false,dangerWarned:false,autoDragAt:0};
+  setPhase('fight');updateDragUI();
+  $('#msg').textContent=boss?'主が現れた！桁違いに重い引きだ…慎重に寄せろ！':(size>=70||hooked.power>=8?'魚影が大きい…大物の気配！':size>=40||hooked.power>=6?'魚影はそこそこ大きい。何が来る？':size>=20?'魚影が見えてきた。まだ正体は分からない。':'魚影は小さめ。何がかかっているんだろう。');
+  if(boss){document.body.style.transition='filter .2s';document.body.style.filter='brightness(.55)';
     setTimeout(()=>document.body.style.filter='',900)}
+}
+function doEscape(reason){
+  const text={linebreak:'糸が切れた！テンションをかけすぎた。',slack:'緩みすぎて針が外れた…',landing:'取り込みで暴れて逃げられた…あと一歩だった。'}[reason]||'逃げられた…';
+  if(fight)fight.holding=false;
+  wear();toast(text);$('#msg').textContent=text;setPhase('idle');
+  if(S.vibe&&navigator.vibrate)navigator.vibrate([240,90,240]);
 }
 const DRAG_LABEL=['','ゆるゆる','弱め','標準','強め','ガチガチ'];
 function updateDragUI(){
@@ -526,46 +571,108 @@ let dragX=0,lastX=null;
 document.addEventListener('pointerdown',e=>{if(phase==='fight'&&e.target.id==='actionBtn'&&fight){fight.holding=true;lastX=e.clientX;$('#actionBtn').textContent='巻いている…（離すと緩む）'}});
 document.addEventListener('pointermove',e=>{if(fight&&fight.holding&&lastX!==null)dragX=Math.max(-1,Math.min(1,(e.clientX-lastX)/60))});
 document.addEventListener('pointerup',()=>{if(fight){fight.holding=false;if(phase==='fight')$('#actionBtn').textContent='押して巻く'}lastX=null;dragX=0});
+/* ファイトループ：オリジナルと同じ50ms tick・同じ式 */
 setInterval(()=>{
-  if(phase!=='fight'||!fight)return;
-  fight.t+=.1;if(Math.random()<.04)fight.dir*=-1;
-  const limit=lineLimit(),correct=dragX*fight.dir>0.2;
-  const fatigue=hooked.boss&&fight.t>35?Math.max(.55,1-(fight.t-35)*0.006):1;
-  if(fight.holding){fight.prog+=(correct?1.5:.7)*fight.gearPow/2.2;fight.tension+=fight.power*1.6*fatigue-(correct?1.2:0)-(fight.auto?.8:0);fight.stam-=1.1}
-  else{fight.prog-=.35;fight.tension-=2.2}
-  if(fight.tension>limit*.88&&fight.auto)fight.tension-=1.5;
-  fight.tension=Math.max(0,Math.min(130,fight.tension));fight.prog=Math.max(0,Math.min(100,fight.prog));
-  $('#tension').style.left=Math.min(100,fight.tension/limit*100)+'%';
+  if(phase!=='fight'||!fight||!hooked)return;
+  const f=fight,now=Date.now(),e=effStats(),isFly=e.isFly;
+  const boss=BOSS_FIGHT[hooked.id],power=hooked.power,stamina=hooked.stamina;
+  const limit=lineLimit(),dangerAt=limit-14,warningAt=limit-24;
+  const dragStat=isFly?4+e.rodPower*.4:e.reelDrag;
+  const retrieve=isFly?3.5+e.rodPower*.35:e.retrieve;
+  const diff=fishDifficulty(hooked,f.size,e.sensitivity,dragStat);
+  f.t=(now-f.startedAt)/1000;
+  const fatigue=boss?Math.max(boss.fatigueFloor??.7,1-Math.max(0,f.t-(boss.fatigueStart??35))*(boss.fatigueRate??.005)):1;
+  if(boss&&!f.fatigueMsgShown&&f.t>(boss.fatigueMsgAt??55)){f.fatigueMsgShown=true;toast('主の動きが少し鈍ってきた…疲れてきている。このまま押し切れ！')}
+  const stamFactor=.55+.45*(f.stam/100);
+  if(now>=f.nextStruggle&&now>=f.struggleUntil){
+    f.struggleUntil=now+(500+Math.random()*500+power*35+stamina*20)*diff.struggleScale*(boss?boss.struggleDuration:1)*fatigue*stamFactor;
+    f.nextStruggle=f.struggleUntil+((Math.max(1100,3800-power*180-stamina*70)*(.75+Math.random()*.6))/diff.struggleScale)*(boss?boss.struggleInterval:1)*(1.25-.25*stamFactor);
+    if(Math.random()<.85){f.dir=Math.random()<.5?-1:1;f.runUntil=f.struggleUntil+250}
+  }
+  const struggling=now<f.struggleUntil;
+  if(now>=f.nextRun&&now>=f.runUntil){
+    f.dir=Math.random()<.5?-1:1;
+    f.runUntil=now+850+power*85+Math.random()*450;
+    f.nextRun=f.runUntil+Math.max(900,2600-power*130)*(.7+Math.random()*.7);
+  }
+  if(now>=f.runUntil)f.dir=0;
+  f.struggling=struggling;f.wasStruggling=struggling;f.tickCount++;
+  const lean=dragX>26/60?1:dragX<-26/60?-1:0;
+  const leanCorrect=f.dir!==0&&lean===f.dir,leanWrong=f.dir!==0&&lean===-f.dir;
+  const leanTension=leanCorrect?.52:leanWrong?1.28:f.dir!==0?.92:1;
+  const leanProgress=leanCorrect?1.3:leanWrong?.75:f.dir!==0?1.05:1;
+  if(f.auto){
+    const target=f.tension>=dangerAt?1:f.tension>=limit*.72?2:f.tension>=limit*.52?3:f.tension>=limit*.32?(struggling?3:4):struggling?3:5;
+    if(target!==f.drag&&now-f.autoDragAt>350){f.autoDragAt=now;f.drag+=Math.sign(target-f.drag);updateDragUI()}
+  }
+  const danger=f.tension>=dangerAt;
+  if(danger&&!f.dangerWarned){f.dangerWarned=true;if(S.vibe&&navigator.vibrate)navigator.vibrate([70,40,70])}
+  if(f.tension<warningAt)f.dangerWarned=false;
+  const assistTension=danger?.72:f.tension>=warningAt?.88:1;
+  const dragTension=[0,.68,.84,1,1.2,1.45][f.drag]??1;
+  const dragProgress=[0,.7,.87,1,1.15,1.32][f.drag]??1;
+  const dragRelease=[0,1.45,1.2,1,.86,.74][f.drag]??1;
+  if(f.holding){
+    const drain=(.16+power*.013)*(struggling?1.7:1)*(leanCorrect?1.55:1)*(boss?.85:1)*(11-stamina)*.16;
+    f.stam=Math.max(0,f.stam-drain);
+  }else if(!struggling)f.stam=Math.min(100,f.stam+.045);
+  if(!f.staminaMsgShown&&f.stam<32){f.staminaMsgShown=true;toast('魚のスタミナが切れてきた…暴れが弱くなっている。今のうちに寄せろ！')}
+  const rodMitigation=1-(e.rodPower-1)*.055;
+  const dragMitigation=1-(dragStat-1)*.045;
+  const lineStrength=e.linePower+(e.line.rank===5?2:0);
+  const lineMitigation=Math.max(.55,Math.min(1.15,1-(lineStrength-3)*.04));
+  const lineProgress=1+(lineStrength-3)*.012;
+  const tunaPieces=(e.rod.rank===5?1:0)+(!isFly&&e.reel.rank===5?1:0)+(e.tackle&&e.tackle.rank===5?1:0)+(e.line.rank===5?1:0);
+  const tunaTension=boss?Math.pow(.88,tunaPieces):1;
+  const tunaProgress=boss?Math.pow(1.14,tunaPieces):1;
+  const flyFactor=isFly?1.2:1;
+  if(f.holding){
+    f.prog+=(.5+retrieve*.15)*(1-power*.022)*(1-stamina*.014)*diff.progressScale*((boss?boss.progress:1)/Math.sqrt(fatigue))*tunaProgress*lineProgress*(danger?.55:1)*(struggling?.5:1)*leanProgress*dragProgress*(1+(1-f.stam/100)*.4);
+    f.tension+=(.55+Math.sqrt(power)*.28)*(boss?boss.tension:1)*tunaTension*fatigue*diff.tensionScale*rodMitigation*dragMitigation*lineMitigation*flyFactor*(struggling?1.55:1)*leanTension*dragTension*assistTension*(.72+.28*stamFactor);
+    if(danger)f.tension-=.25;
+  }else{
+    f.tension-=3.2*(leanCorrect?1.35:1);
+    f.prog-=(.04+power*.013+stamina*.006+(struggling?.1:0))*(boss?boss.releaseLoss:1)*fatigue*dragRelease*(leanCorrect?.55:leanWrong?1.35:1);
+    if(struggling)f.tension+=.5*dragMitigation*leanTension*dragTension;
+  }
+  f.tension=Math.max(0,Math.min(limit+4,f.tension));
+  f.prog=Math.max(0,Math.min(100,f.prog));
+  const slackThreshold=isFly?12:8;
+  if(f.tension<slackThreshold)f.slackMs+=50;else f.slackMs=Math.max(0,f.slackMs-100);
+  /* HUD */
+  $('#tension').style.left=Math.min(100,f.tension/limit*100)+'%';
   const dangerEl=$('#tensionDanger');if(dangerEl)dangerEl.style.width=(14/limit*100)+'%';
-  $('#tensionTxt').textContent='テンション '+Math.round(fight.tension)+'% / 糸限界 '+limit+'%';
-  const dangerAt=limit-14,warningAt=limit-24;
+  $('#tensionTxt').textContent='テンション '+Math.round(f.tension)+'% / 糸限界 '+limit+'%';
   const stateEl=$('#tensionState');
   if(stateEl){
-    const st=fight.tension>=dangerAt?['⚠ 危険！','#ff7a66']:fight.tension>=warningAt?['警戒','#ff9a5c']:fight.tension>=limit*.55?['注意','#e8b44a']:fight.tension<15?['緩みすぎ','#e8b44a']:['安全','#7be3a8'];
+    const st=f.tension>=dangerAt?['⚠ 危険！','#ff7a66']:f.tension>=warningAt?['警戒','#ff9a5c']:f.tension>=limit*.55?['注意','#e8b44a']:f.tension<15?['緩みすぎ','#e8b44a']:['安全','#7be3a8'];
     stateEl.textContent=st[0];stateEl.style.color=st[1];
   }
-  $('#prog').style.width=fight.prog+'%';$('#progTxt').textContent=Math.floor(fight.prog)+'%';
-  const stam=Math.max(0,fight.stam);
-  const stamEl=$('#stam');stamEl.style.width=stam+'%';
+  $('#prog').style.width=f.prog+'%';$('#progTxt').textContent=Math.floor(f.prog)+'%';
+  const stam=Math.max(0,f.stam),stamEl=$('#stam');
+  stamEl.style.width=stam+'%';
   stamEl.style.background=stam<32?'linear-gradient(90deg,#2e9a6c,#7be3a8)':stam<65?'linear-gradient(90deg,#c99634,#e8b44a)':'linear-gradient(90deg,#c23a28,#e85a44)';
   const stamTxt=$('#stamTxt');stamTxt.textContent=stam<32?'疲れてきた！':Math.ceil(stam)+'%';
   stamTxt.style.color=stam<32?'#7be3a8':'#fff';
   const knob=$('#dragKnob');
   if(knob){
     knob.style.left='calc(50% + '+(dragX*42)+'%)';
-    knob.textContent=dragX<-0.2?'◀':dragX>0.2?'▶':'●';
-    knob.style.background=(dragX*fight.dir>0.2)?'#2e9a6c':(Math.abs(dragX)>0.2?'#d64533':'#3d5a6b');
+    knob.textContent=lean<0?'◀':lean>0?'▶':'●';
+    knob.style.background=leanCorrect?'#2e9a6c':leanWrong?'#d64533':'#3d5a6b';
   }
   const banner=$('#dirBanner');
   if(banner){
-    banner.style.display='block';
-    banner.classList.toggle('ok',correct);
-    banner.textContent=(fight.dir<0?'◀◀ 左へ！ ':'右へ！ ▶▶ ')+(correct?'いなせている！':'同じ方向へドラッグ！');
+    if(f.dir===0)banner.style.display='none';
+    else{
+      banner.style.display='block';
+      banner.classList.toggle('ok',leanCorrect);
+      banner.textContent=(f.dir<0?'◀◀ 左へ！ ':'右へ！ ▶▶ ')+(leanCorrect?'いなせている！':'同じ方向へドラッグ！');
+    }
   }
-  if(fight.tension>=limit){toast('糸が切れた！テンションをかけすぎた。');wear();setPhase('idle')}
-  else if(fight.prog>=100){setPhase('circle');startCircle()}
-  else if(fight.stam<=0)fight.prog=Math.min(100,fight.prog+2);
-},100);
+  if(f.prog>=100){f.holding=false;setPhase('circle');startCircle()}
+  else if(f.tension>=limit)doEscape('linebreak');
+  else if(f.slackMs>(isFly?diff.slackLimitMs*.8:diff.slackLimitMs))doEscape('slack');
+},50);
 function wear(){
   [S.equip.rod,S.equip.reel,S.equip.line,S.equip.flyrod].forEach(id=>{
     if(gear(id))S.dur[id]=Math.max(0,(S.dur[id]??100)-3)});
@@ -573,24 +680,62 @@ function wear(){
 }
 let needle=0,circleTimer=null;
 function startCircle(){
-  needle=0;
-  /* 成功ゾーンは円周上の帯（SVG stroke）。中心270°（左）、幅は判定の±zone×2、
-     中央の金ゾーンはナイス判定±10°×2。針もSVG回転で同じ角度系に揃える。 */
-  const zoneDeg=(hooked.boss?28:55-hooked.rarity*6)*2,niceDeg=20,C=527.8;
-  const z=$('#circleZone'),n=$('#circleNice');
-  z.setAttribute('stroke-dasharray',`${zoneDeg/360*C} ${C}`);
-  z.setAttribute('transform',`rotate(${270-zoneDeg/2-90} 100 100)`);
-  n.setAttribute('stroke-dasharray',`${niceDeg/360*C} ${C}`);
-  n.setAttribute('transform',`rotate(${270-niceDeg/2-90} 100 100)`);
-  $('#needle').setAttribute('transform','rotate(0 100 100)');
-  circleTimer=setInterval(()=>{needle=(needle+4+hooked.rarity)%360;$('#needle').setAttribute('transform',`rotate(${needle} 100 100)`)},30);
+  /* オリジナル水準：ゾーン幅・金ゾーン・針速度は fishDifficulty から。
+     ゾーン中心はランダム、針は少し離れた位置から回り始める。 */
+  const e=effStats(),isFly=e.isFly;
+  const dragStat=isFly?4:e.reelDrag;
+  const diff=fishDifficulty(hooked,fight.size,e.sensitivity,dragStat);
+  const zoneCenter=Math.random()*360;
+  landing={misses:landing?landing.misses:0,angle:(zoneCenter+140+Math.random()*80)%360,
+    zoneCenter,zoneDeg:diff.zoneDeg,niceDeg:diff.niceDeg,speed:diff.needleDegPerSec,laps:0};
+  needle=landing.angle;
+  const C=527.8,z=$('#circleZone'),n=$('#circleNice');
+  z.setAttribute('stroke-dasharray',`${landing.zoneDeg/360*C} ${C}`);
+  z.setAttribute('transform',`rotate(${landing.zoneCenter-landing.zoneDeg/2-90} 100 100)`);
+  n.setAttribute('stroke-dasharray',`${landing.niceDeg/360*C} ${C}`);
+  n.setAttribute('transform',`rotate(${landing.zoneCenter-landing.niceDeg/2-90} 100 100)`);
+  $('#needle').setAttribute('transform',`rotate(${needle} 100 100)`);
+  let last=performance.now();
+  clearInterval(circleTimer);
+  circleTimer=setInterval(()=>{
+    if(phase!=='circle'||!landing){clearInterval(circleTimer);return}
+    const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+    landing.angle+=landing.speed*dt;
+    if(landing.angle>=360){
+      landing.angle-=360;landing.laps++;
+      const lapLimit=BOSS_FIGHT[hooked.id]?3:4;
+      if(landing.laps>=lapLimit){landing.angle=(landing.zoneCenter+180)%360;needle=landing.angle;circleTap();return}
+    }
+    needle=landing.angle;
+    $('#needle').setAttribute('transform',`rotate(${needle} 100 100)`);
+  },16);
 }
 function circleTap(){
   clearInterval(circleTimer);
-  const zone=hooked.boss?28:55-hooked.rarity*6;
-  const d=Math.min(Math.abs(needle-270),360-Math.abs(needle-270));
-  if(d>zone){toast('取り込みで暴れて逃げられた…あと一歩だった。');fight.prog=72;setPhase('fight');return}
-  land(d<10?1.2:1.05);
+  if(!landing)return;
+  const diffDeg=Math.abs((((landing.angle-landing.zoneCenter)%360)+540)%360-180);
+  if(diffDeg<=landing.niceDeg/2){land(1.2);return}
+  if(diffDeg<=landing.zoneDeg/2){land(1.05);return}
+  landing.misses++;
+  wear();
+  const boss=BOSS_FIGHT[hooked.id];
+  const escapeChance=boss?Math.min(.85,boss.missEscape+(landing.misses-1)*.25)
+    :landing.misses>=2?Math.min(.8,(landing.misses-1)*.2):0;
+  if(Math.random()<escapeChance){doEscape('landing');return}
+  const now=Date.now();
+  fight.prog=boss?Math.max(34,boss.missReset-(landing.misses-1)*7):Math.max(45,68-landing.misses*6);
+  fight.tension=boss?58:52;
+  fight.slackMs=0;
+  fight.struggleUntil=now+(boss?1300:900);
+  fight.nextStruggle=fight.struggleUntil+(boss?1500:1600);
+  fight.wasStruggling=true;fight.struggling=true;
+  fight.dir=Math.random()<.5?-1:1;fight.runUntil=now+1400;
+  fight.holding=false;
+  setPhase('fight');
+  toast(boss?`外した！主が暴れて大きく離れた…次に外すと逃げられる確率が上がる（${landing.misses}回目）。もう一度寄せろ！`
+    :landing.misses>=2?`外した！暴れて離れた…次に外すと逃げられるかも（${landing.misses}回目）。もう一度寄せろ！`
+    :'外した！魚が暴れて少し離れた。もう一度寄せて取り込め！');
+  if(S.vibe&&navigator.vibrate)navigator.vibrate([160,70,160]);
 }
 function fishImgHTML(f,cls){
   return `<img src="${A(f.img)}" alt="${esc(f.name)}" loading="lazy" class="${cls||''} ${f.boss?'bossGlow':''}">`;
@@ -1403,7 +1548,7 @@ function sceneProps(){
     tension:fight?fight.tension:phase==='bite'?55:10,
     progress:fight?fight.prog:0,
     hooked:hooked?{def:{rarity:hooked.rarity,maxSize:hooked.max},sizeCm:fight?fight.size:hooked.min}:null,
-    struggling:!!(fight&&fight.holding),
+    struggling:!!(fight&&fight.struggling),
     weather,timeBand:timeBand(),
     mode:{pier:'shore',stream:'free',half:'boat-half',full:'boat-full',offshore:'boat-offshore'}[mode]||'shore',
     flyDrift:b?b.drift:0,
@@ -1414,7 +1559,7 @@ function sceneProps(){
     preBiteStyle:phase==='wait'&&b&&b.pre?b.preStyle:null,
     sinkStyle:hooked?(hooked.bite==='繊細'?'slow':hooked.bite==='豪快'?'fast':'normal'):'normal',
     runDir:fight?fight.dir:0,
-    rodLean:(phase==='idle'||phase==='gauge')?aimX:(dragX>0.2?1:dragX<-0.2?-1:0),
+    rodLean:(phase==='idle'||phase==='gauge')?aimX:(dragX>26/60?1:dragX<-26/60?-1:0),
     aimX,
     approach:phase==='wait'&&b?Math.min(1,b.prog):0,
     lureRetrieve:b&&b.isLure?Math.min(1,b.prog):0,
@@ -1439,7 +1584,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228f');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228p');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
