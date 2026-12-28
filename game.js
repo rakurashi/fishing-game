@@ -37,8 +37,8 @@ const OLD_GEAR_MIG={};
 const STARTERS=['rod-starter','reel-starter','fly-starter','tackle-mimizu','tackle-kebari-basic','line-starter'];
 let S;
 try{S=JSON.parse(localStorage.getItem('fishing-save')||'null')}catch(e){S=null}
-if(!S||typeof S!=='object')S={money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[]};
-S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};
+if(!S||typeof S!=='object')S={money:10000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[],repairTickets:0};
+S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};S.repairTickets=S.repairTickets||0;
 Object.entries(OLD_FISH_MIG).forEach(([o,n])=>{if(S.dex[o]&&!S.dex[n])S.dex[n]=S.dex[o]});
 S.tank.forEach(t=>{if(OLD_FISH_MIG[t.id])t.id=OLD_FISH_MIG[t.id]});
 S.owned=[...new Set((S.owned||[]).map(id=>OLD_GEAR_MIG[id]||id).filter(id=>gear(id)))];
@@ -624,7 +624,9 @@ function itemCardHTML(g,mode2){
   const broken=(S.dur[g.id]??100)<=0;
   let action='';
   const repairBtn=owned&&g.cat!=='tackle'&&(S.dur[g.id]??100)<100
-    ?`<button class="btn" style="background:#2e9a6c;color:#fff;padding:.625rem 1rem" ${S.money<repairCost(g)?'disabled':''} onclick="repair('${g.id}')">修理 ${yen(repairCost(g))}</button>`:'';
+    ?`<button class="btn" style="background:#2e9a6c;color:#fff;padding:.625rem 1rem" ${S.money<repairCost(g)?'disabled':''} onclick="repair('${g.id}')">修理 ${yen(repairCost(g))}</button>`
+      +(S.repairTickets>0?`<button class="btn" style="background:rgba(46,154,108,.18);border:1px solid #2e9a6c;color:#7fd8b2;padding:.625rem 1rem" onclick="repair('${g.id}',true)">修理チケットで無料（残り${S.repairTickets}枚）</button>`:'')
+    :'';
   if(mode2==='shop'){
     if(equipped)action=`<span class="badge glass-chip" style="padding:.625rem 1.25rem;color:var(--dim)">装備中</span>`;
     else if(owned)action=`<button class="btn" style="background:var(--accent);color:#fff;padding:.625rem 1.25rem;${broken?'opacity:.5':''}" ${broken?'disabled':''} aria-label="${esc(g.fullName)}を装備する" onclick="equipItem('${g.id}')">${broken?'壊れていて装備不可':'装備する'}</button>`;
@@ -657,6 +659,7 @@ function renderShop(cat){
     <div class="in"><h2 class="screenTitle screen-title font-mincho" style="text-shadow:0 2px 14px rgba(2,12,24,.8)">釣具屋</h2>
     <p style="margin:.25rem 0 0;font-size:.875rem;color:#d7e8f0">所持金 <b class="gold">${yen(S.money)}</b>。入門から旗艦まで、実勢価格帯のラインナップ。買った装備はすぐ性能に反映される。</p></div>
   </div>
+  ${gachaPanelHTML()}
   ${tabsHTML(cat,'renderShop')}
   <div class="grid gridShop">${list.map(g=>itemCardHTML(g,'shop')).join('')}</div>
   <div class="glass-panel panel" style="margin-top:2rem;border-radius:1.5rem">
@@ -678,13 +681,106 @@ function buy(id){
   S.history.unshift({label:g.fullName+'を購入',amount:-g.price,at:Date.now()});
   save();renderShop(g.cat);toast('購入して装備した！');
 }
-function repair(id){
+function repair(id,useTicket){
   const g=gear(id),c=repairCost(g);
+  if(useTicket){
+    if(!(S.repairTickets>0))return toast('修理チケットがない');
+    S.repairTickets--;S.dur[id]=100;
+    S.history.unshift({label:g.fullName+'を修理（修理チケット使用）',amount:0,at:Date.now()});
+    save();renderShop(g.cat);toast('修理チケットで無料修理した（残り'+S.repairTickets+'枚）');
+    return;
+  }
   if(S.money<c)return toast('お金が足りない');
   S.money-=c;S.dur[id]=100;
   S.history.unshift({label:g.fullName+'を修理',amount:-c,at:Date.now()});
   save();renderShop(g.cat);toast('修理した');
 }
+/* ================= 装備ガチャ =================
+   1回¥3,000／10連¥27,000。排出は解放済みランクのみ（入門セット除く）。
+   高ランクは出にくい設定。定価購入が確実、ガチャは運試し。
+   被りは修理チケット1枚に変換（修理が無料になる）。 */
+const GACHA_RATES={1:88,2:9.5,3:2,4:0.45,5:0.05};
+const gachaPool=rank=>GEAR.filter(g=>g.rank===rank&&g.price>0);
+function gachaRates(){
+  const ranks=[1,2,3,4,5].filter(r=>rankUnlocked(r)&&gachaPool(r).length);
+  const total=ranks.reduce((a,r)=>a+GACHA_RATES[r],0);
+  return ranks.map(r=>({rank:r,pct:GACHA_RATES[r]/total*100}));
+}
+function gachaPanelHTML(){
+  const rates=gachaRates().map(({rank,pct})=>`${RANK_LABEL[rank]} ${pct>=10?pct.toFixed(0):pct.toFixed(pct<1?2:1)}%`).join(' ／ ');
+  const locked=[1,2,3,4,5].filter(r=>!rankUnlocked(r));
+  return `<div class="glass-panel panel" style="margin-top:1rem;border-radius:1.5rem;border-color:rgba(232,180,74,.45)">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;flex-wrap:wrap">
+      <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">装備ガチャ</h3>
+      <span class="badge badgeGold" style="font-size:.75rem">修理チケット ${S.repairTickets}枚</span>
+    </div>
+    <p class="sub" style="margin-top:.375rem">竿・リール・糸・フライロッド・餌ルアー毛バリからランダムで1点。高ランクほど出にくいので、欲しい装備は定価で買う方が確実。こちらは運試し用。すでに持っている装備が出たら、修理が無料になる<b style="color:var(--gold)">修理チケット</b>1枚に変わる。</p>
+    <p style="margin:.5rem 0 0;font-size:.8125rem;font-weight:700;color:#bfe3f2">排出率（今の解放状況）：${rates}<br><span style="color:var(--dim)">同ランク内は均等。${locked.length?`未解放の${locked.map(r=>RANK_LABEL[r]).join('・')}ランクは出ない（解放すると排出対象になる）。`:''}入門セットは出ない。</span></p>
+    <div style="display:flex;gap:.5rem;margin-top:.75rem;flex-wrap:wrap">
+      <button class="btn" style="flex:1;min-width:8rem;background:var(--accent);color:#fff;padding:.875rem;${S.money<3000?'opacity:.55':''}" ${S.money<3000?'disabled':''} onclick="gacha(1)">${S.money<3000?'あと '+yen(3000-S.money):'1回 '+yen(3000)}</button>
+      <button class="btn" style="flex:1;min-width:8rem;background:var(--gold);color:#3a2a08;padding:.875rem;${S.money<27000?'opacity:.55':''}" ${S.money<27000?'disabled':''} onclick="gacha(10)">${S.money<27000?'あと '+yen(27000-S.money):'10連 '+yen(27000)+'（1回分お得）'}</button>
+    </div>
+  </div>`;
+}
+function gachaDraw(){
+  const rates=gachaRates();let x=Math.random()*100,rank=rates[rates.length-1].rank;
+  for(const r of rates){if(x<r.pct){rank=r.rank;break}x-=r.pct}
+  const pool=gachaPool(rank);
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+function gacha(n){
+  const cost=n===10?27000:3000;
+  if(S.money<cost)return toast('お金が足りない');
+  S.money-=cost;
+  const results=[];
+  for(let i=0;i<n;i++){
+    const g=gachaDraw();
+    if(S.owned.includes(g.id)){S.repairTickets++;results.push({g,dup:true})}
+    else{S.owned.push(g.id);results.push({g,dup:false})}
+  }
+  const news=results.filter(r=>!r.dup),dups=n-news.length;
+  S.history.unshift({label:'装備ガチャ'+(n===10?' 10連':'')+(n===1?'（'+results[0].g.fullName+(results[0].dup?'・被り→修理チケット':'')+'）':'（新規'+news.length+'点・修理チケット'+dups+'枚）'),amount:-cost,at:Date.now()});
+  save();renderShop(shopCat);showGachaResult(results);
+}
+function showGachaResult(results){
+  let ov=$('#gachaResult');
+  if(!ov){ov=document.createElement('div');ov.id='gachaResult';document.body.appendChild(ov)}
+  ov.style.cssText='position:fixed;inset:0;z-index:45;background:rgba(2,13,26,.78);padding:4rem .75rem .75rem;overflow-y:auto';
+  const news=results.filter(r=>!r.dup).length,dups=results.length-news;
+  const hasRainbow=results.some(r=>!r.dup&&r.g.rank>=4);
+  const card=({g,dup})=>`<article class="itemCard glass-panel anim-pop ${!dup&&g.rank>=4?'gachaRainbow':''}" style="${dup?'opacity:.75':g.rank===3?'border-color:var(--gold)':''}">
+    ${itemArtHTML(g)}
+    <div class="itemBody">${badgesHTML(g,true)}
+      <h4 class="font-mincho" style="font-weight:900">${esc(g.name)}</h4>
+      <p class="${!dup&&g.rank>=4?'rainbowText':''}" style="margin:.375rem 0 0;font-size:${!dup&&g.rank>=4?'1.0625rem':'.875rem'};font-weight:900;${!dup&&g.rank>=4?'':`color:${dup?'#7fd8b2':'var(--gold)'}`}">${dup?'被り → 修理チケット+1枚':(!dup&&g.rank>=4?'🌈 ':'')+'NEW！ '+yen(g.price)+'相当'}</p>
+      ${dup?'':`<div style="margin-top:.5rem"><button class="btn" style="background:var(--accent);color:#fff;padding:.5rem 1rem" onclick="gachaEquip('${g.id}')">装備する</button></div>`}
+    </div></article>`;
+  ov.innerHTML=`<div class="glass-panel" style="max-width:42rem;margin:0 auto;padding:1rem;max-height:calc(100dvh - 5rem);overflow-y:auto" role="dialog" aria-label="装備ガチャの結果">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h3 class="font-mincho ${hasRainbow?'rainbowText':''}" style="margin:0;font-size:${hasRainbow?'1.5rem':'1.25rem'};font-weight:900">${hasRainbow?'🌈 ':''}装備ガチャ${results.length===10?' 10連':''}の結果</h3>
+      <button class="btn glass-chip" style="width:2.25rem;height:2.25rem;padding:0" aria-label="結果を閉じる" onclick="closeGachaResult()">×</button>
+    </div>
+    <p class="sub">新規${news}点${dups?'／被り'+dups+'点は修理チケットに変換（所持'+S.repairTickets+'枚）':''}。所持金 ${yen(S.money)}。</p>
+    <div class="grid" style="grid-template-columns:1fr" id="gachaGrid">${results.map(card).join('')}</div>
+    <button class="btn btnRed btnBlock" style="margin-top:1rem;padding:.875rem" onclick="closeGachaResult()">閉じる</button>
+  </div>`;
+  ov.onclick=e=>{if(e.target===ov)closeGachaResult()};
+  if(hasRainbow){
+    const fl=document.createElement('div');fl.className='rainbowFlash';document.body.appendChild(fl);setTimeout(()=>fl.remove(),1600);
+    const rays=document.createElement('div');rays.className='rainbowRays';document.body.appendChild(rays);setTimeout(()=>rays.remove(),2400);
+    const colors=['#ff5f6d','#ffc371','#f9f871','#47e5bc','#4facfe','#c471f5','#ff8fab'];
+    for(let i=0;i<110;i++){
+      const c=document.createElement('div');c.className='confettiPiece';
+      const sz=6+Math.random()*8;
+      c.style.cssText=`left:${Math.random()*100}vw;width:${sz}px;height:${sz*(0.4+Math.random()*0.9)}px;background:${colors[i%colors.length]};animation-duration:${1.6+Math.random()*1.6}s;animation-delay:${Math.random()*0.5}s;transform:rotate(${Math.random()*360}deg)`;
+      document.body.appendChild(c);setTimeout(()=>c.remove(),3900);
+    }
+    if(navigator.vibrate)navigator.vibrate([60,40,60,40,120]);
+  }
+  const gg=$('#gachaGrid');if(results.length>1&&innerWidth>=640)gg.style.gridTemplateColumns='repeat(2,1fr)';
+}
+function closeGachaResult(){const ov=$('#gachaResult');if(ov)ov.remove()}
+function gachaEquip(id){const g=gear(id);S.equip[g.cat]=id;save();closeGachaResult();renderShop(g.cat);toast('装備を変更した。')}
 function equipItem(id){
   const g=gear(id);S.equip[g.cat]=id;save();
   if(curScreen==='shop')renderShop(shopCat);else renderEquip(equipCat);
@@ -719,7 +815,7 @@ function renderEquip(cat){
   const fly=gear(S.equip.flyrod),tackle=gear(S.equip.tackle);
   $('#equip').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">装備</h2>
-  <p class="sub">購入した釣り具の一覧（${total}点）。装備の変更ができる。耐久が減った竿・リール・毛バリ竿・糸は釣具屋で修理（糸は巻き替え）できる。</p>
+  <p class="sub">購入した釣り具の一覧（${total}点）。装備の変更ができる。耐久が減った竿・リール・毛バリ竿・糸は釣具屋で修理（糸は巻き替え）できる。修理チケット ${S.repairTickets}枚（使うと修理が無料）。</p>
   <div class="glass-panel panel" style="margin-top:.75rem">
     <div class="grid" style="margin-top:0;grid-template-columns:1fr" id="equipSummary">
     ${summary.map(([label,g])=>`<div>
@@ -1014,7 +1110,7 @@ function renderAccount(){
   </div>`;
 }
 /* ================= マニュアル / 設定 / 作成者 ================= */
-const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせ、アタリはラインの張りと竿先の動きで読む。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。巻き続けていれば巻き合わせも決まる。アタリ判定は巻いている間だけ進み、止めている間は前アタリも本アタリも来ない。足元まで巻き切って反応がなければ投げ直し（キャストの精度が良いほど食われやすい）。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。判定は甘めで、倒し遅れても即切れたりはしない。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑・水槽は今までどおりリアルなイラスト。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽に入れた魚は泳いで育ち、時間と餌やり（1回で約0.5%成長）で大きくなって売値が上がる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は釣具屋でできる（糸は巻き替え）。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。まずめは大物のチャンス。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順で、アカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]]];
+const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせ、アタリはラインの張りと竿先の動きで読む。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。巻き続けていれば巻き合わせも決まる。アタリ判定は巻いている間だけ進み、止めている間は前アタリも本アタリも来ない。足元まで巻き切って反応がなければ投げ直し（キャストの精度が良いほど食われやすい）。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。判定は甘めで、倒し遅れても即切れたりはしない。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑・水槽は今までどおりリアルなイラスト。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽に入れた魚は泳いで育ち、時間と餌やり（1回で約0.5%成長）で大きくなって売値が上がる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は釣具屋でできる（糸は巻き替え）。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。まずめは大物のチャンス。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順で、アカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]],["10. 装備ガチャと修理チケット",["釣具屋には装備ガチャがある。1回¥3,000、10連¥27,000で、竿・リール・糸・フライロッド・餌／ルアー／毛バリからランダムで1点が出る（入門セットは出ない）。排出されるのは解放済みのランクまでで、未解放の高ランク装備は出ない。","排出率は釣具屋のガチャ欄に、今の解放状況に合わせた数値で表示される。高ランクほど出にくい設定なので、欲しい装備を確実に手に入れたい時は定価で買う方が確実。ガチャは運試しと割り切ろう。","すでに持っている装備が出た場合は、修理チケット1枚に変換される。修理チケットを使うと、竿・リール・毛バリ竿・糸の修理（糸は巻き替え）が無料になる。所持枚数は釣具屋と装備画面で確認でき、修理ボタンから使える。"]]];
 function renderManual(){
   $('#manual').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">マニュアル</h2>
