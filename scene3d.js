@@ -1,5 +1,5 @@
 /* scene3d.js — 全国釣り紀行 3Dシーン（公開版）
- * 設計: 写真パノラマ遠景（assets/bg/<id>.webp を湾曲プレーンに貼り、対岸の
+ * 設計: 写真パノラマ遠景（assets/spot-<id>.webp を湾曲プレーンに貼り、対岸の
  * ショアラインで切り取る）＋ 3D前景（桟橋/船/渓流岸・竿リール）のハイブリッド。
  * 全プロシージャル低ポリゴンにはしない。山並みはパノラマ手前の薄い
  * シルエット尾根のみ（なだらかに平滑化、円錐は使わない）。
@@ -261,7 +261,7 @@
       pano.renderOrder = -5; pano.frustumCulled = false;
       scene.add(pano); state.pano = pano;
       /* window.ASSETS の data URI を優先、無ければ実パス */
-      var key = 'assets/bg/' + spot.id + '.webp';
+      var key = 'assets/spot-' + spot.id + '.webp';
       var src = (root.ASSETS && root.ASSETS[key]) || key;
       try {
         var loader = new THREE.TextureLoader();
@@ -624,10 +624,10 @@
           }
         }
         palm(-36, -90, 8.5, 0.5); palm(-29, -94, 7, -0.4); palm(-23, -89, 9.5, 0.3); palm(35, -102, 7.5, -0.5);
-      } else if (spot.id === 'tokyo' || spot.id === 'setouchi') {
+      } else if (spot.id === 'tokyobay' || spot.id === 'setouchi') {
         /* 吊り橋（遠景シルエット） */
-        var sb = new THREE.Group(); sb.position.set(spot.id === 'tokyo' ? 6 : -4, 0, -104); lm.add(sb);
-        var steelSil = sil(spot.id === 'tokyo' ? 0x7d8fa0 : 0x8a9aa4, 0.6);
+        var sb = new THREE.Group(); sb.position.set(spot.id === 'tokyobay' ? 6 : -4, 0, -104); lm.add(sb);
+        var steelSil = sil(spot.id === 'tokyobay' ? 0x7d8fa0 : 0x8a9aa4, 0.6);
         box(sb, 230, 1.1, 3.2, steelSil, 0, 11, 0);
         [-52, 52].forEach(function (tx2) {
           box(sb, 2.2, 34, 2.2, steelSil, tx2, 15, -1.4);
@@ -648,7 +648,7 @@
             prevP = [cx, cy];
           }
         });
-        if (spot.id === 'tokyo') {
+        if (spot.id === 'tokyobay') {
           /* 対岸のビル群シルエット（左手・低く） */
           var cityMat = sil(0x6d8296, 0.85);
           var winMat = std(0xffd9a0, 0.4, 0, { emissive: 0xffb45e, emissiveIntensity: P.night * 1.6 });

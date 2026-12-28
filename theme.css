@@ -1,0 +1,282 @@
+/* スペース版 client/src/theme.css のトークン・クラスをそのまま移植（Tailwind import/@theme/@layer のみ除去） */
+
+
+:root {
+  color-scheme: dark;
+  --bg: #06182b;
+  --surface: rgba(9, 30, 52, 0.86);
+  --surface2: rgba(20, 52, 82, 0.85);
+  --text: #f4f7f2;
+  --dim: #b7cfdb;
+  --border: rgba(126, 193, 224, 0.32);
+  --accent: #d64533;
+  --gold: #e8b44a;
+  --on-accent: #ffffff;
+  --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+.font-mincho {
+  font-family: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+}
+
+/* ---------- shared navy glass UI ---------- */
+
+  .glass-panel {
+    background: linear-gradient(160deg, rgba(13, 42, 70, 0.88), rgba(6, 24, 44, 0.86));
+    border: 1px solid rgba(126, 193, 224, 0.32);
+    border-radius: 1.25rem;
+    box-shadow: 0 10px 28px rgba(2, 10, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .glass-chip {
+    background: linear-gradient(160deg, rgba(20, 56, 90, 0.85), rgba(10, 34, 58, 0.85));
+    border: 1px solid rgba(126, 193, 224, 0.3);
+    box-shadow: 0 4px 14px rgba(2, 10, 20, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  /* 主クラス (boss fish): one shared gold frame + glow used everywhere a
+     boss is shown (zukan, catch popup, fish detail, boss ranking,
+     aquarium), so all 8 bosses read the same. Defined after
+     .glass-panel/.glass-chip so it wins border/background/shadow. */
+  .boss-frame {
+    border: 2px solid var(--gold);
+    background: linear-gradient(160deg, rgba(66, 48, 10, 0.78), rgba(13, 42, 70, 0.9) 58%, rgba(6, 24, 44, 0.9));
+    box-shadow:
+      0 0 0 1px rgba(255, 230, 160, 0.55),
+      0 0 26px rgba(232, 180, 74, 0.45),
+      inset 0 0 24px rgba(232, 180, 74, 0.14),
+      inset 0 1px 0 rgba(255, 236, 190, 0.35);
+  }
+  .screen-title {
+    text-shadow: 0 2px 14px rgba(2, 12, 24, 0.8);
+  }
+  .screen-title::after {
+    content: "";
+    display: block;
+    width: 64px;
+    height: 4px;
+    margin-top: 6px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--gold));
+  }
+  .logo-text {
+    background: linear-gradient(180deg, #ffffff 20%, #cfeaf7 55%, #7fc4de 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 3px 0 rgba(6, 32, 54, 0.85)) drop-shadow(0 8px 22px rgba(2, 12, 24, 0.65));
+  }
+
+/* ---------- scene animation ---------- */
+@keyframes bob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(4px) rotate(3deg); }
+}
+@keyframes bobFake {
+  0%, 100% { transform: translateY(0); }
+  35% { transform: translateY(9px) rotate(4deg); }
+  65% { transform: translateY(3px); }
+}
+@keyframes bobBite {
+  0% { transform: translateY(0) rotate(0deg); }
+  100% { transform: translateY(18px) rotate(9deg); }
+}
+/* 前アタリ variations: small repeated taps / slow partial sink / sideways drift */
+@keyframes bobPreChon {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  22% { transform: translateY(5px) rotate(3deg); }
+  45% { transform: translateY(1px) rotate(-2deg); }
+  68% { transform: translateY(6px) rotate(4deg); }
+}
+@keyframes bobPreMozo {
+  0% { transform: translateY(0) rotate(0deg); }
+  55% { transform: translateY(8px) rotate(-4deg); }
+  100% { transform: translateY(3px) rotate(2deg); }
+}
+@keyframes bobPreYoko {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  60% { transform: translate(13px, 3px) rotate(7deg); }
+  100% { transform: translate(17px, 5px) rotate(9deg); }
+}
+/* 本アタリ sink styles by bite style: 繊細 = slow vanish, 豪快 = violent plunge */
+@keyframes bobSinkSlow {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(24px) rotate(6deg); opacity: 0.35; }
+}
+@keyframes bobSinkFast {
+  0% { transform: translateY(0) rotate(0deg); }
+  35% { transform: translateY(-4px) rotate(-7deg); }
+  100% { transform: translateY(27px) rotate(13deg); opacity: 0.25; }
+}
+@keyframes lureWobble {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-9deg); }
+  50% { transform: translate(-50%, -58%) rotate(10deg); }
+}
+@keyframes lureTwitch {
+  0%, 100% { transform: translate(-50%, -50%) rotate(0deg); }
+  30% { transform: translate(-46%, -44%) rotate(14deg); }
+  60% { transform: translate(-54%, -52%) rotate(-12deg); }
+}
+@keyframes runArrowPulse {
+  0%, 100% { transform: translateX(0) scale(1); }
+  50% { transform: translateX(var(--run-dx, 6px)) scale(1.14); }
+}
+@keyframes rippleExpand {
+  0% { transform: translate(-50%, -50%) scale(0.25); opacity: 0.85; }
+  100% { transform: translate(-50%, -50%) scale(1.7); opacity: 0; }
+}
+@keyframes splashDrop {
+  0% { transform: translate(-50%, -50%) translate(0, 0) scale(1); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0.35); opacity: 0; }
+}
+@keyframes splashCrown {
+  0% { transform: translate(-50%, -100%) scaleY(0.2); opacity: 0.95; }
+  55% { transform: translate(-50%, -100%) scaleY(1.15); opacity: 0.9; }
+  100% { transform: translate(-50%, -100%) scaleY(0.45); opacity: 0; }
+}
+@keyframes fishWiggle {
+  0%, 100% { transform: rotate(-4deg) translateY(0); }
+  50% { transform: rotate(5deg) translateY(-5px); }
+}
+@keyframes fishJump {
+  0% { transform: translate(-50%, 6%) rotate(-16deg); }
+  38% { transform: translate(-50%, -34%) rotate(4deg); }
+  62% { transform: translate(-50%, -38%) rotate(14deg); }
+  100% { transform: translate(-50%, 6%) rotate(26deg); }
+}
+@keyframes lureSway {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(8deg); }
+}
+@keyframes cameraSway {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  30% { transform: translate(0.35%, -0.3%) rotate(0.18deg); }
+  65% { transform: translate(-0.3%, 0.25%) rotate(-0.15deg); }
+}
+@keyframes titlePan {
+  from { transform: scale(1.07) translateX(-1.6%); }
+  to { transform: scale(1.07) translateX(1.6%); }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.5) rotate(0deg); }
+  50% { opacity: 0.95; transform: scale(1.15) rotate(35deg); }
+}
+@keyframes dashFlow {
+  to { stroke-dashoffset: -64; }
+}
+@keyframes waveMove {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes popIn {
+  0% { transform: scale(0.7) translateY(24px); opacity: 0; }
+  60% { transform: scale(1.06) translateY(-4px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+@keyframes shakeX {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+@keyframes glowPulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+@keyframes tankSwim {
+  0% { left: -18%; transform: scaleX(-1); }
+  46% { left: 84%; transform: scaleX(-1); }
+  54% { left: 84%; transform: scaleX(1); }
+  96% { left: -18%; transform: scaleX(1); }
+  100% { left: -18%; transform: scaleX(-1); }
+}
+@keyframes tankBob {
+  0%, 100% { transform: translateY(0) rotate(-1.6deg); }
+  50% { transform: translateY(-9px) rotate(1.6deg); }
+}
+@keyframes tankBubble {
+  0% { transform: translateY(0) translateX(0); opacity: 0; }
+  12% { opacity: 0.85; }
+  88% { opacity: 0.7; }
+  100% { transform: translateY(-52dvh) translateX(14px); opacity: 0; }
+}
+@keyframes revealFlash {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes revealRays {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@keyframes boatRock {
+  0%, 100% { transform: rotate(-0.55deg) translateY(0.35%); }
+  50% { transform: rotate(0.55deg) translateY(-0.35%); }
+}
+@keyframes wakeFoam {
+  0% { transform: translateX(0); opacity: 0.75; }
+  100% { transform: translateX(-46px); opacity: 0.25; }
+}
+
+.anim-bob { animation: bob 2.6s ease-in-out infinite; }
+.anim-bob-fake { animation: bobFake 0.9s ease-in-out 2; }
+.anim-bob-bite { animation: bobBite 0.28s ease-in forwards; }
+.anim-bob-pre-chon { animation: bobPreChon 0.85s ease-in-out infinite; }
+.anim-bob-pre-mozo { animation: bobPreMozo 1.5s ease-in-out infinite alternate; }
+.anim-bob-pre-yoko { animation: bobPreYoko 1.15s ease-in-out forwards; }
+.anim-bob-sink-slow { animation: bobSinkSlow 0.75s ease-in forwards; }
+.anim-bob-sink-fast { animation: bobSinkFast 0.32s ease-in forwards; }
+.anim-lure-wobble { animation: lureWobble 0.55s ease-in-out infinite; }
+.anim-lure-twitch { animation: lureTwitch 0.4s ease-in-out infinite; }
+.anim-run-arrow { animation: runArrowPulse 0.55s ease-in-out infinite; }
+.anim-ripple-ring { animation: rippleExpand 2.2s ease-out infinite; }
+.anim-splash-drop { animation: splashDrop 0.62s ease-out infinite; }
+.anim-splash-crown { animation: splashCrown 0.7s ease-out infinite; transform-origin: 50% 100%; }
+.anim-fish-wiggle { animation: fishWiggle 0.55s ease-in-out infinite; }
+.anim-fish-jump { animation: fishJump 1.7s ease-in-out infinite; }
+.anim-lure-sway { animation: lureSway 2.4s ease-in-out infinite; transform-origin: 50% 0%; }
+.anim-camera-sway { animation: cameraSway 1.15s ease-in-out infinite; }
+.anim-title-pan { animation: titlePan 26s ease-in-out infinite alternate; }
+.anim-twinkle { animation: twinkle 2.6s ease-in-out infinite; }
+.anim-dash-flow { animation: dashFlow 1.6s linear infinite; }
+.anim-wave { animation: waveMove 7s linear infinite; }
+.anim-wave-slow { animation: waveMove 13s linear infinite reverse; }
+.anim-pop { animation: popIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.anim-shake { animation: shakeX 0.18s linear infinite; }
+.anim-glow { animation: glowPulse 1s ease-in-out infinite; }
+.anim-boat-rock { animation: boatRock 5.2s ease-in-out infinite; transform-origin: 50% 88%; }
+.anim-wake { animation: wakeFoam 1.6s linear infinite; }
+.anim-tank-swim { animation: tankSwim 26s ease-in-out infinite; will-change: left, transform; }
+.anim-tank-bob { animation: tankBob 3.4s ease-in-out infinite; }
+.anim-tank-bubble { animation: tankBubble 9s linear infinite; }
+.anim-reveal-flash { animation: revealFlash 0.9s ease-out both; }
+.anim-reveal-rays { animation: revealRays 14s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-bob, .anim-wave, .anim-wave-slow, .anim-ripple-ring, .anim-shake,
+  .anim-camera-sway, .anim-title-pan, .anim-fish-wiggle, .anim-lure-sway,
+  .anim-tank-bob, .anim-tank-bubble, .anim-reveal-rays, .anim-boat-rock, .anim-wake { animation: none; }
+  .anim-reveal-flash { animation-duration: 0.01s; }
+  .anim-tank-swim { animation-duration: 90s; }
+  .anim-fish-jump { animation-duration: 3.4s; }
+}
+
+
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+

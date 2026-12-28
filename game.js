@@ -1,212 +1,976 @@
+/* 日本全国釣り紀行 公開版
+   データ・画像・UIトークンはスペース版原本（gameData.ts / fishArt.tsx /
+   itemArt.tsx / theme.css / assets/*.webp）から移植。3Dは scene3d.js。
+   セーブは端末内保存（localStorage）。旧公開版セーブはID移行で引き継ぐ。 */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const yen=n=>'¥'+Math.round(n).toLocaleString();
-const SPOTS=[
-{id:'mashu',catch:'霧のカルデラ湖。澄み切った水にヒメマスが泳ぐ',name:'摩周湖',pref:'北海道',type:'lake',boat:[3000,5000],sky:['#7db8e8','#dff3ff'],water:0x1b5f7a,mtn:0x3d6b4f,fish:[['ウグイ',1,15,35,18],['ヒメマス',2,20,42,55],['ニジマス',2,25,55,48],['アメマス',3,30,65,62],['ブラウントラウト',3,30,70,70],['ワカサギ',1,6,12,30],['フナ',1,15,35,14],['コイ',2,35,80,22],['サクラマス',4,35,65,110],['摩周湖の主イトウ',5,90,160,420]]},
-{id:'tokyo',catch:'大都会の湾。船で沖へ出れば大物も',name:'東京湾',pref:'東京',type:'sea',boat:[7000,10000,17000],sky:['#8fc7ee','#e8f6ff'],water:0x145a7d,mtn:0x5a7a8a,fish:[['アジ',1,12,30,42],['サバ',1,20,40,30],['イワシ',1,10,22,24],['カサゴ',2,15,32,75],['メバル',2,14,30,85],['シーバス',3,40,90,65],['タチウオ',3,60,130,58],['マダイ',3,25,70,95],['ヒラメ',3,35,85,105],['アナゴ',2,35,80,70],['カレイ',2,20,45,55],['クロダイ',3,30,60,80],['トラフグ',4,30,65,260],['沖の大キハダマグロ',5,90,170,380]]},
-{id:'towada',catch:'山に囲まれた静かな湖',name:'十和田湖',pref:'青森・秋田',type:'lake',boat:[3000,5000],sky:['#86bde6','#e6f4ff'],water:0x1a5c74,mtn:0x40684e,fish:[['ヒメマス',2,18,40,58],['ワカサギ',1,6,12,30],['ウグイ',1,15,35,18],['ニジマス',2,25,55,48],['ブラウントラウト',3,30,70,70],['コイ',2,35,80,22],['フナ',1,15,35,14],['サクラマス',3,35,65,105],['アメマス',3,30,60,62],['レイクトラウト',4,50,95,130],['十和田湖の主ヒメマス',5,45,70,300]]},
-{id:'oirase',catch:'苔と清流、毛バリの渓',name:'奥入瀬渓流',pref:'青森',type:'stream',boat:[],sky:['#9fd0b8','#eafff2'],water:0x2a7a72,mtn:0x2f5d3a,fish:[['ヤマメ',2,15,32,85],['イワナ',2,18,40,80],['アメマス',3,25,55,70],['ニジマス',2,25,55,48],['ウグイ',1,15,35,18],['カジカ',1,8,18,45],['尺ヤマメ',4,30,42,220],['ブラウントラウト',3,30,65,72],['サクラマス',3,35,60,105],['奥入瀬の主イワナ',5,45,70,320]]},
-{id:'ashino',catch:'富士を望む湖。レイクトラウトの海',name:'芦ノ湖',pref:'神奈川',type:'lake',boat:[3500,6000],sky:['#8abfe8','#eaf6ff'],water:0x1d6280,mtn:0x466a52,fish:[['ワカサギ',1,6,12,30],['ニジマス',2,25,60,50],['ブラウントラウト',3,35,80,72],['レイクトラウト',4,50,100,135],['ブラックバス',3,30,60,35],['ブルーギル',1,10,22,10],['コイ',2,40,90,22],['フナ',1,15,38,14],['ヒメマス',2,20,42,58],['サクラマス',3,35,65,105],['芦ノ湖の主ブラウントラウト',5,85,130,380]]},
-{id:'suwa',catch:'ワカサギとナマズの湖',name:'諏訪湖',pref:'長野',type:'lake',boat:[2500,4500],sky:['#93c2e8','#edf7ff'],water:0x205f78,mtn:0x4a6d55,fish:[['ワカサギ',1,6,12,32],['フナ',1,15,38,14],['コイ',2,40,95,22],['ブラックバス',3,30,62,35],['ブルーギル',1,10,22,10],['ウグイ',1,15,35,18],['ドジョウ',1,8,18,38],['ナマズ',3,45,95,42],['ヘラブナ',2,25,45,30],['ウナギ',4,45,90,150],['諏訪湖の主ナマズ',5,110,160,300]]},
-{id:'kamikochi',catch:'穂高を背に、梓川の清流',name:'上高地・梓川',pref:'長野',type:'stream',boat:[],sky:['#a8d4ec','#f0faff'],water:0x2b7f7a,mtn:0x3a5f4a,fish:[['イワナ',2,18,42,82],['ヤマメ',2,15,34,88],['アメマス',3,25,58,70],['ニジマス',2,25,55,48],['カジカ',1,8,18,45],['ウグイ',1,15,35,18],['尺イワナ',4,30,45,230],['ブラウントラウト',3,30,65,72],['カワマス',3,25,50,78],['上高地の主イワナ',5,50,75,340]]},
-{id:'setouchi',catch:'島々と穏やかな海、マダイの本場',name:'瀬戸内海',pref:'瀬戸内',type:'sea',boat:[7000,10000,17000],sky:['#8fc9ee','#fff3d8'],water:0x17607f,mtn:0x527a68,fish:[['アジ',1,12,32,42],['メバル',2,14,32,88],['カサゴ',2,15,34,78],['マダイ',3,25,75,98],['チヌ',3,30,62,82],['アオリイカ',3,20,45,120],['タチウオ',3,60,135,58],['ヒラメ',3,35,88,108],['ブリ',4,60,110,72],['サワラ',4,60,115,95],['瀬戸内の主マダイ',5,80,110,360]]},
-{id:'shimanto',catch:'日本最後の清流、アカメが潜む',name:'四万十川',pref:'高知',type:'stream',boat:[],sky:['#9fd3c0','#effff4'],water:0x2a7d6e,mtn:0x315e3c,fish:[['アユ',2,15,30,110],['ウグイ',1,15,35,18],['オイカワ',1,8,16,28],['ヨシノボリ',1,5,12,25],['ナマズ',3,45,95,42],['ウナギ',4,45,95,155],['アカメ',4,60,130,180],['コイ',2,40,90,22],['フナ',1,15,38,14],['四万十の主アカメ',5,120,170,420]]},
-{id:'kerama',catch:'エメラルドの海、GTの楽園',name:'慶良間諸島',pref:'沖縄',type:'sea',boat:[9000,12000,26000],sky:['#6fc3ee','#e0fbff'],water:0x0f6f8f,mtn:0x3f7a62,fish:[['グルクン',1,15,30,45],['ミーバイ',3,25,60,110],['タマン',3,35,80,95],['アカジン',4,35,75,180],['イラブチャー',2,25,55,70],['カツオ',3,40,80,55],['シイラ',3,70,140,48],['GT',4,80,150,160],['マグロ',4,80,160,150],['ハマフエフキ',3,30,65,90],['慶良間の主・竜宮のGT',5,140,190,450]]},
-{id:'ooma',catch:'本州最北端、津軽海峡。黒いダイヤ、本マグロの海',name:'大間',pref:'青森',type:'sea',offshoreOnly:true,boat:[20000],sky:['#7fb6e0','#e8f4ff'],water:0x0d4f73,mtn:0x4a6a7a,fish:[['サバ',1,25,45,30],['ブリ',3,60,115,72],['ヒラマサ',4,70,140,130],['カツオ',3,45,85,55],['タラ',3,50,100,48],['アイナメ',2,25,55,75],['ソイ',2,25,55,85],['キハダマグロ',4,90,180,190],['メバチマグロ',4,90,190,210],['本マグロ',4,120,240,520],['大間の主・巨大本マグロ',5,200,280,900]]}];
-let FISH=[];SPOTS.forEach((sp,si)=>sp.fish.forEach((f,i)=>FISH.push({id:sp.id+'-'+i,spot:sp.id,name:f[0],rarity:f[1],min:f[2],max:f[3],ppc:f[4],boss:f[1]===5,boatOnly:f[1]>=4||i>=sp.fish.length-3,local:i%3!==0,hue:(si*47+i*31)%360})));
-const GEAR=(window.GEAR64||[]).map(x=>({...x,dur:100,price:x.rank===0?0:x.price}));
-let S=JSON.parse(localStorage.getItem('fishing-save')||'null')||{money:50000,owned:GEAR.filter(g=>g.rank===0).map(g=>g.id),equip:{rod:'rod0',reel:'reel0',line:'line0',lure:'lure0',flyrod:'flyrod0',fly:'fly0'},dur:{},dex:{},tank:[],tankCap:5,total:0,quality:'auto',sound:true,vibe:true,volAmb:.7,volBgm:.25,volSfx:.8,history:[]};
-S.owned=S.owned.filter(id=>GEAR.some(x=>x.id===id));Object.keys(S.equip).forEach(k=>{if(!GEAR.some(x=>x.id===S.equip[k]))S.equip[k]=k+'0'});
-const save=()=>localStorage.setItem('fishing-save',JSON.stringify(S));
-const gear=id=>GEAR.find(g=>g.id===id);
-const spotDex=id=>FISH.filter(f=>f.spot===id&&S.dex[f.id]).length;
-const unlocked=i=>i<2||spotDex(SPOTS[i-1].id)>=Math.ceil(SPOTS[i-1].fish.length*.55);
-let curSpot=null,mode='pier',casts=0,phase='idle',hooked=null,gauge=0,gaugeDir=1,fight=null,pending=null;
-function toast(m){let t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
-function toggleMenu(force){let m=$('#menu'),b=$('#backdrop');let open=force!==undefined?force:!m.classList.contains('open');m.classList.toggle('open',open);if(b)b.classList.toggle('open',open)}
-function show(id){$$('.screen').forEach(e=>e.classList.remove('active'));$('#'+id).classList.add('active');toggleMenu(false);renderHead();if(id==='spots')renderSpots();if(id==='shop')renderShop('rod');if(id==='equip')renderEquip('rod');if(id==='dex')renderDex(SPOTS[0].id);if(id==='tank')renderTank();}
-function renderHead(){$('#money').textContent=yen(S.money);let tm=$('#titleMoney');if(tm)tm.textContent=yen(S.money);let td=$('#titleDex');if(td)td.textContent=Object.keys(S.dex).length+'/120種';let ts=$('#titleSpots');if(ts)ts.textContent=SPOTS.filter((s,i)=>unlocked(i)).length+'/11'}
-function fishSVG(f,size=120){let c=`hsl(${f.hue} 45% 55%)`,c2=`hsl(${f.hue} 60% 35%)`;return `<svg viewBox="0 0 220 90" width="${size}"><path d="M15 45 Q70 5 145 18 Q195 28 205 45 Q195 62 145 72 Q70 85 15 45Z" fill="${c}"/><path d="M15 45 L0 20 Q18 28 28 45 Q18 62 0 70Z" fill="${c2}"/><path d="M85 18 Q105 2 130 16 Q105 24 85 18Z" fill="${c2}"/><circle cx="178" cy="38" r="5" fill="#102"/><path d="M60 30 Q75 45 60 60 M95 25 Q110 45 95 65 M130 25 Q145 45 130 65" stroke="${c2}" fill="none" opacity=".5"/></svg>`}
-const FISH_IMG={"ウグイ": "assets/fish/ウグイ.webp", "ヒメマス": "assets/fish/ヒメマス.webp", "ニジマス": "assets/fish/ニジマス.webp", "アメマス": "assets/fish/アメマス.webp", "ブラウントラウト": "assets/fish/ブラウントラウト.webp", "ワカサギ": "assets/fish/ワカサギ.webp", "フナ": "assets/fish/フナ.webp", "コイ": "assets/fish/コイ.webp", "サクラマス": "assets/fish/サクラマス.webp", "アジ": "assets/fish/アジ.webp", "サバ": "assets/fish/サバ.webp", "イワシ": "assets/fish/イワシ.webp", "カサゴ": "assets/fish/カサゴ.webp", "メバル": "assets/fish/メバル.webp", "シーバス": "assets/fish/シーバス.webp", "タチウオ": "assets/fish/タチウオ.webp", "マダイ": "assets/fish/マダイ.webp", "ヒラメ": "assets/fish/ヒラメ.webp", "アナゴ": "assets/fish/アナゴ.webp", "カレイ": "assets/fish/カレイ.webp", "クロダイ": "assets/fish/クロダイ.webp", "トラフグ": "assets/fish/トラフグ.webp", "ヤマメ": "assets/fish/ヤマメ.webp", "イワナ": "assets/fish/イワナ.webp", "カジカ": "assets/fish/カジカ.webp", "ブラックバス": "assets/fish/ブラックバス.webp", "ブルーギル": "assets/fish/ブルーギル.webp", "ドジョウ": "assets/fish/ドジョウ.webp", "ナマズ": "assets/fish/ナマズ.webp", "ヘラブナ": "assets/fish/ヘラブナ.webp", "ウナギ": "assets/fish/ウナギ.webp", "カワマス": "assets/fish/カワマス.webp", "レイクトラウト": "assets/fish/レイクトラウト.webp", "アオリイカ": "assets/fish/アオリイカ.webp", "チヌ": "assets/fish/チヌ.webp", "ブリ": "assets/fish/ブリ.webp", "サワラ": "assets/fish/サワラ.webp", "アユ": "assets/fish/アユ.webp", "オイカワ": "assets/fish/オイカワ.webp", "ヨシノボリ": "assets/fish/ヨシノボリ.webp", "アカメ": "assets/fish/アカメ.webp", "グルクン": "assets/fish/グルクン.webp", "ミーバイ": "assets/fish/ミーバイ.webp", "タマン": "assets/fish/タマン.webp", "アカジン": "assets/fish/アカジン.webp", "イラブチャー": "assets/fish/イラブチャー.webp", "カツオ": "assets/fish/カツオ.webp", "シイラ": "assets/fish/シイラ.webp", "GT": "assets/fish/GT.webp", "ハマフエフキ": "assets/fish/ハマフエフキ.webp", "アイナメ": "assets/fish/アイナメ.webp", "ソイ": "assets/fish/ソイ.webp", "タラ": "assets/fish/タラ.webp", "ヒラマサ": "assets/fish/ヒラマサ.webp", "キハダマグロ": "assets/fish/キハダマグロ.webp", "メバチマグロ": "assets/fish/メバチマグロ.webp", "本マグロ": "assets/fish/本マグロ.webp", "摩周湖の主イトウ": "assets/fish/摩周湖の主イトウ.webp", "十和田湖の主ヒメマス": "assets/fish/十和田湖の主ヒメマス.webp", "奥入瀬の主イワナ": "assets/fish/奥入瀬の主イワナ.webp", "芦ノ湖の主ブラウントラウト": "assets/fish/芦ノ湖の主ブラウントラウト.webp", "諏訪湖の主ナマズ": "assets/fish/諏訪湖の主ナマズ.webp", "上高地の主イワナ": "assets/fish/上高地の主イワナ.webp", "瀬戸内の主マダイ": "assets/fish/瀬戸内の主マダイ.webp", "四万十の主アカメ": "assets/fish/四万十の主アカメ.webp", "慶良間の主・竜宮のGT": "assets/fish/慶良間の主・竜宮のGT.webp", "大間の主・巨大本マグロ": "assets/fish/大間の主・巨大本マグロ.webp", "尺ヤマメ": "assets/fish/尺ヤマメ.webp", "尺イワナ": "assets/fish/尺イワナ.webp", "沖の大キハダマグロ": "assets/fish/沖の大キハダマグロ.webp", "マグロ": "assets/fish/マグロ.webp", "イトウ": "assets/fish/イトウ.webp"};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const A=p=>(window.ASSETS&&window.ASSETS[p])||p;
-function fishImg(f,size=150){let src=FISH_IMG[f.name];return src?`<img src="${A(src)}" width="${size}" alt="${f.name}" loading="lazy" style="max-width:100%">`:fishSVG(f,size)}
-function gearImg(g){return `<img src="${A(g.img||('assets/gear/'+g.id+'.webp'))}" width="120" loading="lazy" alt="" onerror="this.remove()" style="max-width:100%">`}
-function renderSpots(){$('#spotList').innerHTML=(S.money<3000?`<div class="card warn">資金が心もとない…桟橋は無料、船は半日¥1,200から。<button class="big gold" onclick="S.money+=3000;S.history.unshift('釣具屋で手伝う 日当 ¥3,000');save();renderSpots();renderHead();toast('日当¥3,000をもらった')">釣具屋で手伝う（日当¥3,000）</button></div>`:'')+SPOTS.map((sp,i)=>{let un=unlocked(i),need=i?Math.ceil(SPOTS[i-1].fish.length*.55):0;return `<div class="card ${un?'':'locked'}" onclick="${un?`prep(${i})`:''}"><div class="spotArt" style="background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.18)),url(${A('assets/bg/'+sp.id+'.webp')}) center/cover">${un?'':'<span class="lockBadge">未解放</span>'}</div><b>${i+1}. ${sp.name}</b><small>${sp.catch||''}</small><small>${sp.pref}・${sp.type==='stream'?'渓流（毛バリ）':sp.offshoreOnly?'海（遠洋船のみ）':'海・湖'}・図鑑 ${spotDex(sp.id)}/${sp.fish.length}種</small>${un?'':`<small class="warn">解放：${SPOTS[i-1].name}の図鑑 ${need}/${SPOTS[i-1].fish.length}種（5割半）</small>`}</div>`}).join('')}
-function prep(i){curSpot=SPOTS[i];show('prep');let opts=curSpot.type==='stream'?[['stream','渓流',0,20]]:curSpot.offshoreOnly?[['offshore','遠洋・沖合便',38000,20]]:[['pier','桟橋',0,20],['half','船・半日便',curSpot.boat[0],15],['full','船・1日便',curSpot.boat[1],30],...(curSpot.boat[2]?[['offshore','沖合便',curSpot.boat[2],20]]:[])];
-$('#prepBody').innerHTML=`<h2>${curSpot.name}</h2><p>${curSpot.pref}・図鑑 ${spotDex(curSpot.id)}/${curSpot.fish.length}種</p><p>装備：${curSpot.type==='stream'?gear(S.equip.flyrod).name+' / '+gear(S.equip.fly).name:gear(S.equip.rod).name+' / '+gear(S.equip.reel).name+' / '+gear(S.equip.line).name}</p>`+opts.map(o=>`<button class="big" onclick="depart('${o[0]}',${o[2]},${o[3]})">${o[1]}　${o[2]?yen(o[2]):'無料'}・${o[3]}投</button>`).join('')+`<button onclick="show('equip')">装備を変更</button>`}
-function depart(m,cost,n){if(S.money<cost)return toast('お金が足りない');S.money-=cost;mode=m;casts=n;save();show('fishing');init3D();setPhase('idle');$('#fishTitle').textContent=curSpot.name+'・'+({pier:'桟橋',half:'船 半日便',full:'船 1日便',offshore:'沖合便',stream:'渓流'})[m];updateHUD()}
+const GD=window.GAME_DATA;
+const SPOTS=GD.spots.map(s=>({...s,type:s.kind,catch:s.tagline,
+  boat:s.boatFees?[s.boatFees.half||0,s.boatFees.full||0,s.boatFees.offshore||0]:[],
+  water:parseInt((s.water[1]||'#17607f').slice(1),16),
+  mtn:parseInt((s.mountain||'#3d6b4f').slice(1),16)}));
+const FISH=[];SPOTS.forEach(sp=>sp.fish.forEach(f=>FISH.push({...f,boatOnly:f.where==='boat'})));
+const fishById=id=>FISH.find(f=>f.id===id);
+const RARITY_LABEL={1:'ふつう',2:'やや珍しい',3:'珍しい',4:'激レア',5:'幻'};
+const RANK_LABEL={1:'入門',2:'中級',3:'上級',4:'旗艦',5:'マグロ専用'};
+const KIND_LABEL={lake:'湖',sea:'海（桟橋／船）',stream:'渓流・毛バリ'};
+const GEAR=GD.items.map(x=>({...x,cat:x.kind,label:{rod:'竿',reel:'リール',line:'糸',flyrod:'フライロッド',tackle:'餌・ルアー・毛バリ'}[x.kind],
+  fullName:x.maker+' '+x.name,
+  power:x.stats.power??x.stats.drag??x.stats.lure??1,
+  lure:x.stats.lure??2}));
+const gear=id=>GEAR.find(g=>g.id===id);
+const LURE_IDS=new Set(['tackle-maguro-jig','tackle-jig','tackle-jig-gold','tackle-minnow','tackle-worm','tackle-popper']);
+const tackleKindOf=g=>!g?'bait':g.id.startsWith('tackle-kebari-')?'kebari':LURE_IDS.has(g.id)?'lure':'bait';
+const RANK_UNLOCK={1:{total:0,zukan:0,spots:0},2:{total:10,zukan:5,spots:3},3:{total:30,zukan:12,spots:6},4:{total:60,zukan:20,spots:8},5:{total:120,zukan:60,spots:11}};
+/* --- 旧公開版セーブのID移行（旧キーは消さず、対応する新IDへ複写） --- */
+const OLD_FISH_MIG={"mashu-0":"mashu-ugui","mashu-1":"mashu-himemasu","mashu-2":"mashu-nijimasu","mashu-3":"mashu-amemasu","mashu-5":"mashu-wakasagi","mashu-6":"mashu-funa","mashu-9":"mashu-itou","tokyo-0":"tokyo-aji","tokyo-1":"tokyo-saba","tokyo-2":"tokyo-iwashi","tokyo-4":"tokyo-mebaru","tokyo-5":"tokyo-seabass","tokyo-6":"tokyo-tachiuo","tokyo-7":"tokyo-madai","tokyo-9":"tokyo-anago","tokyo-10":"tokyo-karei","tokyo-11":"tokyo-kurodai","tokyo-12":"tokyo-torafugu","tokyo-13":"tokyo-kihada","towada-0":"towada-himemasu","towada-1":"towada-wakasagi","towada-2":"towada-ugui","towada-3":"towada-nijimasu","towada-5":"towada-koi","towada-7":"towada-sakuramasu","towada-8":"towada-amemasu","towada-10":"towada-nushi","oirase-0":"oirase-yamame","oirase-1":"oirase-iwana","oirase-3":"oirase-nijimasu","oirase-4":"oirase-ugui","oirase-5":"oirase-kajika","oirase-6":"oirase-shakuyamame","oirase-8":"oirase-sakuramasu","oirase-9":"oirase-nushi","ashino-0":"ashino-wakasagi","ashino-1":"ashino-nijimasu","ashino-2":"ashino-browntrout","ashino-3":"ashino-browntrout","ashino-4":"ashino-bass","ashino-5":"ashino-bluegill","ashino-6":"ashino-koi2","ashino-8":"ashino-himemasu","ashino-10":"ashino-golden","suwa-0":"suwa-wakasagi","suwa-1":"suwa-funa","suwa-2":"suwa-koi","suwa-3":"suwa-bass","suwa-4":"suwa-bluegill","suwa-6":"suwa-dojo","suwa-7":"suwa-namazu","suwa-8":"suwa-funa","suwa-9":"suwa-unagi","suwa-10":"suwa-nushi","kamikochi-0":"kami-iwana","kamikochi-1":"kami-yamame","kamikochi-3":"kami-nijimasu","kamikochi-4":"kami-kajika","kamikochi-5":"kami-ugui","kamikochi-6":"kami-iwana","kamikochi-7":"kami-browntrout","kamikochi-8":"kami-iwana","kamikochi-9":"kami-nushi","setouchi-0":"seto-aji","setouchi-1":"seto-mebaru","setouchi-2":"seto-kasago","setouchi-3":"seto-madai","setouchi-4":"seto-kurodai","setouchi-6":"seto-tachiuo","setouchi-7":"seto-hirame","setouchi-10":"seto-oumadai","shimanto-0":"shima-ayu","shimanto-1":"shima-ugui","shimanto-2":"shima-oikawa","shimanto-3":"shima-oikawa","shimanto-4":"shima-namazu","shimanto-6":"shima-amago","shimanto-7":"shima-koi","shimanto-9":"shima-ayu-nushi","kerama-0":"kerama-gurukun","kerama-1":"kerama-mibai","kerama-2":"kerama-taman","kerama-3":"kerama-akajin","kerama-4":"kerama-budai","kerama-5":"kerama-katsuo","kerama-6":"kerama-shiira","kerama-7":"kerama-gt","kerama-9":"kerama-taman","kerama-10":"kerama-ryugu","ooma-0":"ooma-saba","ooma-1":"ooma-buri","ooma-2":"ooma-buri","ooma-4":"ooma-karei","ooma-5":"ooma-ainame","ooma-6":"ooma-soi","ooma-8":"ooma-honmaguro","ooma-9":"ooma-honmaguro","ooma-10":"ooma-maguro-nushi"};
+const OLD_GEAR_MIG={};
+[['rod',['rod-starter','rod-abugaru-cb','rod-chimano-ls','rod-major-lake','rod-daiwai-rg','rod-tenryu-sr','rod-tenryu-surf','rod-chimano-xt','rod-gamakachi-gx','rod-daiwai-crimson','rod-megabassun-f5','rod-chimano-nr','rod-gamakachi-flag','rod-maguro']],
+ ['reel',['reel-starter','reel-major-20','reel-daiwai-lt25','reel-chimano-c30','reel-abugaru-teal','reel-chimano-xg30','reel-daiwai-lt30','reel-tenryu-silver','reel-chimano-sw40','reel-daiwai-lt40','reel-gamakachi-sw','reel-chimano-flag','reel-megabassun-flag','reel-daiwai-flag','reel-maguro']],
+ ['line',['line-starter','line-nylon-3','line-fluoro-2','line-nylon-5','line-fluoro-4','line-pe-15','line-fluoro-6','line-pe-3','line-fluoro-8','line-pe-5','line-maguro']],
+ ['flyrod',['fly-starter','fly-abugaru-3','fly-major-4','fly-daiwai-5','fly-tenryu-5']],
+ ['lure',['tackle-nerie','tackle-mimizu','tackle-wakasagi','tackle-jig','tackle-worm','tackle-minnow','tackle-jig','tackle-jig-gold','tackle-jig','tackle-popper','tackle-popper','tackle-minnow','tackle-jig-gold','tackle-popper','tackle-maguro-jig']],
+ ['fly',['tackle-kebari-adams','tackle-kebari-basic','tackle-kebari-nymph','tackle-kebari-streamer']]
+].forEach(([pre,ids])=>ids.forEach((id,i)=>OLD_GEAR_MIG[pre+i]=id));
+const STARTERS=['rod-starter','reel-starter','fly-starter','tackle-mimizu','tackle-kebari-basic','line-starter'];
+let S;
+try{S=JSON.parse(localStorage.getItem('fishing-save')||'null')}catch(e){S=null}
+if(!S||typeof S!=='object')S={money:50000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.7,volBgm:.25,volSfx:.8,history:[]};
+S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};
+Object.entries(OLD_FISH_MIG).forEach(([o,n])=>{if(S.dex[o]&&!S.dex[n])S.dex[n]=S.dex[o]});
+S.tank.forEach(t=>{if(OLD_FISH_MIG[t.id])t.id=OLD_FISH_MIG[t.id]});
+S.owned=[...new Set((S.owned||[]).map(id=>OLD_GEAR_MIG[id]||id).filter(id=>gear(id)))];
+STARTERS.forEach(id=>{if(!S.owned.includes(id))S.owned.push(id)});
+if(S.equip.lure&&!S.equip.tackle)S.equip.tackle=OLD_GEAR_MIG[S.equip.lure]||'tackle-mimizu';
+['rod','reel','line','tackle','flyrod'].forEach(k=>{
+  let id=OLD_GEAR_MIG[S.equip[k]]||S.equip[k];
+  if(!gear(id)||gear(id).cat!==k)id=STARTERS.find(x=>gear(x).cat===k);
+  S.equip[k]=id;if(!S.owned.includes(id))S.owned.push(id);
+});
+S.tankCap=S.tankCap||5;S.filter=S.filter||0;S.total=S.total||0;
+const save=()=>{try{localStorage.setItem('fishing-save',JSON.stringify(S))}catch(e){}};
+const spotDex=id=>FISH.filter(f=>f.spot===id&&S.dex[f.id]).length;
+const dexTotal=()=>FISH.filter(f=>S.dex[f.id]).length;
+const UNLOCK_PREV={towada:['mashu','tokyobay'],oirase:['towada'],ashino:['oirase'],suwa:['ashino'],kamikochi:['suwa'],setouchi:['kamikochi'],shimanto:['setouchi'],kerama:['shimanto'],ooma:['kerama']};
+function unlockedSpot(sp){
+  const prev=UNLOCK_PREV[sp.id];if(!prev)return true;
+  return prev.some(pid=>{const p=SPOTS.find(x=>x.id===pid);return spotDex(pid)>=Math.ceil(p.fish.length*.55)});
+}
+const unlockedCount=()=>SPOTS.filter(unlockedSpot).length;
+function unlockText(sp){
+  return (UNLOCK_PREV[sp.id]||[]).map(pid=>{
+    const p=SPOTS.find(x=>x.id===pid),need=Math.ceil(p.fish.length*.55),cur=spotDex(pid);
+    const pier=p.fish.filter(f=>f.where!=='boat').length;
+    const note=p.kind!=='stream'&&need>pier?` ※桟橋だけでは${pier}種まで。${p.kind==='lake'?'ボート':'船'}で釣れる魚も必要`:'';
+    return `${p.name}の魚 ${p.fish.length}種中${need}種釣り上げたら解放（今 ${cur}/${p.fish.length}種）${note}`;
+  }).join('、または');
+}
+function recommendedRank(sp,mode){
+  if(sp.offshoreOnly)return 5;
+  const onBoat=mode.startsWith('boat');
+  const pool=sp.kind==='stream'?sp.fish:sp.fish.filter(f=>f.where==='both'||f.where===(onBoat?'boat':'pier'));
+  const reg=pool.filter(f=>f.rarity<5);
+  const maxP=Math.max(...(reg.length?reg:pool).map(f=>f.power));
+  const base=maxP>=9?4:maxP>=8?3:maxP>=6?2:1;
+  return mode==='boat-offshore'?Math.min(4,base+1):base;
+}
+function rankUnlocked(rank){
+  const r=RANK_UNLOCK[rank]||RANK_UNLOCK[1];
+  return S.total>=r.total||dexTotal()>=r.zukan||unlockedCount()>=r.spots;
+}
+function unlockHint(rank){
+  const r=RANK_UNLOCK[rank]||RANK_UNLOCK[1],parts=[];
+  if(S.total<r.total)parts.push(`あと累計${r.total-S.total}匹`);
+  if(dexTotal()<r.zukan)parts.push(`図鑑あと${r.zukan-dexTotal()}種`);
+  if(unlockedCount()<r.spots)parts.push(`釣り場あと${r.spots-unlockedCount()}か所`);
+  return parts.join('・')+'のどれかで解放';
+}
+let weather=['晴れ','晴れ','曇り','雨','霧'][Math.floor(Math.random()*5)];
+function timeBand(){const h=new Date().getHours();return h>=4&&h<8?'朝まずめ':h>=8&&h<16?'昼':h>=16&&h<19?'夕まずめ':'夜'}
+/* --- アセット遅延読み込み（base64チャンク） --- */
+const loadedChunks=new Set(['assets-bg.js']);
+function loadChunk(name){
+  if(loadedChunks.has(name))return Promise.resolve();
+  loadedChunks.add(name);
+  return new Promise(res=>{const s=document.createElement('script');s.src=name;s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)});
+}
+const loadFish=()=>loadChunk('assets-fish.js');
+const loadTackle=()=>loadChunk('assets-tackle.js');
+const loadSpotBg=id=>id==='mashu'?Promise.resolve():loadChunk('assets-spot-'+id+'.js');
+/* --- アイコン（原本MenuIcon相当の線画SVG） --- */
+const ICONS={
+ pin:'<path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.6"/>',
+ rod:'<path d="M4 20C10 14 16 7 21 3"/><path d="M21 3v7"/><circle cx="21" cy="12.5" r="1.6"/><path d="M4 20l3-1-1 3Z"/>',
+ shop:'<path d="M4 10v10h16V10"/><path d="M3 6l1.5-3h15L21 6c0 1.7-1.3 3-3 3-1 0-1.9-.5-2.4-1.2C15.1 8.5 14.1 9 13 9s-2.1-.5-2.6-1.2C9.9 8.5 9 9 8 9 6.3 9 5 7.7 5 6Z"/><path d="M9.5 20v-5h5v5"/>',
+ book:'<path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1Z"/><path d="M5 17a1 1 0 0 1 1-1h13"/>',
+ tank:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 14c2-2.5 5-2.5 7 0-2 2.5-5 2.5-7 0Z"/><circle cx="16.5" cy="9.5" r="1"/>',
+ trophy:'<path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 5H4a3 3 0 0 0 3 4M17 5h3a3 3 0 0 1-3 4"/><path d="M12 14v3M8.5 20h7M12 17l-2 3h4Z"/>',
+ user:'<circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/>',
+ manual:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/>',
+ gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+ pen:'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19Z"/><path d="M14.5 6.5l3 3"/>',
+ fish:'<path d="M3 12c3-4.5 7-7 11-7 3.5 0 6 2.5 7 7-1 4.5-3.5 7-7 7-4 0-8-2.5-11-7Z"/><circle cx="16.5" cy="10.5" r="1.2" fill="currentColor"/><path d="M3 12l-1-4M3 12l-1 4"/>'};
+const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||''}</svg>`;
+const NAV_GROUPS=[
+ {title:'あそぶ',items:[['spots','釣り場','pin']]},
+ {title:'そなえる',items:[['equip','装備','rod'],['shop','釣具屋','shop']]},
+ {title:'ながめる',items:[['dex','図鑑','book'],['tank','水槽','tank'],['ranking','ランキング','trophy']]},
+ {title:'その他',items:[['account','アカウント','user'],['manual','マニュアル','manual'],['settings','設定','gear'],['creator','作成者','pen']]}];
+const NAV_ITEMS=NAV_GROUPS.flatMap(g=>g.items);
+let curScreen='title',curSpot=null,mode='pier',casts=0,phase='idle',hooked=null,gauge=0,gaugeDir=1,fight=null,pending=null,session=null;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
+function toggleMenu(force){
+  const m=$('#menu'),open=force!==undefined?force:!m.classList.contains('open');
+  m.classList.toggle('open',open);$('#burger').setAttribute('aria-expanded',open);
+  $('#burger').setAttribute('aria-label',open?'メニューを閉じる':'メニューを開く');
+}
+document.addEventListener('click',e=>{if(!e.target.closest('.menuWrap'))toggleMenu(false)});
+function renderNav(){
+  $('#pcNav').innerHTML=NAV_ITEMS.map(([scr,label,ic])=>
+    `<button class="${curScreen===scr?'on':'glass-panel'}" onclick="show('${scr}')">${icon(ic)}${label}</button>`).join('');
+  $('#menu').innerHTML=NAV_GROUPS.map(g=>`<h3>${g.title}</h3>`+g.items.map(([scr,label,ic])=>
+    `<button class="${curScreen===scr?'on':scr==='spots'?'hot':'glass-chip'}" onclick="show('${scr}')">${icon(ic)}${label}</button>`).join('')).join('');
+}
+function renderHead(){
+  $('#moneyChip').textContent=yen(S.money);
+  $('#headTotal').textContent=S.total;
+  $('#headDex').textContent=dexTotal();
+  renderNav();
+}
+function setBackdrop(spotId){
+  const sp=SPOTS.find(s=>s.id===spotId)||SPOTS[0];
+  $('#backdropThumb').src=A(sp.thumb);
+}
+function show(id){
+  if(curScreen==='fishing'&&phase==='caught'&&pending&&id!=='catch')sellPending(true);
+  curScreen=id;
+  $$('.screen').forEach(e=>e.classList.toggle('active',e.id===id));
+  toggleMenu(false);renderHead();
+  setBackdrop(id==='fishing'&&curSpot?curSpot.id:id==='prep'&&curSpot?curSpot.id:'mashu');
+  window.scrollTo(0,0);
+  if(id==='title')renderTitle();
+  if(id==='spots')renderSpots();
+  if(id==='shop')loadTackle().then(()=>{if(curScreen==='shop')renderShop(shopCat)});
+  if(id==='equip')loadTackle().then(()=>{if(curScreen==='equip')renderEquip(equipCat)});
+  if(id==='dex')loadFish().then(()=>{if(curScreen==='dex')renderDex(dexSpot)});
+  if(id==='tank')loadFish().then(()=>{if(curScreen==='tank')renderTank()});
+  if(id==='ranking')renderRanking(rankTab);
+  if(id==='account')renderAccount();
+  if(id==='manual')renderManual();
+  if(id==='settings')renderSettings();
+  if(id==='creator')renderCreator();
+}
+/* ================= タイトル ================= */
+function renderTitle(){
+  const menu=[['装備','rod','equip'],['釣具屋','shop','shop'],['図鑑','book','dex'],['水槽','tank','tank'],
+    ['ランキング','trophy','ranking'],['アカウント','user','account'],['マニュアル','manual','manual'],['作成者','pen','creator']];
+  $('#title').innerHTML=`
+  <div class="hero">
+    <img class="bg anim-title-pan" src="${A('assets/spot-mashu.webp')}" alt="">
+    <div class="shade"></div>
+    <div class="heroText">
+      <p class="kicker">北から南へ、竿一本</p>
+      <h1 class="logo-text font-mincho">日本全国<br>釣り紀行</h1>
+      <p class="lead">摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚を売って稼ぎ、道具を揃え、船に乗って大物を狙う。</p>
+      <p class="meta">${timeBand()}・${weather}の摩周湖 ・ 端末内保存</p>
+    </div>
+    <div class="heroStats">
+      <div class="stat glass-panel"><span class="yenBadge">¥</span><span class="num gold">${yen(S.money)}</span><span class="lbl">所持金</span></div>
+      <div class="stat glass-panel"><span class="num">${dexTotal()}/120</span><span class="lbl">図鑑</span></div>
+      <div class="stat glass-panel"><span class="num">${unlockedCount()}/11</span><span class="lbl">釣り場</span></div>
+    </div>
+  </div>
+  <button class="btn btnRed startBtn" onclick="show('spots')">${icon('fish')}釣りに行く（釣り場を選ぶ）</button>
+  <div class="titleMenu">${menu.map(([label,ic,scr])=>
+    `<button class="glass-panel" onclick="show('${scr}')" aria-label="${label==='水槽'?`水槽（${S.tank.length}/${S.tankCap}匹）`:label}">${icon(ic)}<span>${label}</span></button>`).join('')}</div>
+  <div class="noticeGold glass-panel">
+    <p style="margin:0;flex:1;min-width:0"><b>端末内保存で遊んでいる。</b><span class="dim">登録すれば別端末でも続きを遊べて、ランキングにも載る。</span></p>
+    <button class="btn glass-chip" onclick="show('account')">アカウント画面で登録する</button>
+  </div>
+  <p class="centerNote">入場は無料。船代と装備代は、魚の売値で稼いでまかなっていく。<br>
+  釣った魚はその場で売るか、水槽で育てて大きくしてから売るか選べる。<br>
+  渓流では毛バリのドリフトとライズ合わせ、海では船に乗るほど大物率が上がる。<br>
+  朝まずめ・夕まずめと天候でも釣れ方が変わる。</p>`;
+}
+/* ================= 釣り場選択 ================= */
+function renderSpots(){
+  $('#spots').innerHTML=`
+  <h2 class="screenTitle screen-title font-mincho">釣り場を選ぶ</h2>
+  <p class="sub">全11か所。前の釣り場の魚を5割半ほど図鑑に登録すると次が開く。</p>
+  ${S.money<3000&&!session?`<div class="glass-panel panel" style="margin-top:.75rem;border:2px solid var(--gold);border-radius:1rem">
+    <p class="font-mincho" style="margin:0;font-size:1.125rem;font-weight:900">資金が心もとない…</p>
+    <p class="sub">桟橋は無料で釣れるけど、ボート・船は半日 ${yen(1200)} から。釣具屋で手伝えば日当がもらえる。</p>
+    <button class="btn glass-chip btnBlock" style="margin-top:.75rem" onclick="workHelp()">釣具屋で手伝う（日当 ¥3,000）</button></div>`:''}
+  ${session?`<div class="glass-panel panel" style="margin-top:.75rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;border-radius:1rem">
+    <p style="margin:0;font-weight:700">釣行中：${session.spot.name}（${session.label}・残り${casts}投）</p>
+    <button class="btn" style="margin-left:auto;background:var(--accent);color:#fff" onclick="resumeSession()">釣りに戻る</button></div>`:''}
+  <div class="timeline"><ol>
+  ${SPOTS.map((sp,i)=>{
+    const un=unlockedSpot(sp),caught=spotDex(sp.id);
+    const names=sp.fish.filter(f=>S.dex[f.id]).map(f=>f.name);
+    const feeLine=sp.offshoreOnly?`遠洋の沖合便のみ ${yen(sp.boatFees.offshore)}（桟橋・近海便なし）`
+      :sp.kind==='stream'?'入場無料':`桟橋無料 ／ ${sp.kind==='lake'?'ボート':'船'} 半日${yen(sp.boatFees.half)}・1日${yen(sp.boatFees.full)}${sp.boatFees.offshore?`・沖${yen(sp.boatFees.offshore)}`:''}`;
+    const reco=sp.offshoreOnly?`${RANK_LABEL[5]}ランク（大間の主は別格）`
+      :sp.kind==='stream'?`${RANK_LABEL[recommendedRank(sp,'free')]}ランク以上`
+      :`桟橋 ${RANK_LABEL[recommendedRank(sp,'shore')]}ランク〜 ／ 船 ${RANK_LABEL[recommendedRank(sp,'boat-full')]}ランク〜${sp.boatFees.offshore?` ／ 沖便 ${RANK_LABEL[recommendedRank(sp,'boat-offshore')]}ランク〜`:''}`;
+    return `<li class="${i%2===0?'left':'right'}">
+      <span class="spotNum ${un?'un':''}" aria-hidden="true">${i+1}</span>
+      <article class="spotCard glass-panel">
+        <div class="spotThumb"><img src="${A(sp.thumb)}" alt="" loading="lazy">${un?'':'<div class="lockShade"></div>'}</div>
+        <div class="spotBody">
+          <p class="prefLine">${sp.pref} ・ ${sp.offshoreOnly?'海（遠洋船のみ）':KIND_LABEL[sp.kind]}</p>
+          <h3 class="font-mincho">${sp.name}</h3>
+          <p class="dim">${sp.tagline}</p>
+          <p>図鑑登録 <b>${caught}/${sp.fish.length}種</b></p>
+          <p class="dim">${caught===0?'まだ1種も登録されていない。何が釣れるかはお楽しみ。':
+            [...names,...(caught<sp.fish.length?[`ほか${sp.fish.length-caught}種は未登録`]:[])].join('・')}</p>
+          <p class="dim">${feeLine}</p>
+          <p class="reco">推奨装備：${reco}</p>
+          ${un?`<button class="btn btnBlock" style="margin-top:.75rem;background:var(--accent);color:#fff;font-size:1.125rem" onclick="prep(${i})" aria-label="${sp.pref}・${sp.name}への釣行を準備する">ここへ行く</button>`
+              :`<p class="lockNote glass-chip">${unlockText(sp)}</p>`}
+        </div>
+      </article></li>`;
+  }).join('')}
+  </ol></div>`;
+}
+function workHelp(){
+  S.money+=3000;S.history.unshift({label:'釣具屋で手伝う',amount:3000,at:Date.now()});save();
+  renderSpots();renderHead();toast('日当¥3,000をもらった');
+}
+function resumeSession(){show('fishing');updateHUD()}
+/* ================= 準備 ================= */
+function equippedFor(sp){
+  return sp.kind==='stream'
+    ?[gear(S.equip.flyrod),gear(S.equip.tackle),gear(S.equip.line)]
+    :[gear(S.equip.rod),gear(S.equip.reel),gear(S.equip.tackle),gear(S.equip.line)];
+}
+function tackleMismatch(sp){
+  const t=gear(S.equip.tackle),k=tackleKindOf(t);
+  if(sp.kind==='stream'&&k!=='kebari')return `渓流は毛バリ専用区間。今の「${t.name}」は使えないので、毛バリに付け替えてから出発しよう。`;
+  if(sp.kind!=='stream'&&k==='kebari')return `「${t.name}」は渓流専用の毛バリ。湖・海では使えないので、餌・ルアーに付け替えてから出発しよう。`;
+  return null;
+}
+function itemArtHTML(g,cls){
+  const bg=g.rank>=4?'radial-gradient(ellipse 90% 110% at 50% 30%,rgba(232,180,74,.34),rgba(10,34,58,.92) 72%)'
+    :g.rank===3?'radial-gradient(ellipse 90% 110% at 50% 30%,rgba(87,164,200,.36),rgba(10,34,58,.92) 72%)'
+    :'radial-gradient(ellipse 90% 110% at 50% 30%,rgba(64,120,160,.30),rgba(10,34,58,.92) 72%)';
+  return `<div class="${cls||'itemArt'}" style="background:${bg}"><img src="${A(g.img)}" alt="${esc(g.fullName)}のイラスト" loading="lazy"></div>`;
+}
+function prep(i){
+  curSpot=SPOTS[i];
+  Promise.all([loadTackle(),loadSpotBg(curSpot.id),loadFish()]).then(()=>{if(curScreen==='prep')renderPrep()});
+  show('prep');renderPrep();
+}
+function renderPrep(){
+  const sp=curSpot,eq=equippedFor(sp),mis=tackleMismatch(sp);
+  const opts=sp.kind==='stream'
+    ?[{mode:'stream',label:'渓流',fee:0,casts:20,desc:'毛バリのドリフトとライズ合わせ。入場無料。',reco:recommendedRank(sp,'free')}]
+    :sp.offshoreOnly
+    ?[{mode:'offshore',label:'船・沖／大物便',fee:sp.boatFees.offshore,casts:20,desc:'遠洋の沖合便のみ。桟橋・近海便はない。黒いダイヤが待つ。',reco:5}]
+    :[{mode:'pier',label:'桟橋',fee:0,casts:20,desc:'入場無料。桟橋から狙える魚が中心。',reco:recommendedRank(sp,'shore')},
+      {mode:'half',label:sp.kind==='lake'?'ボート・半日便':'船・半日便',fee:sp.boatFees.half,casts:15,desc:'沖へ出て、船でしか出会えない魚も狙える。',reco:recommendedRank(sp,'boat-full')},
+      {mode:'full',label:sp.kind==='lake'?'ボート・1日便':'船・1日便',fee:sp.boatFees.full,casts:30,desc:'たっぷり30投。大物率も上がる本命便。',reco:recommendedRank(sp,'boat-full')},
+      ...(sp.boatFees.offshore?[{mode:'offshore',label:'船・沖／大物便',fee:sp.boatFees.offshore,casts:20,desc:'沖の大物を狙う特別便。大物率がさらに上がる。',reco:recommendedRank(sp,'boat-offshore')}]:[])];
+  const rodItem=sp.kind==='stream'?gear(S.equip.flyrod):gear(S.equip.rod);
+  $('#prep').innerHTML=`
+  <button class="btn glass-panel" style="padding:.5rem 1rem;font-size:.875rem" onclick="show('spots')">← 釣り場一覧へ</button>
+  <h2 class="screenTitle font-mincho" style="margin-top:.75rem">${sp.name}への準備</h2>
+  <p class="sub">${sp.tagline}</p>
+  <div class="prepHero"><img src="${A(sp.bg)}" alt="">
+    <div class="tag glass-panel"><span class="font-mincho" style="font-size:1.25rem;font-weight:900">${sp.name}</span>
+    <span class="dim" style="margin-left:.5rem;font-size:.75rem;font-weight:700">${sp.pref}・図鑑 ${spotDex(sp.id)}/${sp.fish.length}種・${timeBand()}・${weather}</span></div>
+  </div>
+  <div class="glass-panel panel" style="margin-top:.75rem;font-size:.875rem">
+    <p style="margin:0">装備：${eq.map(g=>`<b>${esc(g.fullName)}</b>`).join(' ／ ')}</p>
+    <div class="equipGrid">${eq.map(g=>`<figure class="equipFig">${itemArtHTML(g,'art')}<figcaption>${esc(g.name)}</figcaption></figure>`).join('')}</div>
+    <div style="margin-top:.5rem;display:flex;flex-wrap:wrap;align-items:center;gap:.75rem">
+      <button class="btn" style="background:var(--accent);color:#fff;padding:.5rem 1rem" onclick="show('equip')">装備を変更</button>
+      <button onclick="show('shop')" style="font-weight:700;color:var(--gold);text-decoration:underline">釣具屋で買う</button>
+      <span class="dim">所持金 <b class="gold">${yen(S.money)}</b></span>
+    </div>
+    ${mis?`<div class="warnBox"><b>⚠ ${esc(mis)}</b><br>
+      <button class="btn btnGold" style="margin-top:.5rem;padding:.5rem 1rem" onclick="autoSwapTackle()">使える仕掛けに付け替える</button></div>`:''}
+    ${rodItem.rank<recommendedRank(sp,sp.kind==='stream'?'free':'boat-full')?`<p style="margin:.5rem 0 0;font-weight:700;color:#e8b44a">今の竿は${RANK_LABEL[rodItem.rank]}ランク。推奨は${RANK_LABEL[recommendedRank(sp,sp.kind==='stream'?'free':'boat-full')]}ランク以上。大物相手では長く厳しい戦いになる。</p>`:''}
+  </div>
+  ${opts.map(o=>`<article class="modeCard glass-panel">
+    <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem">
+      <h3 class="font-mincho">${o.label}</h3>
+      <span class="badge glass-chip">${o.casts}投</span>
+      <span class="badge glass-chip">推奨 ${RANK_LABEL[o.reco]}ランク〜</span>
+    </div>
+    <p class="sub">${o.desc}</p>
+    <dl>
+      <div><dt>${o.fee?'乗船料':'入場料'}</dt><dd>${o.fee?yen(o.fee):'¥0'}</dd></div>
+      <div class="total"><dt style="color:var(--text);font-weight:700">合計</dt><dd class="gold">${yen(o.fee)}</dd></div>
+      <div style="font-size:.75rem"><dt>支払い後の残高</dt><dd class="dim">${yen(S.money-o.fee)}</dd></div>
+    </dl>
+    <button class="btn btnBlock" style="margin-top:.75rem;background:var(--accent);color:#fff;font-size:1.125rem;padding:.875rem"
+      ${S.money<o.fee||mis?'disabled':''} onclick="depart('${o.mode}',${o.fee},${o.casts},'${o.label}')">
+      ${mis?'仕掛けを付け替えてから出発':S.money<o.fee?'お金が足りない':'この便で出発する'}</button>
+    ${o.fee?'<p class="sub" style="text-align:center;font-size:.75rem">出発すると乗船料が引かれる。釣行中は他の画面へ行っても残り投数は保持される。</p>':''}
+  </article>`).join('')}`;
+}
+function autoSwapTackle(){
+  const want=curSpot.kind==='stream'?'kebari':'bait';
+  const cand=GEAR.filter(g=>g.cat==='tackle'&&S.owned.includes(g.id)&&(want==='kebari'?tackleKindOf(g)==='kebari':tackleKindOf(g)!=='kebari'))
+    .sort((a,b)=>b.lure-a.lure)[0];
+  if(cand){S.equip.tackle=cand.id;save();renderPrep();toast(cand.fullName+'に付け替えた')}
+}
+function depart(m,cost,n,label){
+  if(S.money<cost)return toast('お金が足りない');
+  weather=['晴れ','晴れ','曇り','雨','霧'][Math.floor(Math.random()*5)];
+  S.money-=cost;mode=m;casts=n;session={spot:curSpot,label};
+  if(cost)S.history.unshift({label:curSpot.name+' '+label,amount:-cost,at:Date.now()});
+  save();show('fishing');init3D();setPhase('idle');
+  $('#fishTitle').textContent=curSpot.name+'・'+timeBand()+'・'+weather;
+  $('#msg').textContent='キャストしよう';updateHUD();
+  toast(cost?'乗船料'+yen(cost)+'を支払った':'入場無料で釣行開始');
+}
 function updateHUD(){$('#casts').textContent='残り'+casts+'投';renderHead()}
-function setPhase(p){phase=p;let b=$('#actionBtn');b.textContent={idle:'キャスト開始',gauge:'ここで投げる！',wait:curSpot&&curSpot.type==='stream'?'流れている…':mode==='pier'?'ウキを見ている…':'巻く（長押し）',bite:'アワセ！！',fight:'押して巻く＋左右ドラッグ',circle:'タイミングでタップ！'}[p]||p;$('#gaugeWrap').style.display=p==='gauge'?'block':'none';$('#fightHud').style.display=p==='fight'?'block':'none';$('#circle').style.display=p==='circle'?'block':'none'}
+function setPhase(p){
+  phase=p;const b=$('#actionBtn');
+  const isLure=tackleKindOf(gear(S.equip.tackle))==='lure';
+  b.textContent={idle:'キャスト開始',gauge:'ここで投げる！',
+    wait:curSpot&&curSpot.kind==='stream'?'流れている…':isLure?'巻く（長押し）':'ウキを見ている…',
+    bite:'アワセ！！',fight:'押して巻く＋左右ドラッグ',circle:'タイミングでタップ！',caught:'釣り上げた！'}[p]||p;
+  $('#gaugeWrap').style.display=p==='gauge'?'block':'none';
+  $('#fightHud').style.display=p==='fight'?'block':'none';
+  $('#circle').style.display=p==='circle'?'block':'none';
+}
 let gaugeTimer=null;
-function action(){if(phase==='idle'){if(casts<=0)return toast('釣行終了');casts--;updateHUD();gauge=0;gaugeDir=1;setPhase('gauge');gaugeTimer=setInterval(()=>{gauge+=gaugeDir*2.2;if(gauge>100||gauge<0)gaugeDir*=-1;$('#gaugeFill').style.width=gauge+'%'},30)}
-else if(phase==='gauge'){clearInterval(gaugeTimer);castDone()}
-else if(phase==='bite'){startFight()}
-else if(phase==='circle'){circleTap()}}
-function castDone(){let crit=gauge>88;toast(crit?'クリティカル！遠くへ飛んだ':'キャスト！');setPhase('wait');let delay=1800+Math.random()*3500;setTimeout(()=>{if(phase!=='wait')return;hooked=pickFish(crit);setPhase('bite');$('#msg').textContent='アタリ！';if(S.vibe&&navigator.vibrate)navigator.vibrate(120);setTimeout(()=>{if(phase==='bite'){toast('逃げられた…');setPhase('idle')}},1400)},delay)}
-function pickFish(crit){let pool=FISH.filter(f=>f.spot===curSpot.id&&((mode==='pier'&&!f.boatOnly)||mode!=='pier'));let w=pool.map(f=>{let x=[0,40,26,12,4,1.2][f.rarity];if(mode==='full')x*=f.rarity>=3?1.19:1;if(mode==='offshore')x*=f.rarity>=3?1.63:1;if(crit&&f.rarity>=3)x*=1.8;if(f.local)x*=1.7;return x});let r=Math.random()*w.reduce((a,b)=>a+b,0);for(let i=0;i<pool.length;i++){r-=w[i];if(r<=0)return pool[i]}return pool[0]}
-function startFight(){let size=hooked.min+Math.random()*(hooked.max-hooked.min);let pow=(gear(S.equip.rod).power+gear(S.equip.reel).power+gear(S.equip.line).power)/3;if(curSpot.type==='stream')pow=(gear(S.equip.flyrod).power+gear(S.equip.fly).power+gear(S.equip.line).power)/3;
-fight={size,prog:15,tension:45,stam:100,dir:Math.random()<.5?-1:1,drag:3,auto:true,holding:false,t:0,power:hooked.rarity*(hooked.boss?2.2:1)*(size/hooked.max),gearPow:pow};
-setPhase('fight');$('#msg').textContent=hooked.boss?'主が現れた！':'かかった！魚影は'+(size>hooked.max*.8?'大きい':'小さめ');if(hooked.boss)document.body.classList.add('bossFlash');setTimeout(()=>document.body.classList.remove('bossFlash'),900)}
-let dragX=0,lastX=null;
-document.addEventListener('pointerdown',e=>{if(phase==='fight'&&e.target.id==='actionBtn'){fight.holding=true;lastX=e.clientX}});
-document.addEventListener('pointermove',e=>{if(fight&&fight.holding&&lastX!==null){dragX=Math.max(-1,Math.min(1,(e.clientX-lastX)/60));}});
-document.addEventListener('pointerup',()=>{if(fight)fight.holding=false;lastX=null});
-setInterval(()=>{if(phase!=='fight'||!fight)return;fight.t+=.1;if(Math.random()<.04)fight.dir*=-1;
-let limit=82+gear(S.equip.line).power*10;let correct=dragX*fight.dir>0.2;
-if(fight.holding){fight.prog+= (correct?1.5:.7)*fight.gearPow;fight.tension+=fight.power*1.5-(correct?1.2:0)-(fight.auto?0.8:0);fight.stam-=1.1}
-else{fight.prog-=.35;fight.tension-=2.2}
-if(fight.tension>limit*.88&&fight.auto)fight.tension-=1.5; // assist
-fight.tension=Math.max(0,Math.min(130,fight.tension));fight.prog=Math.max(0,Math.min(100,fight.prog));
-$('#tension').style.width=Math.min(100,fight.tension)+'%';$('#tensionTxt').textContent='テンション '+Math.round(fight.tension)+'% / 糸の限界 '+Math.round(limit)+'%';
-$('#prog').style.width=fight.prog+'%';$('#stam').style.width=Math.max(0,fight.stam)+'%';
-$('#dirTxt').textContent=fight.dir<0?'◀ 左へ走る！反対へドラッグ':'右へ走る！反対へドラッグ ▶';
-if(fight.tension>=limit){toast('糸が切れた…');wear();setPhase('idle')}
-else if(fight.prog>=100){setPhase('circle');startCircle()}
-else if(fight.stam<=0){fight.prog=Math.min(100,fight.prog+2)}},100);
-function wear(){[S.equip.rod,S.equip.reel,S.equip.line].forEach(id=>S.dur[id]=Math.max(0,(S.dur[id]??100)-3));save()}
-let needle=0,circleTimer=null;
-function startCircle(){needle=0;circleTimer=setInterval(()=>{needle=(needle+4+hooked.rarity)%360;$('#needle').style.transform=`rotate(${needle}deg)`},30)}
-function circleTap(){clearInterval(circleTimer);let zone=hooked.boss?28:55-hooked.rarity*6;let d=Math.min(Math.abs(needle-270),360-Math.abs(needle-270));if(d>zone){toast('取り込み失敗！もう少し巻いて');fight.prog=72;setPhase('fight');return}
-let bonus=d<10?1.2:1.05;land(bonus)}
-function land(bonus){wear();let price=Math.round(hooked.ppc*fight.size*bonus);pending={fish:hooked,size:fight.size,price};S.dex[hooked.id]=Math.max(S.dex[hooked.id]||0,fight.size);S.total++;save();
-$('#catchBody').innerHTML=`<div class="${hooked.boss?'bossFrame':''}">${fishImg(hooked,320)}</div><div>${'★'.repeat(hooked.rarity)}${hooked.boss?' 主クラス':''}</div><h2>${hooked.name}</h2><p>${fight.size.toFixed(1)}cm・売値 ${yen(price)}${bonus>1?'（取り込みボーナス）':''}</p><button class="big gold" onclick="sellPending()">売る（${yen(price)}）</button><button class="big" onclick="tankPending()">水槽に入れる（${S.tank.length}/${S.tankCap}匹）</button><p><small>水槽で育てると売値は釣った時の+5%まで上がる。図鑑にはどちらでも記録される。</small></p>`;show('catch')}
-function sellPending(){S.money+=pending.price;S.history.unshift(pending.fish.name+' '+yen(pending.price));save();pending=null;show('fishing');setPhase('idle')}
-function tankPending(){if(S.tank.length>=S.tankCap)return toast('水槽がいっぱい');S.tank.push({id:pending.fish.id,size:pending.size,base:pending.price,at:Date.now()});save();pending=null;show('fishing');setPhase('idle')}
-function tabs(el,cat,fn){el.innerHTML=[['rod','竿'],['reel','リール'],['line','糸'],['lure','餌・ルアー'],['flyrod','フライ竿'],['fly','毛バリ']].map(t=>`<button class="${t[0]===cat?'on':''}" onclick="${fn}('${t[0]}')">${t[1]}</button>`).join('')}
-function renderShop(cat){tabs($('#shopTabs'),cat,'renderShop');$('#shopList').innerHTML=GEAR.filter(g=>g.cat===cat).sort((a,b)=>a.price-b.price).map(g=>{let owned=S.owned.includes(g.id);return `<div class="card gearCard"><div class="gimg">${gearImg(g)}</div><b>${g.name}</b><small>性能 ${g.power.toFixed(1)}・耐久 ${S.dur[g.id]??100}%</small><div>${owned?'所有済み':yen(g.price)}</div>${owned?`<button onclick="repair('${g.id}')">修理 ${yen((100-(S.dur[g.id]??100))*20)}</button>`:`<button onclick="buy('${g.id}')">買う</button>`}</div>`}).join('')}
-function buy(id){let g=gear(id);if(S.money<g.price)return toast('お金が足りない');S.money-=g.price;S.owned.push(id);save();renderShop(g.cat);renderHead()}
-function repair(id){let c=(100-(S.dur[id]??100))*20;if(S.money<c)return toast('お金が足りない');S.money-=c;S.dur[id]=100;save();renderShop(gear(id).cat)}
-function renderEquip(cat){tabs($('#equipTabs'),cat,'renderEquip');let eq=gear(S.equip[cat]);$('#equipHead').innerHTML=`装備中：${eq.name}（性能 ${eq.power.toFixed(1)}・耐久 ${S.dur[eq.id]??100}%）`;
-$('#equipList').innerHTML=GEAR.filter(g=>g.cat===cat&&S.owned.includes(g.id)).map(g=>`<div class="card gearCard"><div class="gimg">${gearImg(g)}</div><b>${g.name}</b><small>性能 ${g.power.toFixed(1)}・耐久 ${S.dur[g.id]??100}%</small><button onclick="S.equip.${cat}='${g.id}';save();renderEquip('${cat}')">${S.equip[cat]===g.id?'装備中':'装備する'}</button></div>`).join('')||'<p>所有なし</p>'}
-function renderDex(spotId){$('#dexTabs').innerHTML=SPOTS.map(sp=>`<button class="${sp.id===spotId?'on':''}" onclick="renderDex('${sp.id}')">${sp.name} ${spotDex(sp.id)}/${sp.fish.length}</button>`).join('');
-$('#dexList').innerHTML=FISH.filter(f=>f.spot===spotId).sort((a,b)=>a.rarity-b.rarity).map(f=>{let got=S.dex[f.id];return `<div class="card dexCard ${f.boss?'bossFrame':''}" onclick="dexDetail('${f.id}')"><div class="fimg ${got?'':'silhouette'}">${fishImg(f,170)}</div><b>${got?f.name:'？？？'}</b><small>${'★'.repeat(f.rarity)}${f.boss?' 主クラス':''}${got?'・最大 '+got.toFixed(1)+'cm':''}</small></div>`}).join('')}
-function dexDetail(id){let f=FISH.find(x=>x.id===id),sp=SPOTS.find(s=>s.id===f.spot);if(!S.dex[id])return toast('未登録。'+sp.name+'で釣れる');let k=(window.FISH_KNOWLEDGE||{})[f.name]||{};$('#dexBody').innerHTML=`<div class="${f.boss?'bossFrame':''}">${fishImg(f,320)}</div><h2>${f.name}</h2><p>${sp.name}（${sp.pref}）で釣れる。${f.boatOnly?'船で狙う魚。':'桟橋からも狙える。'}大きさ ${f.min}〜${f.max}cm。最大記録 ${S.dex[id].toFixed(1)}cm。</p><p><b>分類</b>：${f.boss?'主クラス（幻）':'レア度'+'★'.repeat(f.rarity)}</p><p><b>どこで釣れるか</b>：${k.where||sp.name}</p><p><b>時期</b>：${k.season||'通年'}</p><p><b>釣りのコツ</b>：${k.tip||''}</p><p><b>生態</b>：${k.eco||''}</p><p><b>味・食べ方</b>：${k.taste||''}</p><p><b>豆知識</b>：${k.trivia||''}</p>`;show('dexDetail')}
-function renderTank(){$('#tankList').innerHTML=S.tank.map((t,i)=>{let f=FISH.find(x=>x.id===t.id);let grown=t.size*(1+Math.min(.05,(Date.now()-t.at)/86400000*.005));let price=Math.min(Math.round(t.base*1.05),Math.round(t.base*grown/t.size));return `<div class="card">${fishImg(f,170)}<b>${f.name}</b><small>${grown.toFixed(1)}cm・売値 ${yen(price)}（上限+5%）</small><button onclick="feed(${i})">餌やり ¥100（+0.5%）</button><button onclick="sellTank(${i},${price})">売る</button></div>`}).join('')+`<div class="card"><b>水槽の大きさ</b><small>現在 ${S.tankCap}匹まで（小型5→大型12→巨大30）</small><button onclick="tankUpgrade()">${S.tankCap>=30?'最大の水槽':'水槽を大きくする'}</button><small>ろ過装置で成長が速くなる。魚は死なない。餌やり1回+0.5%、放置でも育つ。</small></div>`}
-function tankUpgrade(){let next=S.tankCap<12?{cap:12,cost:30000,name:'大型水槽'}:S.tankCap<30?{cap:30,cost:80000,name:'巨大水槽'}:null;if(!next)return toast('最大の水槽');if(S.money<next.cost)return toast('お金が足りない');S.money-=next.cost;S.tankCap=next.cap;save();renderTank();renderHead();toast(next.name+'にした')}
-function feed(i){if(S.money<100)return toast('お金が足りない');S.money-=100;S.tank[i].size*=1.005;save();renderTank();renderHead()}
-function sellTank(i,p){S.money+=p;S.tank.splice(i,1);save();renderTank();renderHead()}
-// 3D
-let renderer,scene,camera,rodMesh,animId,glOK=false,glTried=false;
-function glLoading(on){let el=$('#glLoading');if(el)el.style.display=on?'flex':'none'}
-function glFallback(){glOK=false;glLoading(false);let fb=$('#glFallback'),c=$('#gl');
- if(fb&&curSpot){fb.style.backgroundImage=`linear-gradient(rgba(5,20,38,.05),rgba(5,20,38,.35)),url(${A('assets/bg/'+curSpot.id+'.webp')})`;fb.style.display='block'}
- if(c)c.style.visibility='hidden';
- let m=$('#msg');if(m&&phase==='idle')m.textContent='3D表示が使えないため、写真背景で表示中'}
-function sizeGL(){let c=$('#gl');if(!c||!renderer||!camera)return false;
- let w=c.clientWidth||c.parentElement.clientWidth||innerWidth;
- let h=c.clientHeight||c.parentElement.clientHeight||Math.max(320,innerHeight-58);
- if(w<10||h<10)return false;
- renderer.setSize(w,h,false);
- let q=S.quality;renderer.setPixelRatio(q==='low'?1:q==='mid'?Math.min(1.5,devicePixelRatio||1):Math.min(2,devicePixelRatio||1));
- camera.aspect=w/h;camera.updateProjectionMatrix();return true}
-function startLoop(){if(animId)return;let t=0,frames=0;
- (function loop(){animId=requestAnimationFrame(loop);t+=.016;
-  try{if(window.updateScene3D)updateScene3D(t,phase,dragX);
-   camera.position.y=2+Math.sin(t*1.3)*.05;renderer.render(scene,camera);
-   if(++frames===3){glOK=true;glLoading(false);let fb=$('#glFallback');if(fb)fb.style.display='none';$('#gl').style.visibility='visible'}
-  }catch(e){cancelAnimationFrame(animId);animId=null;glFallback()}})()}
-function init3D(){let c=$('#gl');glLoading(true);
- let fb=$('#glFallback');if(fb)fb.style.display='none';c.style.visibility='visible';
- if(!window.THREE){
-   if(!glTried){glTried=true;let s=document.createElement('script');
-     s.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
-     s.onload=()=>init3D();s.onerror=()=>glFallback();document.head.appendChild(s);
-     setTimeout(()=>{if(!window.THREE&&!glOK)glFallback()},6000);return}
-   glFallback();return}
- try{
-  if(!renderer){
-   renderer=new THREE.WebGLRenderer({canvas:c,antialias:true});
-   scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(60,1,.1,500);
-   c.addEventListener('webglcontextlost',e=>{e.preventDefault();glFallback()});
-   window.addEventListener('resize',()=>sizeGL());
-   if(window.ResizeObserver)new ResizeObserver(()=>sizeGL()).observe(c.parentElement);
+function action(){
+  if(phase==='idle'){
+    if(casts<=0){toast('釣行終了。釣り場へ戻ろう');session=null;show('spots');return}
+    casts--;updateHUD();gauge=0;gaugeDir=1;setPhase('gauge');
+    gaugeTimer=setInterval(()=>{gauge+=gaugeDir*2.2;if(gauge>100||gauge<0)gaugeDir*=-1;$('#gaugeFill').style.width=gauge+'%'},30);
   }
-  buildScene();
-  requestAnimationFrame(()=>{requestAnimationFrame(()=>{
-    if(!sizeGL()){setTimeout(()=>{if(!sizeGL())glFallback();else startLoop()},300);return}
-    startLoop();
-    setTimeout(()=>{if(!glOK)glFallback()},5000);
-  })});
- }catch(e){glFallback()}}
-function buildScene(){camera.position.set(0,2,8);camera.lookAt(0,1,-30);
- scene.background=new THREE.Color(curSpot.sky[0]);
- if(window.buildScene3D){let h=buildScene3D(scene,curSpot,mode,THREE,{gearRank:gear(S.equip[curSpot.type==='stream'?'flyrod':'rod']).rank,timeBand:typeof timeBand==='function'?timeBand():'昼',weather:weather,quality:S.quality});rodMesh=h.rod;renderer.shadowMap.enabled=h.rendererHints.shadowMap;renderer.shadowMap.type=THREE.PCFSoftShadowMap}}
-function draw2D(){glFallback()}
-renderHead();
-
-// --- Audio: ambient + quiet BGM (Web Audio) ---
-let AC=null,ambGain,bgmGain,sfxGain,bgmTimer=null;
-function initAudio(){if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();
-ambGain=AC.createGain();ambGain.gain.value=S.volAmb*.5;ambGain.connect(AC.destination);
-bgmGain=AC.createGain();bgmGain.gain.value=S.volBgm*.18;bgmGain.connect(AC.destination);
-sfxGain=AC.createGain();sfxGain.gain.value=S.volSfx;sfxGain.connect(AC.destination);
-let len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0),last=0;
-for(let i=0;i<len;i++){let w=Math.random()*2-1;last=(last+.02*w)/1.02;d[i]=last*3.2}
-let src=AC.createBufferSource();src.buffer=buf;src.loop=true;
-let filt=AC.createBiquadFilter();filt.type='lowpass';filt.frequency.value=curSpot&&curSpot.type==='stream'?1400:curSpot&&curSpot.type==='sea'?700:450;
-let lfo=AC.createOscillator(),lg=AC.createGain();lfo.frequency.value=curSpot&&curSpot.type==='sea'?.12:.05;lg.gain.value=.18;
-let ag=AC.createGain();ag.gain.value=.55;lfo.connect(lg);lg.connect(ag.gain);
-src.connect(filt);filt.connect(ag);ag.connect(ambGain);src.start();lfo.start();
-let chords=[[261,329,392],[220,261,329],[174,220,261],[196,246,293]],ci=0;
-let playChord=()=>{if(!AC)return;chords[ci++%4].forEach(fr=>{let o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=fr;g.gain.setValueAtTime(0,AC.currentTime);g.gain.linearRampToValueAtTime(.16,AC.currentTime+1.2);g.gain.linearRampToValueAtTime(0,AC.currentTime+4.4);o.connect(g);g.connect(bgmGain);o.start();o.stop(AC.currentTime+4.6)})};
-playChord();bgmTimer=setInterval(playChord,4600);}catch(e){}}
-document.addEventListener('pointerdown',()=>{initAudio();if(AC&&AC.state==='suspended')AC.resume()},{once:false});
-function sfx(fr,dur=.15,type='sine',vol=.3){if(!AC)return;let o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=fr;g.gain.setValueAtTime(vol,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+dur);o.connect(g);g.connect(sfxGain);o.start();o.stop(AC.currentTime+dur)}
-// --- Bite detail: pre-bite / lure retrieve / float & fly drift ---
+  else if(phase==='gauge'){clearInterval(gaugeTimer);castDone()}
+  else if(phase==='bite')startFight();
+  else if(phase==='circle')circleTap();
+}
 let biteState=null;
-const _castDone=castDone;
-castDone=function(){let crit=gauge>88;toast(crit?'クリティカル！遠くへ飛んだ':'キャスト！');sfx(600,.2,'sine',.15);setPhase('wait');
-let isLure=curSpot.type!=='stream'&&/ミノー|ジグ|スプーン|バイブ|ビッグベイト|タイラバ|ワーム|エギ|ポッパー/.test(gear(S.equip.lure).name);
-let isFly=curSpot.type==='stream';
-biteState={crit,isLure,isFly,prog:0,pre:0,retrieving:false,drift:0};
-$('#msg').textContent=isFly?'毛バリが流れている…':isLure?'長押しで巻いて誘う':'ウキが流れていく…';
-let iv=setInterval(()=>{if(phase!=='wait'||!biteState){clearInterval(iv);return}
-let b=biteState;
-if(b.isLure){if(!b.retrieving){$('#msg').textContent='止めている間はアタリが進まない。長押しで巻く';return}b.prog+=.012}
-else if(b.isFly){b.drift+=.008;b.prog+=.006;$('#msg').textContent='毛バリが自然に流れている…';if(b.drift>1){clearInterval(iv);toast('流し切った。投げ直し');setPhase('idle');return}}
-else{b.drift+=.005;b.prog+=.007;$('#msg').textContent='ウキが少しずつ流れていく…'}
-if(b.prog>.45&&b.pre===0){b.pre=1;$('#msg').textContent=['チョンチョン…前アタリ','モゾモゾ…前アタリ','ウキが横走り…前アタリ'][Math.floor(Math.random()*3)];sfx(900,.08,'sine',.12)}
-if(b.prog>=1){clearInterval(iv);hooked=pickFish(b.crit);setPhase('bite');$('#msg').textContent=b.isFly?'ライズ！毛バリが消えた！':b.isLure?'ガツン！手応え！':'ウキが沈んだ！本アタリ！';sfx(1200,.2,'square',.2);if(S.vibe&&navigator.vibrate)navigator.vibrate([80,40,120]);
-setTimeout(()=>{if(phase==='bite'){toast('逃げられた…');setPhase('idle')}},1400)}
-if(b.isLure&&b.prog>1.4){clearInterval(iv);toast('巻き切った。投げ直し');setPhase('idle')}},100)};
+function castDone(){
+  const crit=gauge>88;
+  toast(crit?'クリティカル！遠くへ飛んだ':'キャスト！');sfx(600,.2,'sine',.15);setPhase('wait');
+  const kind=tackleKindOf(gear(S.equip.tackle));
+  biteState={crit,isLure:kind==='lure'&&curSpot.kind!=='stream',isFly:curSpot.kind==='stream',prog:0,pre:0,retrieving:false,drift:0};
+  $('#msg').textContent=biteState.isFly?'毛バリが流れている…':biteState.isLure?'長押しで巻いて誘う':'ウキが流れていく…';
+  const iv=setInterval(()=>{
+    if(phase!=='wait'||!biteState){clearInterval(iv);return}
+    const b=biteState;
+    if(b.isLure){if(!b.retrieving){$('#msg').textContent='止めている間はアタリが進まない。長押しで巻く';return}b.prog+=.012}
+    else if(b.isFly){b.drift+=.008;b.prog+=.006;$('#msg').textContent='毛バリが自然に流れている…';
+      if(b.drift>1){clearInterval(iv);toast('流し切った。投げ直し');setPhase('idle');return}}
+    else{b.drift+=.005;b.prog+=.007;$('#msg').textContent='ウキが少しずつ流れていく…'}
+    if(b.prog>.45&&b.pre===0){b.pre=1;
+      $('#msg').textContent=['チョンチョン…前アタリだ。まだ合わせるな。','モゾモゾ沈む…前アタリ。魚が餌を咥え直している。','ウキが横に走る…前アタリ。魚が餌を引いている。'][Math.floor(Math.random()*3)];
+      sfx(900,.08,'sine',.12)}
+    if(b.prog>=1){clearInterval(iv);hooked=pickFish(b.crit);setPhase('bite');
+      $('#msg').textContent=b.isFly?'ライズ！毛バリが消えた！':b.isLure?'ガツン！手応え！':'ウキが沈んだ！本アタリ！';
+      sfx(1200,.2,'square',.2);if(S.vibe&&navigator.vibrate)navigator.vibrate([80,40,120]);
+      setTimeout(()=>{if(phase==='bite'){toast('逃げられた…');setPhase('idle')}},1400)}
+    if(b.isLure&&b.prog>1.4){clearInterval(iv);toast('巻き切った。投げ直し');setPhase('idle')}
+  },100);
+}
 document.addEventListener('pointerdown',e=>{if(phase==='wait'&&biteState&&biteState.isLure&&e.target.id==='actionBtn')biteState.retrieving=true});
 document.addEventListener('pointerup',()=>{if(biteState)biteState.retrieving=false});
-
-// --- Fidelity pass: weather/time, first-save choice, richer screens ---
-let weather='晴れ';
-function timeBand(){let h=new Date().getHours();return h>=4&&h<8?'朝まずめ':h>=8&&h<16?'昼':h>=16&&h<19?'夕まずめ':'夜'}
-const _depart=depart;
-depart=function(m,cost,n){weather=['晴れ','晴れ','曇り','雨','霧'][Math.floor(Math.random()*5)];_depart(m,cost,n);
-$('#fishTitle').textContent=curSpot.name+'・'+timeBand()+'・'+weather+'・残り'+casts+'投';
-toast(cost?'乗船料'+yen(cost)+'を支払った':'入場無料で釣行開始')};
-if(!localStorage.getItem('fishing-save-chosen')){
- let ov=document.createElement('div');ov.id='saveChoice';
- ov.style.cssText='position:fixed;inset:0;z-index:60;background:linear-gradient(rgba(5,20,38,.35),rgba(5,20,38,.85)),url('+A('assets/bg/mashu.webp')+') center/cover;display:flex;flex-direction:column;justify-content:center;padding:24px;text-align:center';
- ov.innerHTML=`<div>北から南へ、竿一本</div><h1 style="font-family:serif;font-size:52px;margin:8px">日本全国<br>釣り紀行</h1>
- <h2>まず保存方法を選ぼう</h2><p>登録は任意。本編は全部遊べる。ランキングに載るのは登録済みユーザーのみ。</p>
- <button class="big" style="background:#1d6fb8" onclick="localStorage.setItem('fishing-save-chosen','local');document.querySelector('#saveChoice').remove()">登録なしで遊ぶ（端末内保存）</button>
- <div class="card" style="border-color:#f2c14e">端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。</div>
- <button class="big" onclick="localStorage.setItem('fishing-save-chosen','account');document.querySelector('#saveChoice').remove();show('account')">ユーザー名とパスワードで登録／ログイン</button>
- <div class="card" style="border-color:#e85d4a">これは趣味程度のゲームです。万一の情報流出に備え、普段使っているパスワードやユーザー名は絶対に入れないでください。ゲーム専用の名前とパスワードを使ってください。パスワードを忘れると復旧できません。</div>`;
- document.body.appendChild(ov);
+function pickFish(crit){
+  const onBoat=mode!=='pier'&&mode!=='stream';
+  const pool=FISH.filter(f=>f.spot===curSpot.id&&(f.where==='both'||f.where===(onBoat?'boat':'pier')));
+  const lureBoost=1+(gear(S.equip.tackle).lure-3)*0.04;
+  const w=pool.map(f=>{
+    let x=f.weight;
+    if(mode==='full'&&f.rarity>=3)x*=1.19;
+    if(mode==='offshore'&&f.rarity>=3)x*=1.63;
+    if(crit&&f.rarity>=3)x*=1.8;
+    if(f.rarity>=3)x*=lureBoost;
+    if(['朝まずめ','夕まずめ'].includes(timeBand())&&f.rarity>=3)x*=1.25;
+    return x;
+  });
+  let r=Math.random()*w.reduce((a,b)=>a+b,0);
+  for(let i=0;i<pool.length;i++){r-=w[i];if(r<=0)return pool[i]}
+  return pool[0];
 }
-// catch headings/chips
-const _land=land;
-land=function(bonus){_land(bonus);let h=hooked.boss?'すごいのが釣れた！':hooked.rarity>=4?'レア魚だ！':fight.size>hooked.max*.85?'大物だ！':'釣り上げた！';
-$('#catchBody').insertAdjacentHTML('afterbegin',`<h2>${h}</h2>`);
-let chips=[];if(bonus>=1.2)chips.push('ナイス！取り込みボーナス 売値+20%');else if(bonus>1)chips.push('取り込み成功 売値+5%');
-if(hooked.boss)chips.push('主クラス討伐！');if(hooked.local)chips.push(curSpot.name+'のご当地魚');
-$('#catchBody').insertAdjacentHTML('beforeend',chips.map(c=>`<span class="chip" style="position:static;display:inline-block;margin:3px">${c}</span>`).join('')+'<p><small>選択前に閉じたり更新したりすると、自動で売ったことになる。放流はない。</small></p>');
-sfx(hooked.boss?520:880,.35,'triangle',.3);if(S.vibe&&navigator.vibrate)navigator.vibrate(hooked.boss?[120,60,200]:120)};
-// shop status bars + unlock display (wrap renderShop output post-process via MutationObserver-free interval)
-setInterval(()=>{$$('#shopList .card,#equipList .card').forEach(c=>{if(c.dataset.done)return;c.dataset.done=1;
-let m=c.textContent.match(/性能 ([\d.]+)/);if(m){let v=Math.min(10,parseFloat(m[1])*2);c.insertAdjacentHTML('beforeend',`<div class="bar"><i style="width:${v*10}%"></i></div><small>粘り・感度・飛距離／ドラグ・巻速／集魚／強さ（性能 ${m[1]}）</small>`)}})},800);
-// tank swimming animation
-const _renderTank=renderTank;
-renderTank=function(){_renderTank();let stage=document.createElement('div');
-stage.className='tankStage';
-S.tank.slice(0,12).forEach((t,i)=>{let f=FISH.find(x=>x.id===t.id);let el=document.createElement('div');
-el.innerHTML=fishImg(f,110);el.style.cssText=`position:absolute;left:${5+((i*37)%70)}%;top:${10+((i*23)%65)}%;animation:swim ${6+i}s ease-in-out infinite alternate;cursor:pointer;${f.boss?'filter:drop-shadow(0 0 10px gold)':''}`;
-el.title=f.name;stage.appendChild(el)});
-if(!S.tank.length)stage.innerHTML='<div class="tankEmpty">まだ魚がいない。釣った魚を入れよう。</div>';
-let list=$('#tankList');list.insertAdjacentElement('beforebegin',stage);
-if(!document.querySelector('#swimStyle')){let st=document.createElement('style');st.id='swimStyle';st.textContent='@keyframes swim{from{transform:translateX(0) scaleX(1)}49%{transform:translateX(60px) scaleX(1)}50%{transform:translateX(60px) scaleX(-1)}to{transform:translateX(-40px) scaleX(-1)}}';document.head.appendChild(st)}};
+function gearPower(){
+  const rod=gear(S.equip[curSpot.kind==='stream'?'flyrod':'rod']);
+  const reel=gear(S.equip.reel),line=gear(S.equip.line);
+  return (rod.power+(reel.stats.drag||3)+line.power)/3;
+}
+function lineLimit(){
+  const line=gear(S.equip.line),rod=gear(S.equip[curSpot.kind==='stream'?'flyrod':'rod']),reel=gear(S.equip.reel);
+  const tuna=[rod,reel,line,gear(S.equip.tackle)].filter(g=>g.rank===5).length;
+  const strength=line.power+(line.rank===5?2:0);
+  return Math.max(76,Math.min(124,Math.round(78+strength*2.2+rod.power*0.8+(reel.stats.drag||3)*0.7+tuna*1.5)));
+}
+function startFight(){
+  const size=hooked.min+Math.random()*(hooked.max-hooked.min);
+  fight={size,prog:15,tension:45,stam:100,dir:Math.random()<.5?-1:1,drag:3,auto:true,holding:false,t:0,
+    power:hooked.power/5*(hooked.boss?1.9:1)*(0.6+size/hooked.max*0.7),gearPow:gearPower()};
+  setPhase('fight');
+  $('#msg').textContent=hooked.boss?'主が現れた！':(size>=70||hooked.power>=8?'魚影が大きい…大物の気配！':size>=40||hooked.power>=6?'魚影はそこそこ大きい。何が来る？':size>=20?'魚影が見えてきた。まだ正体は分からない。':'魚影は小さめ。何がかかっているんだろう。');
+  if(hooked.boss){document.body.style.transition='filter .2s';document.body.style.filter='brightness(.55)';
+    setTimeout(()=>document.body.style.filter='',900)}
+}
+let dragX=0,lastX=null;
+document.addEventListener('pointerdown',e=>{if(phase==='fight'&&e.target.id==='actionBtn'&&fight){fight.holding=true;lastX=e.clientX}});
+document.addEventListener('pointermove',e=>{if(fight&&fight.holding&&lastX!==null)dragX=Math.max(-1,Math.min(1,(e.clientX-lastX)/60))});
+document.addEventListener('pointerup',()=>{if(fight)fight.holding=false;lastX=null});
+setInterval(()=>{
+  if(phase!=='fight'||!fight)return;
+  fight.t+=.1;if(Math.random()<.04)fight.dir*=-1;
+  const limit=lineLimit(),correct=dragX*fight.dir>0.2;
+  const fatigue=hooked.boss&&fight.t>35?Math.max(.55,1-(fight.t-35)*0.006):1;
+  if(fight.holding){fight.prog+=(correct?1.5:.7)*fight.gearPow/2.2;fight.tension+=fight.power*1.6*fatigue-(correct?1.2:0)-(fight.auto?.8:0);fight.stam-=1.1}
+  else{fight.prog-=.35;fight.tension-=2.2}
+  if(fight.tension>limit*.88&&fight.auto)fight.tension-=1.5;
+  fight.tension=Math.max(0,Math.min(130,fight.tension));fight.prog=Math.max(0,Math.min(100,fight.prog));
+  $('#tension').style.width=Math.min(100,fight.tension)+'%';
+  $('#tensionTxt').textContent='テンション '+Math.round(fight.tension)+'% / 糸の限界 '+limit+'%';
+  $('#prog').style.width=fight.prog+'%';$('#stam').style.width=Math.max(0,fight.stam)+'%';
+  $('#dirTxt').textContent=fight.dir<0?'◀ 左へ走る！反対へドラッグ':'右へ走る！反対へドラッグ ▶';
+  if(fight.tension>=limit){toast('糸が切れた！テンションをかけすぎた。');wear();setPhase('idle')}
+  else if(fight.prog>=100){setPhase('circle');startCircle()}
+  else if(fight.stam<=0)fight.prog=Math.min(100,fight.prog+2);
+},100);
+function wear(){
+  [S.equip.rod,S.equip.reel,S.equip.line,S.equip.flyrod].forEach(id=>{
+    if(gear(id))S.dur[id]=Math.max(0,(S.dur[id]??100)-3)});
+  save();
+}
+let needle=0,circleTimer=null;
+function startCircle(){needle=0;circleTimer=setInterval(()=>{needle=(needle+4+hooked.rarity)%360;$('#needle').style.transform=`rotate(${needle}deg)`},30)}
+function circleTap(){
+  clearInterval(circleTimer);
+  const zone=hooked.boss?28:55-hooked.rarity*6;
+  const d=Math.min(Math.abs(needle-270),360-Math.abs(needle-270));
+  if(d>zone){toast('取り込みで暴れて逃げられた…あと一歩だった。');fight.prog=72;setPhase('fight');return}
+  land(d<10?1.2:1.05);
+}
+function fishImgHTML(f,cls){
+  return `<img src="${A(f.img)}" alt="${esc(f.name)}" loading="lazy" class="${cls||''} ${f.boss?'bossGlow':''}">`;
+}
+function land(bonus){
+  wear();setPhase('caught');
+  const ratio=hooked.max>hooked.min?(fight.size-hooked.min)/(hooked.max-hooked.min):.5;
+  const price=Math.round(hooked.baseValue*(0.7+0.6*ratio)*bonus);
+  pending={fish:hooked,size:fight.size,price};
+  const isNew=!S.dex[hooked.id];
+  S.dex[hooked.id]=Math.max(S.dex[hooked.id]||0,fight.size);
+  S.dexCount[hooked.id]=(S.dexCount[hooked.id]||0)+1;S.total++;save();
+  const head=hooked.boss||hooked.rarity>=5||(hooked.rarity>=4&&fight.size>=hooked.max*.85)?'すごいのが釣れた！'
+    :hooked.rarity>=4?'レア魚だ！':fight.size>=hooked.max*.85?'大物だ！':'釣り上げた！';
+  const chips=[];
+  if(bonus>=1.2)chips.push('ナイス！取り込みボーナス 売値+20%');else if(bonus>1)chips.push('取り込み成功 売値+5%');
+  if(hooked.boss)chips.push('主クラス討伐！'+(GD.bossTitles[hooked.id]?'「'+GD.bossTitles[hooked.id]+'」':''));
+  if(hooked.local)chips.push(curSpot.name+'のご当地魚');
+  if(isNew)chips.push('図鑑に新規登録！');
+  $('#catchBody').innerHTML=`
+    <h2 class="screenTitle font-mincho">${head}</h2>
+    <div class="fishArt ${hooked.boss?'boss-frame':''}" style="margin-top:1rem;padding:1rem;border-radius:1.5rem">${fishImgHTML(hooked)}</div>
+    <p class="stars" style="font-size:1rem">${'★'.repeat(hooked.rarity)}<span class="off">${'★'.repeat(5-hooked.rarity)}</span> ${RARITY_LABEL[hooked.rarity]}${hooked.boss?' <span class="badge badgeGold">主クラス</span>':''}</p>
+    <h3 class="font-mincho" style="margin:.25rem 0;font-size:2rem;font-weight:900">${hooked.name}</h3>
+    <p>${fight.size.toFixed(1)}cm・売値 <b class="gold">${yen(price)}</b>${bonus>1?'（取り込みボーナス込み）':''}</p>
+    <p class="dim" style="font-size:.875rem">${hooked.desc}</p>
+    <p>${chips.map(c=>`<span class="badge glass-chip" style="margin:2px">${esc(c)}</span>`).join('')}</p>
+    <button class="btn btnGold btnBlock" style="padding:1rem;font-size:1.125rem" onclick="sellPending()">売る（${yen(price)}）</button>
+    <button class="btn glass-chip btnBlock" style="margin-top:.5rem;padding:1rem;font-size:1.125rem" onclick="tankPending()">水槽に入れる（${S.tank.length}/${S.tankCap}匹）</button>
+    <p class="dim" style="font-size:.8125rem">水槽で育てると売値は釣った時の+5%まで上がる。図鑑にはどちらでも記録される。<br>選択前に閉じたり更新したりすると、自動で売ったことになる。放流はない。</p>`;
+  show('catch');sfx(hooked.boss?520:880,.35,'triangle',.3);
+  if(S.vibe&&navigator.vibrate)navigator.vibrate(hooked.boss?[120,60,200]:120);
+}
+function sellPending(auto){
+  if(!pending)return;
+  S.money+=pending.price;
+  S.history.unshift({label:pending.fish.name+' '+pending.size.toFixed(1)+'cm',amount:pending.price,at:Date.now()});
+  save();pending=null;
+  if(!auto){show('fishing');setPhase(casts>0?'idle':'idle');updateHUD();if(casts<=0){session=null;toast('釣行終了')} }
+}
+function tankPending(){
+  if(S.tank.length>=S.tankCap)return toast('水槽がいっぱい');
+  S.tank.push({id:pending.fish.id,size:pending.size,caughtSize:pending.size,base:pending.price,at:Date.now(),spot:curSpot.name});
+  save();pending=null;show('fishing');setPhase('idle');updateHUD();
+}
+/* ================= 釣具屋 / 装備 ================= */
+let shopCat='rod',equipCat='rod';
+const SHOP_TABS=[['rod','竿'],['reel','リール'],['line','糸'],['flyrod','フライロッド'],['tackle','餌・ルアー・毛バリ']];
+function tabsHTML(cat,fn){
+  return `<div class="tabs" role="tablist">${SHOP_TABS.map(([k,label])=>
+    `<button role="tab" aria-selected="${k===cat}" class="${k===cat?'on':'glass-chip'}" onclick="${fn}('${k}')">${label}</button>`).join('')}</div>`;
+}
+function itemStats(g){
+  const s=g.stats;
+  if(g.cat==='rod'||g.cat==='flyrod')return[['糸の強さ・粘り',s.power],['感度',s.sensitivity],[g.cat==='flyrod'?'キャスト精度':'飛距離',s.cast]];
+  if(g.cat==='reel')return[['ドラグ滑らかさ',s.drag],['巻き速度',s.retrieve]];
+  if(g.cat==='tackle')return[['集魚・レア率',s.lure]];
+  return[['強さ（切れにくさ）',s.power],['感度',s.sensitivity],['飛距離',s.cast]];
+}
+function durabilityHTML(g){
+  if(g.cat==='tackle')return'';
+  const d=S.dur[g.id]??100,broken=d<=0,low=d<50;
+  return `<div class="statBar"><div class="row"><span style="color:${broken?'#ff7a66':low?'#e8b44a':'var(--dim)'}">耐久 ${d}/100${broken?'・壊れている（装備不可）':low?'・性能低下中':''}</span></div>
+  <div class="bar durBar ${broken?'broken':low?'low':''}"><i style="width:${Math.max(0,Math.min(100,d))}%"></i></div></div>`;
+}
+function repairCost(g){
+  const wearV=Math.max(0,100-(S.dur[g.id]??100));
+  return wearV===0?0:Math.max(300,Math.round(g.price*0.0025*wearV/10)*10);
+}
+function itemCardHTML(g,mode2){
+  const owned=S.owned.includes(g.id),equipped=S.equip[g.cat]===g.id,locked=!owned&&!rankUnlocked(g.rank);
+  let action='';
+  if(mode2==='shop'){
+    if(equipped)action=`<span class="badge glass-chip" style="align-self:flex-start;padding:.625rem 1.25rem">装備中</span>`;
+    else if(owned)action=`<button class="btn glass-chip" onclick="equipItem('${g.id}')">装備する</button>`;
+    else if(locked)action=`<span class="badge glass-chip" style="align-self:flex-start;padding:.625rem 1rem">🔒 ${RANK_LABEL[g.rank]}ランク解放で購入可（${unlockHint(g.rank)}）</span>`;
+    else action=`<button class="btn btnGold" ${S.money<g.price?'disabled':''} onclick="buy('${g.id}')">${S.money<g.price?'お金が足りない':'買う（'+yen(g.price)+'）'}</button>`;
+    if(owned&&g.cat!=='tackle'&&(S.dur[g.id]??100)<100)
+      action+=` <button class="btn glass-chip" onclick="repair('${g.id}')">修理 ${yen(repairCost(g))}</button>`;
+  }else{
+    action=equipped?`<span class="badge glass-chip" style="align-self:flex-start;padding:.625rem 1.25rem">装備中</span>`
+      :`<button class="btn" style="background:var(--accent);color:#fff" ${(S.dur[g.id]??100)<=0?'disabled':''} onclick="equipItem('${g.id}')">${(S.dur[g.id]??100)<=0?'壊れている（修理が必要）':'装備する'}</button>`;
+  }
+  return `<article class="itemCard glass-panel">
+    ${itemArtHTML(g)}
+    <div class="itemBody">
+      <p style="margin:0;font-size:.75rem;font-weight:700;color:var(--dim)">${g.maker}・${RANK_LABEL[g.rank]}ランク
+        ${equipped?'<span class="badge badgeGold">装備中</span>':owned?'<span class="badge glass-chip">所持</span>':''}</p>
+      <h4>${esc(g.name)}</h4>
+      <p class="dim" style="margin:0;font-size:.8125rem;line-height:1.6">${esc(g.desc)}<br>向いている釣り：${esc(g.target)}</p>
+      ${itemStats(g).map(([label,v])=>`<div class="statBar"><div class="row"><span>${label}</span><span>${v}/10</span></div><div class="bar"><i style="width:${v*10}%"></i></div></div>`).join('')}
+      ${owned?durabilityHTML(g):''}
+      <p style="margin:.25rem 0 0;font-weight:900">${owned?'所有済み':yen(g.price)}</p>
+      <div>${action}</div>
+    </div></article>`;
+}
+function renderShop(cat){
+  shopCat=cat;
+  const list=GEAR.filter(g=>g.cat===cat).sort((a,b)=>a.price-b.price);
+  $('#shop').innerHTML=`
+  <div class="shopBanner"><img src="${A('assets/shop-interior.webp')}" alt=""><div class="shade"></div>
+    <div class="in"><h2 class="screenTitle screen-title font-mincho" style="text-shadow:0 2px 14px rgba(2,12,24,.8)">釣具屋</h2>
+    <p style="margin:.25rem 0 0;font-size:.875rem">所持金 <b class="gold">${yen(S.money)}</b>。高ランクの道具は累計匹数・図鑑・釣り場解放で買えるようになる。</p></div>
+  </div>
+  ${tabsHTML(cat,'renderShop')}
+  <div class="grid grid3">${list.map(g=>itemCardHTML(g,'shop')).join('')}</div>
+  <div class="glass-panel panel" style="margin-top:1.5rem">
+    <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">収支履歴</h3>
+    ${S.history.length?S.history.slice(0,30).map(h=>{
+      const label=typeof h==='string'?h:h.label,amount=typeof h==='string'?null:h.amount;
+      return `<div class="histRow"><span>${esc(label)}</span>${amount!==null?`<b style="color:${amount>=0?'#7ee2a8':'#ff9a86'}">${amount>=0?'+':'−'}${yen(Math.abs(amount))}</b>`:''}</div>`}).join('')
+      :'<p class="sub">まだ入出金がない。魚を売ったり道具を買ったりするとここに残る。</p>'}
+  </div>
+  <div class="glass-panel panel" style="margin-top:.75rem">
+    <h3 style="margin:0">最初からやり直す</h3>
+    <p class="sub">セーブを消して最初から始める。この操作は取り消せない。</p>
+    <button class="btn glass-chip" onclick="resetSave()">セーブをリセットする</button>
+  </div>`;
+  renderHead();
+}
+function buy(id){
+  const g=gear(id);
+  if(S.money<g.price)return toast('お金が足りない');
+  if(!rankUnlocked(g.rank))return toast('まだ解放されていないランク');
+  S.money-=g.price;S.owned.push(id);
+  S.history.unshift({label:g.fullName+'を購入',amount:-g.price,at:Date.now()});
+  save();renderShop(g.cat);toast(g.fullName+'を買った');
+}
+function repair(id){
+  const g=gear(id),c=repairCost(g);
+  if(S.money<c)return toast('お金が足りない');
+  S.money-=c;S.dur[id]=100;
+  S.history.unshift({label:g.fullName+'を修理',amount:-c,at:Date.now()});
+  save();renderShop(g.cat);toast('修理した');
+}
+function equipItem(id){
+  const g=gear(id);S.equip[g.cat]=id;save();
+  if(curScreen==='shop')renderShop(shopCat);else renderEquip(equipCat);
+  toast(g.fullName+'を装備した');
+}
+function resetSave(){
+  if(!confirm('セーブをリセットする？この操作は取り消せない。'))return;
+  localStorage.removeItem('fishing-save');localStorage.removeItem('fishing-save-chosen');location.reload();
+}
+function renderEquip(cat){
+  equipCat=cat;
+  const eq=gear(S.equip[cat]);
+  const owned=GEAR.filter(g=>g.cat===cat&&S.owned.includes(g.id)).sort((a,b)=>a.price-b.price);
+  $('#equip').innerHTML=`
+  <h2 class="screenTitle screen-title font-mincho">装備</h2>
+  <p class="sub">装備中：<b style="color:var(--text)">${esc(eq.fullName)}</b>（${RANK_LABEL[eq.rank]}ランク）・渓流はフライロッド＋毛バリ、海・湖は通常装備＋餌・ルアー。</p>
+  ${tabsHTML(cat,'renderEquip')}
+  <div class="grid grid3">${owned.length?owned.map(g=>itemCardHTML(g,'equip')).join(''):'<p class="sub">所有なし。釣具屋で買おう。</p>'}</div>
+  <button class="btn btnGold" style="margin-top:1rem" onclick="show('shop')">釣具屋へ行く</button>`;
+  renderHead();
+}
+/* ================= 図鑑 ================= */
+let dexSpot='mashu';
+function renderDex(spotId){
+  dexSpot=spotId;const sp=SPOTS.find(s=>s.id===spotId);
+  $('#dex').innerHTML=`
+  <h2 class="screenTitle screen-title font-mincho">魚図鑑</h2>
+  <p class="sub">登録 ${dexTotal()}/120種。主クラスは金枠。未登録の魚はシルエットで表示される。</p>
+  <div class="tabs" role="tablist" aria-label="釣り場ごとの図鑑">${SPOTS.map(s=>
+    `<button role="tab" aria-selected="${s.id===spotId}" class="${s.id===spotId?'on':'glass-chip'}" onclick="renderDex('${s.id}')">${s.name} ${spotDex(s.id)}/${s.fish.length}</button>`).join('')}</div>
+  <div class="grid grid3">${sp.fish.map(f=>{
+    const got=S.dex[f.id];
+    return `<button class="dexCard glass-panel ${f.boss?'boss-frame':''}" onclick="dexDetail('${f.id}')">
+      <div class="fishArt"><img src="${A(f.img)}" alt="" loading="lazy" class="${got?(f.boss?'bossGlow':''):'silhouette'}"></div>
+      <p class="stars">${'★'.repeat(f.rarity)}<span class="off">${'★'.repeat(5-f.rarity)}</span> ${RARITY_LABEL[f.rarity]}${f.boss?' <span class="badge badgeGold">主クラス</span>':''}${f.local?' <span class="badge glass-chip">ご当地</span>':''}</p>
+      <h4 class="font-mincho" style="margin:.125rem 0;font-size:1.25rem;font-weight:900">${got?f.name:'？？？'}</h4>
+      <p class="dim" style="margin:0;font-size:.8125rem">${got?`最大 <b style="color:var(--text)">${got.toFixed(1)}cm</b> ・ ${S.dexCount[f.id]||1}回釣った`:`まだ釣っていない。${sp.name}で出会えるはず。`}</p>
+    </button>`}).join('')}</div>`;
+}
+function dexDetail(id){
+  const f=fishById(id),sp=SPOTS.find(s=>s.id===f.spot);
+  if(!S.dex[id])return toast('未登録。'+sp.name+'で釣れる');
+  const k=(window.FISH_KNOWLEDGE||{})[f.name]||{};
+  show('dexDetail');
+  $('#dexDetail').innerHTML=`
+  <button class="btn glass-panel" style="padding:.5rem 1rem;font-size:.875rem" onclick="show('dex')">← 図鑑へ戻る</button>
+  <div class="glass-panel ${f.boss?'boss-frame':''}" style="margin-top:.75rem;padding:1.25rem;text-align:center">
+    <img src="${A(f.img)}" alt="${esc(f.name)}" class="${f.boss?'bossGlow':''}" style="max-width:min(440px,92%);max-height:44dvh;object-fit:contain">
+    <p class="stars" style="font-size:1rem">${'★'.repeat(f.rarity)}<span class="off">${'★'.repeat(5-f.rarity)}</span> ${RARITY_LABEL[f.rarity]}${f.boss?' <span class="badge badgeGold">主クラス</span>':''}${f.local?' <span class="badge glass-chip">ご当地</span>':''}</p>
+    <h2 class="font-mincho" style="margin:.25rem 0;font-size:2rem;font-weight:900">${f.name}</h2>
+    ${f.boss&&GD.bossTitles[f.id]?`<p class="gold">称号「${GD.bossTitles[f.id]}」</p>`:''}
+    <p>${sp.name}（${sp.pref}）で釣れる。${f.where==='boat'?'船で狙う魚。':f.where==='pier'?'桟橋から狙える。':'桟橋でも船でも狙える。'}
+    大きさ ${f.min}〜${f.max}cm。最大記録 <b>${S.dex[id].toFixed(1)}cm</b>・${S.dexCount[id]||1}回釣った。</p>
+    <p class="dim">${f.desc}</p>
+  </div>
+  <div class="glass-panel panel manualCard" style="margin-top:.75rem">
+    <h3>どこで釣れるか</h3><p>${esc(k.where||sp.name)}</p>
+    <h3>時期</h3><p>${esc(k.season||'通年')}</p>
+    <h3>釣りのコツ</h3><p>${esc(k.tip||'')}</p>
+    <h3>生態</h3><p>${esc(k.eco||'')}</p>
+    <h3>味・食べ方</h3><p>${esc(k.taste||'')}</p>
+    <h3>豆知識</h3><p>${esc(k.trivia||'')}</p>
+  </div>`;
+}
+/* ================= 水槽 ================= */
+let tankSel=0,tankConfirmSell=false;
+const TANK_TIERS=[{cap:5,label:'小型水槽'},{cap:12,label:'大型水槽',price:30000},{cap:30,label:'巨大水槽',price:80000}];
+const FILTER_TIERS=[{label:'標準ろ過',rate:1},{label:'強化ろ過',rate:1.5,price:20000},{label:'プロ仕様ろ過',rate:2,price:60000}];
+function tankTier(){return TANK_TIERS.find(t=>t.cap===S.tankCap)||TANK_TIERS[0]}
+function tankValue(t){
+  const days=(Date.now()-t.at)/86400000,rate=FILTER_TIERS[S.filter].rate;
+  const grown=t.size*(1+Math.min(.05,days*.02*rate)+(t.fed||0)*.005);
+  const price=Math.min(Math.round(t.base*1.05),Math.round(t.base*grown/t.size));
+  return{grown,price,cap:Math.round(t.base*1.05)};
+}
+function renderTank(){
+  const tier=tankTier(),next=TANK_TIERS[TANK_TIERS.indexOf(tier)+1];
+  const filter=FILTER_TIERS[S.filter],nextFilter=FILTER_TIERS[S.filter+1];
+  const total=S.tank.reduce((a,t)=>a+tankValue(t).price,0);
+  if(tankSel>=S.tank.length)tankSel=0;
+  const sel=S.tank[tankSel],selFish=sel?fishById(sel.id):null,selVal=sel?tankValue(sel):null;
+  const feedCost=100*Math.max(1,S.tank.length);
+  $('#tank').innerHTML=`
+  <div class="tankHead">
+    <div><h2 class="screenTitle screen-title font-mincho">水槽</h2>
+    <p class="sub">${tier.label}・${S.tank.length}/${S.tankCap}匹${S.tank.length?` ・ 合計売値 <b class="gold">${yen(total)}</b>`:''} ・ ${filter.label}（成長${filter.rate}倍）</p></div>
+    <button class="btn btnRed" style="padding:.625rem 1.25rem" onclick="show('spots')">釣りに行く</button>
+  </div>
+  <div class="tankStage">
+    <img class="bg" src="${A('assets/aquarium.webp')}" alt="光の筋が差し込む巨大水槽の中。水草と岩と流木の間を魚が泳ぐ">
+    <div class="sheen"></div>
+    ${Array.from({length:14},(_,i)=>`<span class="bubble anim-tank-bubble" style="left:${6+(i*29)%88}%;width:${4+(i%4)*2.4}px;height:${4+(i%4)*2.4}px;animation-duration:${7+(i%5)*1.7}s;animation-delay:${-i*1.35}s"></span>`).join('')}
+    ${S.tank.length===0?`<div class="tankEmpty"><h3 class="font-mincho">まだ魚がいない</h3>
+      <p>魚を釣り上げたら「水槽に入れる」を選ぼう。飼っている間に少しずつ育って、売値は釣った時の+5%まで上がる。</p></div>`
+    :S.tank.map((t,i)=>{
+      const f=fishById(t.id);if(!f)return'';
+      const seed=i*37+61,lane=10+(seed%52),dur=22+(seed%17),delay=-((seed*7)%30);
+      const width=Math.max(11,Math.min(31,8.5+t.size*0.21));
+      return `<button class="tankFish anim-tank-swim" style="top:${lane}%;width:${width}%;animation-duration:${dur}s;animation-delay:${delay}s;z-index:${i===tankSel?20:5}"
+        aria-label="${f.name} ${tankValue(t).grown.toFixed(1)}cm、売値${yen(tankValue(t).price)}。詳細を見る"
+        onclick="tankSel=${i};tankConfirmSell=false;renderTank()">
+        <span class="anim-tank-bob" style="display:block;animation-delay:${-i*0.7}s;${i===tankSel?'filter:drop-shadow(0 0 10px rgba(232,180,74,.95))':''}">
+        <img src="${A(f.img)}" alt="" class="${f.boss?'bossGlow':''}"></span></button>`;
+    }).join('')}
+    <div class="tankTag glass-panel" style="left:.75rem">${tier.label}（容量${S.tankCap}匹）・${filter.label}${S.tank.length>=S.tankCap?' <b style="color:#ff9a86">満杯</b>':''}</div>
+    ${S.tank.length?'<div class="tankTag glass-panel" style="right:.75rem">魚をタップで詳細</div>':''}
+  </div>
+  ${sel&&selFish?`<div class="glass-panel panel anim-pop ${selFish.boss?'boss-frame':''}" style="margin-top:.75rem">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:1rem">
+      <img src="${A(selFish.img)}" alt="" class="${selFish.boss?'bossGlow':''}" style="width:12rem;max-width:100%;height:6rem;object-fit:contain">
+      <div style="flex:1;min-width:220px">
+        <p class="stars">${'★'.repeat(selFish.rarity)}<span class="off">${'★'.repeat(5-selFish.rarity)}</span> ${RARITY_LABEL[selFish.rarity]}${selFish.boss?' <span class="badge badgeGold">主クラス</span>':''}</p>
+        <h3 class="font-mincho" style="margin:.125rem 0;font-size:1.875rem;font-weight:900">${selFish.name}</h3>
+        <p style="margin:.25rem 0">現在 <b>${selVal.grown.toFixed(1)}cm</b>${selVal.grown>sel.size+.05?`<span class="dim">（釣った時は${sel.size.toFixed(1)}cm、+${(selVal.grown-sel.size).toFixed(1)}cm成長）</span>`:''}
+        ・ 現在の売値 <b class="gold">${yen(selVal.price)}</b>${selVal.price>=selVal.cap?' <span class="badge badgeGold">売値上限に達している</span>':''}</p>
+        <p class="dim" style="margin:.125rem 0;font-size:.875rem">釣った時の売値 ${yen(sel.base)} ・ 売値の上限 ${yen(selVal.cap)}（釣った時の+5%まで）${selVal.price>=selVal.cap?'。これ以上育てても売値は上がらない。':`。あと${yen(selVal.cap-selVal.price)}まで上がる。`}</p>
+        <p class="dim" style="margin:.125rem 0;font-size:.875rem">${sel.spot?esc(sel.spot)+'で':''}${new Date(sel.at).toLocaleDateString('ja-JP')}に釣った魚。${selFish.desc}</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:.5rem">
+        ${tankConfirmSell
+          ?`<button class="btn btnRed" onclick="sellTank(${tankSel})">本当に売る（${yen(selVal.price)}）</button>
+            <button class="btn glass-chip" onclick="tankConfirmSell=false;renderTank()">やめておく</button>`
+          :`<button class="btn btnGold" onclick="tankConfirmSell=true;renderTank()">この魚を売る（${yen(selVal.price)}）</button>`}
+      </div>
+    </div>
+    ${S.tank.length>1?`<div style="margin-top:.75rem;display:flex;flex-wrap:wrap;gap:.375rem" aria-label="水槽の魚一覧">
+      ${S.tank.map((t,i)=>{const f=fishById(t.id);return `<button class="btn ${i===tankSel?'':f.boss?'boss-frame':'glass-chip'}"
+        style="padding:.375rem .875rem;font-size:.875rem;${i===tankSel?'background:var(--accent);color:#fff':f.boss?'color:var(--gold)':''}"
+        onclick="tankSel=${i};tankConfirmSell=false;renderTank()">${f.boss?'主クラス・':''}${f.name} ${tankValue(t).grown.toFixed(1)}cm${tankValue(t).price>=tankValue(t).cap?'・売値上限':''}</button>`}).join('')}
+    </div>`:''}
+  </div>`:''}
+  <div class="careGrid">
+    <div class="glass-panel panel"><h3 class="font-mincho">餌やり</h3>
+      <p>全員に餌をやると、1回で約0.5%ずつ大きくなる。放っておいても1日約${(2*filter.rate).toFixed(1)}%ずつ育つ（オフライン中も）。売値は釣った時の+5%が上限。</p>
+      <button class="btn btnGreen btnBlock" ${!S.tank.length||S.money<feedCost?'disabled':''} onclick="feedAll()">
+      ${!S.tank.length?'魚がいない':S.money<feedCost?`餌代が足りない（${yen(feedCost)}）`:`餌をやる（${yen(feedCost)}）`}</button></div>
+    <div class="glass-panel panel"><h3 class="font-mincho">水槽の大きさ</h3>
+      <p>現在は${tier.label}（${S.tankCap}匹まで）。${next?`${next.label}に買い替えると${next.cap}匹まで飼える。`:'これ以上大きな水槽はない。'}</p>
+      ${next?`<button class="btn btnBlue btnBlock" ${S.money<next.price?'disabled':''} onclick="tankUpgrade()">
+        ${S.money<next.price?`お金が足りない（${yen(next.price)}）`:`${next.label}にする（${yen(next.price)}）`}</button>`
+        :'<p class="btn glass-chip btnBlock" style="color:var(--gold)">巨大水槽・最大サイズ</p>'}</div>
+    <div class="glass-panel panel"><h3 class="font-mincho">ろ過装置</h3>
+      <p>現在は${filter.label}（成長${filter.rate}倍）。${nextFilter?`${nextFilter.label}にすると成長が${nextFilter.rate}倍になる。`:'これ以上のろ過装置はない。'}</p>
+      ${nextFilter?`<button class="btn btnBlue btnBlock" ${S.money<nextFilter.price?'disabled':''} onclick="filterUpgrade()">
+        ${S.money<nextFilter.price?`お金が足りない（${yen(nextFilter.price)}）`:`${nextFilter.label}にする（${yen(nextFilter.price)}）`}</button>`
+        :'<p class="btn glass-chip btnBlock" style="color:var(--gold)">プロ仕様・最高性能</p>'}</div>
+  </div>
+  <p class="centerNote">魚は死なない。売値は釣った時の+5%までしか上がらないので、上限に達したら売るか、お気に入りを観賞用に飼い続けるかは自由。<br>
+  水槽と魚はセーブされる。アカウント登録すれば、別端末でも同じ水槽を引き継げる。</p>`;
+  renderHead();
+}
+function feedAll(){
+  const cost=100*Math.max(1,S.tank.length);
+  if(S.money<cost)return toast('餌代が足りない');
+  S.money-=cost;S.tank.forEach(t=>t.fed=(t.fed||0)+1);
+  S.history.unshift({label:'水槽の餌やり',amount:-cost,at:Date.now()});
+  save();renderTank();toast('餌をやった');
+}
+function sellTank(i){
+  const t=S.tank[i],f=fishById(t.id),price=tankValue(t).price;
+  S.money+=price;S.tank.splice(i,1);tankConfirmSell=false;
+  S.history.unshift({label:f.name+'（水槽）',amount:price,at:Date.now()});
+  save();renderTank();toast(f.name+'を'+yen(price)+'で売った');
+}
+function tankUpgrade(){
+  const tier=tankTier(),next=TANK_TIERS[TANK_TIERS.indexOf(tier)+1];
+  if(!next||S.money<next.price)return;
+  S.money-=next.price;S.tankCap=next.cap;
+  S.history.unshift({label:next.label+'に買い替え',amount:-next.price,at:Date.now()});
+  save();renderTank();toast(next.label+'にした');
+}
+function filterUpgrade(){
+  const next=FILTER_TIERS[S.filter+1];
+  if(!next||S.money<next.price)return;
+  S.money-=next.price;S.filter++;
+  S.history.unshift({label:next.label+'に交換',amount:-next.price,at:Date.now()});
+  save();renderTank();toast(next.label+'にした');
+}
+/* ================= ランキング / アカウント ================= */
+let rankTab='money';
+function renderRanking(tab){
+  rankTab=tab;
+  $('#ranking').innerHTML=`
+  <h2 class="screenTitle screen-title font-mincho">ランキング</h2>
+  <p class="sub">載るのは登録済みユーザーのみ。実記録のみで、モック順位はない。</p>
+  <div class="tabs" role="tablist">
+    <button role="tab" class="${tab==='money'?'on':'glass-chip'}" onclick="renderRanking('money')">所持金ランキング</button>
+    <button role="tab" class="${tab==='boss'?'on':'glass-chip'}" onclick="renderRanking('boss')">主の記録（ボス）</button>
+  </div>
+  <div class="glass-panel panel" style="margin-top:1rem;text-align:center;padding:2rem 1rem">
+    <p class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">${tab==='money'?'まだ記録がありません':'まだ主を釣った者はいない'}</p>
+    <p class="sub">公開版のアカウント・ランキングサーバーは準備中。登録が始まると、ここに登録済みユーザーの実記録が載る。<br>
+    今のあなたの記録：所持金 ${yen(S.money)}・累計 ${S.total}匹・図鑑 ${dexTotal()}/120種（端末内保存のため未掲載）</p>
+    <button class="btn glass-chip" style="margin-top:.75rem" onclick="show('account')">アカウント画面へ</button>
+  </div>`;
+}
+function renderAccount(){
+  $('#account').innerHTML=`
+  <h2 class="screenTitle screen-title font-mincho">アカウント</h2>
+  <p class="sub">登録は任意。登録しなくても、釣り・水槽・釣具屋・図鑑など本編は全部遊べる。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向けの機能（ランキングは登録済みユーザーのみ）。</p>
+  <div class="warnRed">⚠ これは趣味程度のゲームです。万一の情報流出に備え、普段使っているパスワードやユーザー名は絶対に入れないでください。ゲーム専用の名前とパスワードを使ってください。パスワードを忘れると復旧できません。</div>
+  <div class="warnGold">⚠ 端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。大事なセーブはアカウント登録をおすすめします。</div>
+  <div class="glass-panel panel" style="margin-top:1rem">
+    <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">登録してこのセーブを引き継ぐ</h3>
+    <p class="sub">公開版のアカウント登録（ユーザー名＋パスワード）は準備中です。始まったら、ここから今のセーブを引き継いで登録できるようになります。それまでは端末内保存で遊んでください。</p>
+    <label class="f"><span>ユーザー名（ゲーム専用）</span><input type="text" disabled placeholder="準備中"></label>
+    <label class="f"><span>パスワード（普段のものは絶対に入れない）</span><input type="password" disabled placeholder="準備中"></label>
+    <button class="btn btnRed btnBlock" style="margin-top:1rem;padding:1rem" disabled>登録する（準備中）</button>
+  </div>
+  <div class="glass-panel panel" style="margin-top:.75rem">
+    <h3 style="margin:0">最初からやり直す</h3>
+    <p class="sub">セーブを消して最初から始める。この操作は取り消せない。</p>
+    <button class="btn glass-chip" onclick="resetSave()">セーブをリセットする</button>
+  </div>`;
+}
+/* ================= マニュアル / 設定 / 作成者 ================= */
+function renderManual(){
+  $('#manual').innerHTML=`
+  <h2 class="screenTitle screen-title font-mincho">マニュアル</h2>
+  <p class="sub">遊び方と仕組みのまとめ。困ったらここを見よう</p>
+  <div class="glass-panel panel manualCard" style="margin-top:1rem">
+    <h3>1. 釣りの流れ</h3><p>キャストゲージ（金帯ジャストでクリティカル＝最遠・深場直撃）、前アタリと本アタリ、ルアーは巻く間だけアタリが進み、毛バリは自然なドリフト。ファイトは押して巻く＋左右ドラッグでいなす片手操作。ドラグAUTOと糸の限界（装備連動、入門約89%〜マグロ一式約124%）。ドラグはリールのブレーキ調整で、竿さばき（いなし）とは別物。魚は釣り上げるまで魚影のみ。</p>
+    <h3>2. 取り込み</h3><p>円形判定、緑で売値+5%、真ん中ナイスで+20%。外すと後退して再ファイト。</p>
+    <h3>3. 売る／水槽</h3><p>釣果は自動ポップアップ。選ぶ前に閉じると自動売却。水槽では餌やり1回+0.5%、売値は釣った時の+5%まで。</p>
+    <h3>4. お金</h3><p>桟橋・渓流は入場無料。船代と装備代がかかる。資金が心もとない時は釣具屋で手伝って日当¥3,000。収支履歴は釣具屋で確認。</p>
+    <h3>5. 装備</h3><p>渓流はフライ竿＋毛バリ、海・湖は通常装備。糸は強さ・感度・飛距離に影響。高ランクは累計匹数・図鑑・釣り場解放で買えるようになる。マグロ専用装備は大間向け。</p>
+    <h3>6. 耐久と修理</h3><p>ファイトで耐久が減り、0で壊れて装備不可。釣具屋で修理（糸は巻き替え）。</p>
+    <h3>7. 釣り場と解放</h3><p>前の釣り場の魚を5割半（55%）図鑑に登録すると次が開く。大間は遠洋沖合便のみ。時間帯・天気で大物率が変わる。</p>
+    <h3>8. ランキングと主クラス</h3><p>ランキングは登録済みユーザーのみ、実記録のみ。主は暗転演出と称号、金枠11種。主は強く、時間で疲れて弱る。</p>
+    <h3>9. アカウント</h3><p>登録は任意。普段のパスワードは絶対に入れない。端末内保存はブラウザデータ消去で消える。</p>
+  </div>
+  <button class="btn btnRed btnBlock" style="margin-top:1rem;padding:1rem;font-size:1.125rem" onclick="show('spots')">釣りに行く（釣り場を選ぶ）</button>`;
+}
+function renderSettings(){
+  $('#settings').innerHTML=`
+  <h2 class="screenTitle screen-title font-mincho">設定</h2>
+  <div class="glass-panel panel" style="margin-top:1rem">
+    <p style="margin:0;font-size:.875rem;font-weight:700">画質（3D釣り画面）</p>
+    <div class="tabs" role="group" aria-label="画質の選択">
+      ${[['auto','自動'],['high','高'],['mid','中'],['low','低']].map(([v,label])=>
+        `<button class="${S.quality===v?'on':'glass-chip'}" style="flex:1" onclick="S.quality='${v}';save();renderSettings();toast('画質を変更した')">${label}</button>`).join('')}
+    </div>
+    <p class="sub" style="font-size:.75rem">自動は端末の速さに合わせて調整する。</p>
+    <label class="f" style="display:flex;align-items:center;justify-content:space-between">
+      <span style="margin:0;color:var(--text)">音全体</span>
+      <input type="checkbox" ${S.sound!==false?'checked':''} style="width:1.25rem;height:1.25rem;accent-color:#d64533" onchange="S.sound=this.checked;save()"></label>
+    <label class="f" style="display:flex;align-items:center;justify-content:space-between">
+      <span style="margin:0;color:var(--text)">バイブレーション（対応端末のみ）</span>
+      <input type="checkbox" ${S.vibe?'checked':''} style="width:1.25rem;height:1.25rem;accent-color:#d64533" onchange="S.vibe=this.checked;save()"></label>
+    ${[['volAmb','環境音（水・風・鳥）'],['volBgm','BGM（控えめ）'],['volSfx','効果音（アタリ・ドラグ等）']].map(([id,label])=>`
+    <label class="f"><span style="display:flex;justify-content:space-between"><span>${label}</span><span>${Math.round((S[id]??0.5)*100)}%</span></span>
+      <input type="range" min="0" max="1" step=".05" value="${S[id]??0.5}" aria-label="${label}の音量"
+        onchange="S.${id}=+this.value;save();applyVolumes();renderSettings()"></label>`).join('')}
+    <p class="sub">環境音は釣り場で変わる（湖は水音と鳥、海は波、渓流はせせらぎ、船上は波と船の軋み）。音は最初のタップ以降に始まる。音量はこの端末に保存される。</p>
+  </div>`;
+}
+function renderCreator(){
+  $('#creator').innerHTML=`
+  <h2 class="screenTitle screen-title font-mincho">作成者</h2>
+  <div class="glass-panel panel" style="margin-top:1rem">
+    <p style="line-height:1.85">AI秘書と暮らす日々の管理人が作っています。</p>
+    <a href="https://rakurashi.github.io/ai-hisho-diary/profile.html" target="_blank" rel="noopener" style="text-decoration:none">
+      <button class="btn btnGold btnBlock" style="padding:1rem">管理人ページへ（外部サイト）</button></a>
+  </div>`;
+}
+/* ================= 3D（scene3d.js、今回は据え置き） ================= */
+let renderer,scene,camera,rodMesh,animId,glOK=false,glTried=false;
+function glLoading(on){const el=$('#glLoading');if(el)el.style.display=on?'flex':'none'}
+function glFallback(){
+  glOK=false;glLoading(false);
+  const fb=$('#glFallback'),c=$('#gl');
+  if(fb&&curSpot){fb.style.backgroundImage=`linear-gradient(rgba(5,20,38,.05),rgba(5,20,38,.35)),url(${A(curSpot.bg)})`;fb.style.display='block'}
+  if(c)c.style.visibility='hidden';
+  const m=$('#msg');if(m&&phase==='idle')m.textContent='3D表示が使えないため、写真背景で表示中';
+}
+function sizeGL(){
+  const c=$('#gl');if(!c||!renderer||!camera)return false;
+  const w=c.clientWidth||c.parentElement.clientWidth||innerWidth;
+  const h=c.clientHeight||c.parentElement.clientHeight||Math.max(320,innerHeight-58);
+  if(w<10||h<10)return false;
+  renderer.setSize(w,h,false);
+  const q=S.quality;renderer.setPixelRatio(q==='low'?1:q==='mid'?Math.min(1.5,devicePixelRatio||1):Math.min(2,devicePixelRatio||1));
+  camera.aspect=w/h;camera.updateProjectionMatrix();return true;
+}
+function startLoop(){
+  if(animId)return;let t=0,frames=0;
+  (function loop(){animId=requestAnimationFrame(loop);t+=.016;
+    try{
+      if(window.updateScene3D)updateScene3D(t,phase,dragX);
+      camera.position.y=2+Math.sin(t*1.3)*.05;renderer.render(scene,camera);
+      if(++frames===3){glOK=true;glLoading(false);const fb=$('#glFallback');if(fb)fb.style.display='none';$('#gl').style.visibility='visible'}
+    }catch(e){cancelAnimationFrame(animId);animId=null;glFallback()}
+  })();
+}
+function init3D(){
+  const c=$('#gl');glLoading(true);
+  const fb=$('#glFallback');if(fb)fb.style.display='none';c.style.visibility='visible';
+  if(!window.THREE){
+    if(!glTried){glTried=true;const s=document.createElement('script');
+      s.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+      s.onload=()=>init3D();s.onerror=()=>glFallback();document.head.appendChild(s);
+      setTimeout(()=>{if(!window.THREE&&!glOK)glFallback()},6000);return}
+    glFallback();return;
+  }
+  try{
+    if(!renderer){
+      renderer=new THREE.WebGLRenderer({canvas:c,antialias:true});
+      scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(60,1,.1,500);
+      c.addEventListener('webglcontextlost',e=>{e.preventDefault();glFallback()});
+      window.addEventListener('resize',()=>sizeGL());
+      if(window.ResizeObserver)new ResizeObserver(()=>sizeGL()).observe(c.parentElement);
+    }
+    buildScene();
+    requestAnimationFrame(()=>{requestAnimationFrame(()=>{
+      if(!sizeGL()){setTimeout(()=>{if(!sizeGL())glFallback();else startLoop()},300);return}
+      startLoop();setTimeout(()=>{if(!glOK)glFallback()},5000);
+    })});
+  }catch(e){glFallback()}
+}
+function buildScene(){
+  camera.position.set(0,2,8);camera.lookAt(0,1,-30);
+  scene.background=new THREE.Color(curSpot.sky[0]);
+  if(window.buildScene3D){
+    const h=buildScene3D(scene,curSpot,mode,THREE,{gearRank:gear(S.equip[curSpot.kind==='stream'?'flyrod':'rod']).rank,timeBand:timeBand(),weather,quality:S.quality});
+    rodMesh=h.rod;renderer.shadowMap.enabled=h.rendererHints.shadowMap;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  }
+}
+/* ================= 音 ================= */
+let AC=null,ambGain,bgmGain,sfxGain,bgmTimer=null;
+function applyVolumes(){
+  if(!AC)return;
+  const on=S.sound!==false?1:0;
+  ambGain.gain.value=on*(S.volAmb??.7)*.5;
+  bgmGain.gain.value=on*(S.volBgm??.25)*.18;
+  sfxGain.gain.value=on*(S.volSfx??.8);
+}
+function initAudio(){
+  if(AC)return;
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    ambGain=AC.createGain();ambGain.connect(AC.destination);
+    bgmGain=AC.createGain();bgmGain.connect(AC.destination);
+    sfxGain=AC.createGain();sfxGain.connect(AC.destination);
+    applyVolumes();
+    const len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+    let last=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;last=(last+.02*w)/1.02;d[i]=last*3.2}
+    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;
+    const filt=AC.createBiquadFilter();filt.type='lowpass';
+    filt.frequency.value=curSpot&&curSpot.kind==='stream'?1400:curSpot&&curSpot.kind==='sea'?700:450;
+    const lfo=AC.createOscillator(),lg=AC.createGain();
+    lfo.frequency.value=curSpot&&curSpot.kind==='sea'?.12:.05;lg.gain.value=.18;
+    const ag=AC.createGain();ag.gain.value=.55;lfo.connect(lg);lg.connect(ag.gain);
+    src.connect(filt);filt.connect(ag);ag.connect(ambGain);src.start();lfo.start();
+    const chords=[[261,329,392],[220,261,329],[174,220,261],[196,246,293]];let ci=0;
+    const playChord=()=>{if(!AC)return;chords[ci++%4].forEach(fr=>{
+      const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=fr;
+      g.gain.setValueAtTime(0,AC.currentTime);g.gain.linearRampToValueAtTime(.16,AC.currentTime+1.2);
+      g.gain.linearRampToValueAtTime(0,AC.currentTime+4.4);
+      o.connect(g);g.connect(bgmGain);o.start();o.stop(AC.currentTime+4.6)})};
+    playChord();bgmTimer=setInterval(playChord,4600);
+  }catch(e){}
+}
+document.addEventListener('pointerdown',()=>{initAudio();if(AC&&AC.state==='suspended')AC.resume()});
+function sfx(fr,dur=.15,type='sine',vol=.3){
+  if(!AC||S.sound===false)return;
+  const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=fr;
+  g.gain.setValueAtTime(vol,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+dur);
+  o.connect(g);g.connect(sfxGain);o.start();o.stop(AC.currentTime+dur);
+}
+/* ================= 保存方法の選択（初回） ================= */
+function saveChoice(){
+  if(localStorage.getItem('fishing-save-chosen'))return;
+  const ov=document.createElement('div');ov.id='saveChoice';
+  ov.innerHTML=`
+    <img class="bg" src="${A('assets/spot-mashu.webp')}" alt=""><div class="shade"></div>
+    <div class="in">
+      <p class="kicker">北から南へ、竿一本</p>
+      <h1 class="logo-text font-mincho">日本全国<br>釣り紀行</h1>
+      <div class="card glass-panel">
+        <h2 class="font-mincho">まず保存方法を選ぼう</h2>
+        <p style="line-height:1.8;color:#d9edf7">アカウント登録は任意。登録しなくても、釣り・水槽・釣具屋・図鑑など本編は全部遊べる。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向けの機能（ランキングは登録済みユーザーのみ）。</p>
+        <button class="choiceBtn" onclick="localStorage.setItem('fishing-save-chosen','local');document.querySelector('#saveChoice').remove()">
+          <b>登録なしで遊ぶ（端末内保存）</b><span>すぐに釣りへ。後から登録すれば、このセーブを引き継げる。</span></button>
+        <div class="warnGold">⚠ 端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。大事なセーブはアカウント登録をおすすめします。</div>
+        <button class="choiceBtn glass" onclick="localStorage.setItem('fishing-save-chosen','account');document.querySelector('#saveChoice').remove();show('account')">
+          <b>ユーザー名とパスワードで登録／ログイン</b><span>別端末で続きを遊べる。ランキングの表示名はユーザー名になる。</span></button>
+        <div class="warnRed">⚠ これは趣味程度のゲームです。万一の情報流出に備え、普段使っているパスワードやユーザー名は絶対に入れないでください。ゲーム専用の名前とパスワードを使ってください。パスワードを忘れると復旧できません。</div>
+      </div>
+    </div>`;
+  document.body.appendChild(ov);
+}
+setBackdrop('mashu');renderHead();renderTitle();saveChoice();

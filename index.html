@@ -1,134 +1,266 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>日本全国釣り紀行</title>
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>日本全国釣り紀行</title>
+<meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<style>*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:#081a2e;color:#eef6ff}header{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:rgba(8,26,46,.92)}header b{font-family:serif;letter-spacing:.08em}#money{color:#f2c14e;font-weight:800}button{background:#12385c;color:#fff;border:1px solid #3d6d96;border-radius:14px;padding:11px 16px;font-size:15px;cursor:pointer}button.on{background:#f2c14e;color:#222}button.big{display:block;width:100%;margin:10px 0;padding:16px;font-size:17px;font-weight:700}button.gold{background:linear-gradient(#f6c453,#e39a2d);color:#231600;border:0}.screen{display:none;max-width:900px;margin:auto;padding:16px 14px 90px}.screen.active{display:block}.hero{text-align:center;padding:44px 16px;border-radius:24px;background:linear-gradient(rgba(5,20,38,.25),rgba(5,20,38,.75)),url(assets/bg/mashu.webp) center/cover}.hero h1{font-family:serif;font-size:clamp(38px,10vw,72px);margin:8px;text-shadow:0 3px 14px #0009}.card{background:rgba(18,48,76,.92);border:1px solid #315d82;border-radius:18px;padding:14px;margin:10px 0}.card small{display:block;color:#b9d2e8;margin:5px 0}.locked{opacity:.55}.warn{color:#ffb3a0!important}.spotArt{height:110px;border-radius:14px;display:flex;align-items:flex-end;padding:10px;font-family:serif;font-size:28px;font-weight:800;text-shadow:0 2px 8px #000;margin-bottom:10px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}.tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 0}.tabs button{white-space:nowrap}#menu{position:fixed;inset:0 auto 0 0;width:min(320px,86vw);background:#0b2745;z-index:30;transform:translateX(-105%);transition:.25s;padding:18px;overflow:auto}#menu.open{transform:none}#menu h3{color:#9fc6e8}#menu button{display:block;width:100%;text-align:left;margin:6px 0}#fishing{max-width:none;padding:0}.stage{position:relative;height:calc(100dvh - 58px)}#gl{width:100%;height:100%;display:block}.chip{position:absolute;background:rgba(8,26,46,.72);border-radius:999px;padding:7px 12px;font-size:13px}#fishTitle{top:10px;left:10px}#casts{top:10px;right:10px}#msg{top:52px;left:50%;transform:translateX(-50%)}#actionBtn{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;width:min(520px,92vw);padding:18px;border-radius:999px;background:linear-gradient(#e85d4a,#c93b2a);border:0;font-size:18px;font-weight:800;touch-action:none}#gaugeWrap,#fightHud{position:absolute;left:50%;transform:translateX(-50%);bottom:92px;width:min(560px,94vw);background:rgba(8,26,46,.78);border-radius:16px;padding:12px}.bar{height:14px;background:#0a223c;border-radius:99px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#57d977,#f2c14e,#e84a3a)}#circle{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);width:170px;height:170px;border-radius:50%;border:14px solid #ffffff55;background:conic-gradient(from 240deg,#57d977 0 60deg,transparent 60deg);display:none}#needle{position:absolute;left:50%;top:50%;width:4px;height:76px;background:#fff;transform-origin:50% 0}.bossFrame{border:3px solid #f2c14e;border-radius:18px;box-shadow:0 0 24px #f2c14e88;padding:8px;text-align:center}.silhouette{filter:brightness(0) opacity(.55)}#toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);background:#000d;padding:12px 18px;border-radius:999px;opacity:0;z-index:50}#toast.show{opacity:1}
-/* --- visual fix pass --- */
-.screen{max-width:1100px}
-.hero{padding:56px 20px;text-align:left}
-.hero h1{font-size:clamp(44px,8vw,84px)}
-.titleGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
-.titleGrid button{padding:18px 6px;font-weight:700}
-.titleGrid .ic{display:block;font-size:13px;letter-spacing:.2em;color:#f2c14e;margin-bottom:6px}
-#menu{z-index:40;box-shadow:8px 0 32px #000a}
-#menu .closeX{position:absolute;top:10px;right:12px;width:40px;height:40px;border-radius:50%;padding:0;font-size:20px;line-height:1}
-#backdrop{position:fixed;inset:0;background:rgba(2,10,20,.62);z-index:35;opacity:0;pointer-events:none;transition:.25s}
-#backdrop.open{opacity:1;pointer-events:auto}
-header{gap:12px}
-header b{flex:1;text-align:center;white-space:nowrap;overflow:hidden}
-#burger{flex:0 0 auto;width:44px;height:44px;padding:0;font-size:20px}
-.spotArt{height:150px;align-items:flex-start;justify-content:flex-end}
-.spotArt .lockBadge{background:rgba(8,26,46,.85);color:#eef6ff;font-size:13px;font-family:sans-serif;font-weight:700;padding:5px 12px;border-radius:999px;text-shadow:none}
-.card.locked{opacity:1}
-.card.locked .spotArt{filter:grayscale(.85) brightness(.72)}
-.card .warn{color:#ffd9a0!important}
-.shopBanner{height:120px;border-radius:18px;display:flex;align-items:flex-end;padding:14px 18px;margin-bottom:8px;background-size:cover;background-position:center}
-.shopBanner span{font-family:serif;font-size:30px;font-weight:800;text-shadow:0 2px 10px #000}
-.gearCard{display:flex;flex-direction:column;gap:6px}
-.gearCard .gimg{height:130px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 65%,#1d4a70,#0e2c49);border-radius:12px;overflow:hidden}
-.gearCard .gimg img{max-height:124px;max-width:92%;object-fit:contain}
-.gearCard b{display:block;line-height:1.35}
-.tabs{scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-right:28px;mask-image:linear-gradient(90deg,#000 92%,transparent)}
-.tabs::-webkit-scrollbar{display:none}
-.dexCard{display:flex;flex-direction:column;gap:4px}
-.dexCard .fimg{height:110px;display:flex;align-items:center;justify-content:center;background:linear-gradient(#dceefb,#a9cde8);border-radius:12px;overflow:hidden}
-.dexCard .fimg img{max-height:104px;max-width:94%;object-fit:contain}
-.silhouette{filter:brightness(0) opacity(.72)}
-.tankStage{position:relative;height:min(52vh,420px);min-height:300px;border-radius:18px;overflow:hidden;margin-bottom:12px;background:linear-gradient(180deg,#7fc4e8 0%,#2e7fb8 34%,#14507e 72%,#0a3357 100%);box-shadow:inset 0 0 60px #062a4a99}
-.tankStage:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 18% 82%,#ffffff2e 0 6px,transparent 7px),radial-gradient(circle at 30% 64%,#ffffff26 0 4px,transparent 5px),radial-gradient(circle at 72% 78%,#ffffff2e 0 7px,transparent 8px),radial-gradient(circle at 84% 55%,#ffffff22 0 4px,transparent 5px),radial-gradient(circle at 55% 88%,#ffffff26 0 5px,transparent 6px)}
-.tankStage:after{content:"";position:absolute;left:0;right:0;bottom:0;height:44px;background:linear-gradient(180deg,transparent,#c9b18388),repeating-linear-gradient(90deg,#8a764f55 0 26px,#6e5c3d55 26px 52px)}
-.tankEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;text-shadow:0 2px 10px #000c;z-index:2;padding:20px;text-align:center}
+<link rel="stylesheet" href="theme.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.55}
+img{user-select:none;-webkit-user-drag:none}
+#backdropImg{position:fixed;inset:0;z-index:0;pointer-events:none}
+#backdropImg img{width:100%;height:100%;object-fit:cover;opacity:.5}
+#backdropImg:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,20,38,.70),rgba(5,20,38,.86) 55%,rgba(4,16,32,.94))}
+.wrap{position:relative;z-index:1;max-width:64rem;margin:0 auto;padding:0 .75rem calc(1rem + env(safe-area-inset-bottom))}
+header{position:relative;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.75rem 0 .5rem}
+.chip{display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;padding:.375rem .75rem;font-size:.875rem}
+.chip b{color:var(--text)} .gold{color:var(--gold);font-weight:900} .dim{color:var(--dim)}
+#moneyChip{font-weight:900;color:var(--gold)}
+.pcNav{margin-left:auto;display:none;flex-wrap:wrap;gap:.375rem}
+.pcNav button{display:flex;align-items:center;gap:.375rem;border-radius:999px;padding:.375rem .75rem;font-size:.875rem;font-weight:700}
+.pcNav button.on{background:var(--accent);color:#fff}
+.pcNav svg,.menuBtn svg{width:1.1rem;height:1.1rem}
+.menuWrap{position:relative;margin-left:auto}
+#burger{width:2.75rem;height:2.5rem;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+#burger i{display:block;width:1.25rem;height:3px;border-radius:99px;background:#fff}
+#menu{position:absolute;right:0;top:3rem;z-index:30;width:14rem;max-width:calc(100vw - 1.5rem);max-height:calc(100dvh - 5.5rem);overflow-y:auto;padding:.5rem;display:none;flex-direction:column;gap:.25rem}
+#menu.open{display:flex}
+#menu h3{margin:.5rem .75rem .125rem;font-size:11px;font-weight:900;letter-spacing:.2em;color:var(--dim)}
+#menu button{display:flex;align-items:center;gap:.625rem;border-radius:1rem;padding:.625rem 1rem;text-align:left;font-weight:900}
+#menu button svg{width:1.25rem;height:1.25rem;flex:0 0 auto}
+#menu button.on{background:var(--accent);color:#fff}
+#menu button.hot{background:linear-gradient(180deg,#e85a44,#c23a28);color:#fff}
+@media(min-width:1024px){.pcNav{display:flex}.menuWrap{display:none}}
+@media(max-width:639px){.hideSm{display:none!important}}
+.screen{display:none;padding-bottom:2rem}
+.screen.active{display:block}
+.screenTitle{font-size:1.875rem;font-weight:900;margin:0}
+.sub{margin-top:.25rem;font-size:.875rem;color:var(--dim);line-height:1.6}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border-radius:999px;padding:.75rem 1.25rem;font-weight:900}
+.btnRed{background:linear-gradient(180deg,#e85a44,#c23a28);color:#fff;box-shadow:0 12px 28px rgba(194,58,40,.45)}
+.btnGold{background:linear-gradient(180deg,#e8b44a,#c99634);color:#3a2a08}
+.btnBlue{background:linear-gradient(180deg,#2e9ac4,#176a94);color:#fff}
+.btnGreen{background:linear-gradient(180deg,#57b368,#357a44);color:#fff}
+.btnBlock{display:flex;width:100%}
+.panel{padding:1rem}
+.hero{position:relative;height:38dvh;min-height:300px;overflow:hidden;border-radius:1.6rem;border:1px solid var(--border);box-shadow:0 25px 50px rgba(2,10,20,.5)}
+.hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,24,46,.70),rgba(4,24,46,.25) 55%,transparent)}
+.hero .heroText{position:absolute;inset:0 0 auto 0;padding:1.25rem 1.25rem 3.5rem;pointer-events:none}
+.kicker{margin:0;font-size:.75rem;font-weight:900;letter-spacing:.42em;color:#bfe3f2;text-shadow:0 2px 8px rgba(2,12,24,.8)}
+.hero h1{margin:.375rem 0 0;font-size:3rem;font-weight:900;line-height:1.08}
+@media(min-width:640px){.hero h1{font-size:3.75rem}}
+.hero .lead{margin:.5rem 0 0;max-width:78%;font-size:.875rem;font-weight:700;line-height:1.7;color:#fff;text-shadow:0 2px 8px rgba(2,12,24,.9)}
+.hero .meta{margin:.375rem 0 0;font-size:.75rem;font-weight:700;color:#bfe3f2;text-shadow:0 2px 8px rgba(2,12,24,.9)}
+.heroStats{position:absolute;left:.75rem;bottom:.75rem;display:flex;flex-wrap:wrap;gap:.5rem}
+.stat{display:flex;align-items:center;gap:.5rem;padding:.5rem .875rem}
+.stat .num{font-size:1.125rem;font-weight:900;line-height:1}
+.stat .lbl{font-size:11px;font-weight:700;color:var(--dim)}
+.yenBadge{display:flex;width:1.5rem;height:1.5rem;align-items:center;justify-content:center;border-radius:999px;background:var(--gold);font-size:.75rem;font-weight:900;color:#3a2a08}
+.startBtn{margin-top:.75rem;width:100%;padding:1rem;font-size:1.25rem}
+.startBtn svg{width:1.5rem;height:1.5rem}
+.titleMenu{margin-top:.75rem;display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem}
+@media(min-width:640px){.titleMenu{grid-template-columns:repeat(7,1fr)}}
+.titleMenu button{display:flex;flex-direction:column;align-items:center;gap:.375rem;padding:.875rem .25rem;font-weight:900;color:#d9edf7}
+.titleMenu svg{width:1.5rem;height:1.5rem}
+.titleMenu span{font-size:.75rem}
+@media(min-width:640px){.titleMenu span{font-size:.875rem}}
+.noticeGold{margin-top:.75rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;border:1px solid var(--gold);padding:.75rem 1rem;font-size:.875rem;line-height:1.7}
+.centerNote{margin:1rem auto 0;text-align:center;font-size:.875rem;line-height:1.8;color:var(--dim)}
+/* spots timeline */
+.timeline{position:relative;margin-top:1.25rem}
+.timeline:before{content:"";position:absolute;left:19px;top:1rem;bottom:1rem;width:4px;border-radius:99px;background:linear-gradient(180deg,#7ac4d9,#3fa7c4,#1fb3c4);opacity:.6}
+.timeline ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1rem}
+.timeline li{position:relative;padding-left:3rem}
+.spotNum{position:absolute;left:0;top:1.5rem;width:2.5rem;height:2.5rem;border-radius:999px;border:4px solid var(--bg);display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;background:#3d5a6b;z-index:1}
+.spotNum.un{background:var(--accent)}
+@media(min-width:640px){
+ .timeline:before{left:50%}
+ .timeline li{width:calc(50% - 28px);padding-left:0}
+ .timeline li.left{align-self:flex-start}.timeline li.right{align-self:flex-end}
+ .timeline li.left .spotNum{left:auto;right:-3rem}.timeline li.right .spotNum{left:-3rem}
+}
+.spotCard{overflow:hidden;border-radius:1.5rem}
+.spotThumb{position:relative;height:7rem}
+.spotThumb img{width:100%;height:100%;object-fit:cover;display:block}
+.spotThumb .lockShade{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.spotBody{padding:1rem}
+.spotBody h3{margin:.125rem 0 0;font-size:1.5rem;font-weight:900}
+.spotBody p{margin:.25rem 0 0;font-size:.875rem;line-height:1.65}
+.prefLine{font-size:.75rem!important;font-weight:700;letter-spacing:.12em;color:var(--dim)}
+.reco{font-weight:700;color:#bfe3f2}
+.lockNote{margin-top:.75rem!important;border-radius:1.5rem;padding:.75rem;text-align:center;font-weight:700;color:var(--dim)}
+/* prep */
+.prepHero{position:relative;margin-top:.75rem;height:8rem;overflow:hidden;border-radius:1.6rem;border:1px solid var(--border);box-shadow:0 20px 40px rgba(2,10,20,.45)}
+.prepHero img{width:100%;height:100%;object-fit:cover;display:block}
+.prepHero .tag{position:absolute;left:.75rem;bottom:.75rem;padding:.5rem .875rem}
+.equipGrid{margin-top:.5rem;display:grid;grid-template-columns:repeat(2,1fr);gap:.5rem}
+@media(min-width:640px){.equipGrid{grid-template-columns:repeat(4,1fr)}}
+.equipFig{margin:0;overflow:hidden;border-radius:1rem;border:1px solid var(--border)}
+.equipFig .art{height:3.5rem}
+@media(min-width:640px){.equipFig .art{height:5rem}}
+.equipFig figcaption{padding:.25rem .5rem;font-size:11px;font-weight:700;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.modeCard{margin-top:.75rem;border-radius:1.5rem;padding:1rem}
+.modeCard h3{margin:0;font-size:1.25rem;font-weight:900}
+.modeCard dl{margin:.75rem 0 0;font-size:.875rem}
+.modeCard dl div{display:flex;justify-content:space-between;padding:.125rem 0}
+.modeCard dt{color:var(--dim)} .modeCard dd{margin:0;font-weight:700}
+.modeCard .total{border-top:1px solid var(--border);padding-top:.25rem;font-size:1rem}
+.warnBox{margin-top:.75rem;border-radius:1rem;border:1px solid rgba(232,180,74,.6);background:rgba(232,180,74,.1);padding:.75rem;font-size:.875rem;line-height:1.7}
+.warnBox b{color:#e8b44a}
+/* tabs / cards */
+.tabs{margin-top:1rem;display:flex;flex-wrap:wrap;gap:.375rem}
+.tabs button{border-radius:999px;padding:.5rem 1rem;font-size:.875rem;font-weight:900}
+.tabs button.on{background:var(--accent);color:#fff}
+.grid{margin-top:.75rem;display:grid;grid-template-columns:1fr;gap:.75rem}
+@media(min-width:640px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1024px){.grid3{grid-template-columns:repeat(3,1fr)}}
+.itemCard{overflow:hidden;border-radius:1.5rem;display:flex;flex-direction:column}
+.itemArt{height:9rem;position:relative}
+.itemArt img{width:100%;height:100%;object-fit:contain;padding:.375rem;filter:drop-shadow(0 8px 12px rgba(2,12,24,.55))}
+.itemBody{padding:.875rem 1rem 1rem;display:flex;flex-direction:column;gap:.375rem;flex:1}
+.itemBody h4{margin:0;font-size:1.05rem;line-height:1.4}
+.badge{display:inline-block;border-radius:999px;padding:.125rem .625rem;font-size:.75rem;font-weight:900}
+.badgeGold{background:var(--gold);color:#3a2a08}
+.statBar{font-size:.75rem}
+.statBar .row{display:flex;justify-content:space-between;font-weight:700;color:var(--dim)}
+.bar{height:.5rem;border-radius:99px;background:#0a2c48;overflow:hidden;margin-top:.125rem}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#3fa7c4,#e8b44a)}
+.durBar i{background:#3fae8c}.durBar.low i{background:#e8b44a}.durBar.broken i{background:#d64533}
+.shopBanner{position:relative;height:11rem;overflow:hidden;border-radius:1.6rem;border:1px solid var(--border);box-shadow:0 20px 40px rgba(2,10,20,.45)}
+@media(min-width:640px){.shopBanner{height:14rem}}
+.shopBanner img{width:100%;height:100%;object-fit:cover;display:block}
+.shopBanner .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,24,46,.55),transparent 55%,rgba(4,24,46,.55))}
+.shopBanner .in{position:absolute;inset:auto 0 0 0;padding:1rem 1.25rem}
+/* dex */
+.dexCard{padding:1rem;border-radius:1.5rem;text-align:left;width:100%}
+.dexCard .fishArt{height:7rem;display:flex;align-items:center;justify-content:center}
+.dexCard .fishArt img{max-height:100%;max-width:100%;object-fit:contain}
+.silhouette{filter:brightness(0) invert(.42) sepia(.9) hue-rotate(165deg) saturate(1.1) opacity(.8)}
+.bossGlow{filter:drop-shadow(0 0 14px rgba(255,205,90,.85)) drop-shadow(0 0 34px rgba(232,180,74,.5)) saturate(1.12)}
+.stars{color:var(--gold);font-size:.75rem;font-weight:900}
+.stars .off{color:var(--dim)}
+/* tank */
+.tankHead{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.5rem}
+.tankStage{position:relative;margin-top:.75rem;height:52dvh;min-height:340px;overflow:hidden;border-radius:1.6rem;border:2px solid rgba(150,210,235,.45);box-shadow:0 18px 44px rgba(2,20,40,.55),inset 0 0 60px rgba(20,110,160,.35)}
+.tankStage>img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tankStage .sheen{position:absolute;inset:0;pointer-events:none;background:linear-gradient(112deg,rgba(255,255,255,.16),rgba(255,255,255,.02) 26%,transparent 55%,rgba(255,255,255,.07) 82%,transparent)}
+.bubble{position:absolute;bottom:-4%;border-radius:999px;border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.15)}
+.tankFish{position:absolute;padding:0;background:none}
+.tankFish img{width:100%;display:block}
+.tankTag{position:absolute;bottom:.75rem;padding:.5rem .875rem;font-size:.75rem;font-weight:700;color:var(--dim)}
+.tankEmpty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;padding:0 1.5rem;text-align:center}
+.tankEmpty h3{margin:0;font-size:1.5rem;font-weight:900;color:#fff;text-shadow:0 2px 10px rgba(2,24,44,.9)}
+.tankEmpty p{margin:0;max-width:24rem;font-size:.875rem;font-weight:700;line-height:1.7;color:#d9edf7;text-shadow:0 2px 8px rgba(2,24,44,.9)}
+.careGrid{margin-top:.75rem;display:grid;gap:.75rem}
+@media(min-width:640px){.careGrid{grid-template-columns:repeat(3,1fr)}}
+.careGrid .panel{display:flex;flex-direction:column}
+.careGrid h3{margin:0;font-size:1.125rem;font-weight:900}
+.careGrid p{flex:1;font-size:.875rem;line-height:1.7;color:var(--dim)}
+/* fishing */
+#fishing{padding:0}
+.stage{position:relative;height:calc(100dvh - 4.5rem);min-height:420px;border-radius:1.6rem;overflow:hidden;border:1px solid var(--border)}
+#gl{width:100%;height:100%;display:block}
 #glFallback{position:absolute;inset:0;background-size:cover;background-position:center;display:none}
-#glLoading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:linear-gradient(#7db8e8,#17607f);z-index:5;color:#fff;font-weight:700;text-shadow:0 2px 8px #0008}
-#glLoading .spin{width:44px;height:44px;border-radius:50%;border:5px solid #ffffff55;border-top-color:#fff;animation:glspin .8s linear infinite}
+#glLoading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:linear-gradient(#7db8e8,#17607f);z-index:5;color:#fff;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+#glLoading .spin{width:44px;height:44px;border-radius:50%;border:5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:glspin .8s linear infinite}
 @keyframes glspin{to{transform:rotate(360deg)}}
-@media(max-width:640px){.titleGrid{grid-template-columns:repeat(2,1fr)}.hero{padding:36px 16px}}
-
-/* --- space-version UI alignment --- */
-:root{--navy:#081a2e;--panel:rgba(13,38,64,.88);--line:#315d82;--gold:#f2c14e;--red:#e85d4a;--ink:#eef6ff;--sub:#b9d2e8}
-body{background:linear-gradient(180deg,#0a2138,#061525)}
-#title{padding-top:0}
-.hero{position:relative;min-height:min(72dvh,640px);display:flex;flex-direction:column;justify-content:flex-end;
- padding:28px 26px 30px;border-radius:0 0 28px 28px;margin:0 -14px;overflow:hidden}
-.hero:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,16,30,.18) 0%,rgba(4,16,30,0) 38%,rgba(4,16,30,.55) 72%,rgba(4,16,30,.88) 100%)}
-.hero>*{position:relative;z-index:1}
-.hero .kicker{letter-spacing:.34em;font-size:13px;font-weight:700;color:#ffe9b0;text-shadow:0 2px 10px #000}
-.hero h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-weight:800;
- font-size:clamp(52px,11vw,96px);line-height:1.08;margin:10px 0 12px;letter-spacing:.04em;
- text-shadow:0 4px 24px #000c,0 1px 0 #000}
-.hero p{max-width:640px;color:#e8f3fd;text-shadow:0 2px 10px #000;margin:0 0 16px;line-height:1.7}
-.chipRow{display:flex;flex-wrap:wrap;gap:8px}
-.statChip{background:rgba(6,22,40,.72);border:1px solid #ffffff3d;border-radius:999px;
- padding:8px 16px;font-weight:800;backdrop-filter:blur(4px)}
-.statChip .lbl{color:var(--sub);font-size:12px;margin-right:8px;letter-spacing:.12em}
-.statChip .val{color:var(--gold)}
-.startBtn{display:block;width:100%;margin:18px 0 4px;padding:20px;border:0;border-radius:999px;
- background:linear-gradient(180deg,#f06a52,#cf3d28);color:#fff;font-size:20px;font-weight:800;
- letter-spacing:.06em;box-shadow:0 10px 28px #c93b2a55;cursor:pointer}
-.startBtn:active{transform:translateY(1px)}
-.titleGrid button{background:var(--panel);border:1px solid var(--line);border-radius:18px;color:var(--ink)}
-.titleGrid button:active{background:#17456e}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:18px}
-h2{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;letter-spacing:.06em}
-.tabs button{border-radius:999px}
-button.on{background:var(--gold);color:#231600;border-color:var(--gold);font-weight:800}
-#money{color:var(--gold)}
-
-/* --- space tokens exact --- */
-:root{--bg:#06182b;--surface:rgba(9,30,52,.86);--surface2:rgba(20,52,82,.85);--text:#f4f7f2;--dim:#b7cfdb;--border:rgba(126,193,224,.32);--accent:#d64533;--gold:#e8b44a;--radius:14px}
-body{background:var(--bg);color:var(--text)}
-.card,button{background:linear-gradient(160deg,rgba(13,42,70,.88),rgba(6,24,44,.86));border:1px solid var(--border);border-radius:1.25rem;box-shadow:0 10px 28px rgba(2,10,20,.45),inset 0 1px 0 rgba(255,255,255,.09)}
-button{color:var(--text)}
-h2{font-size:30px;margin:18px 0 14px;position:relative;padding-bottom:12px}
-h2:after{content:"";position:absolute;left:0;bottom:0;width:64px;height:4px;border-radius:99px;background:linear-gradient(90deg,#d64533,#e8b44a)}
-.hero{min-height:38dvh;height:38dvh;min-height:300px;border-radius:1.6rem;margin:12px 0 0;border:1px solid var(--border);box-shadow:0 24px 48px rgba(2,10,20,.5);justify-content:flex-start;padding:20px 20px 64px}
-.hero:before{background:linear-gradient(180deg,rgba(4,24,46,.70),rgba(4,24,46,.25) 55%,transparent)}
-.hero .kicker{color:#bfe3f2;letter-spacing:.42em;font-size:12px}
-.hero h1{font-size:clamp(48px,9vw,60px);background:linear-gradient(180deg,#fff 20%,#cfeaf7 55%,#7fc4de);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 rgba(6,32,54,.85)) drop-shadow(0 8px 22px rgba(2,12,24,.65));text-shadow:none}
-.hero p{font-size:14px;font-weight:700;max-width:78%}
-.hero .chipRow{position:absolute;left:12px;bottom:12px;z-index:2}
-.statChip{background:linear-gradient(160deg,rgba(13,42,70,.88),rgba(6,24,44,.86));border:1px solid var(--border);border-radius:1.25rem;padding:8px 14px}
-.statChip .val{color:var(--gold);font-size:18px}
-.statChip .lbl{color:var(--dim)}
-.startBtn{background:linear-gradient(180deg,#e85a44,#c23a28);box-shadow:0 12px 28px rgba(194,58,40,.45);padding:16px;font-size:20px}
-button.gold{background:linear-gradient(180deg,#e8b44a,#c99634);color:#3a2a08}
-button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
-.tabs button.on{background:var(--accent)}
-header{background:rgba(6,24,43,.88);backdrop-filter:blur(10px)}
-#money{background:linear-gradient(160deg,rgba(13,42,70,.88),rgba(6,24,44,.86));border:1px solid var(--border);border-radius:999px;padding:6px 14px;color:var(--gold);font-weight:900;font-size:14px}
-#menu{background:linear-gradient(160deg,rgba(13,42,70,.95),rgba(6,24,44,.95));border-right:1px solid var(--border)}
-#menu h3{font-size:11px;letter-spacing:.2em;color:var(--dim)}
-#menu button{border-radius:1rem;text-align:left;font-weight:700}
-.bossFrame{border:2px solid var(--gold);background:linear-gradient(160deg,rgba(66,48,10,.78),rgba(13,42,70,.9) 58%,rgba(6,24,44,.9));box-shadow:0 0 26px rgba(232,180,74,.45),inset 0 0 18px rgba(232,180,74,.25)}
-.spotArt{height:112px;border-radius:1rem}
-.shopBanner{height:176px;border-radius:1.6rem;border:1px solid var(--border)}
-.tankStage{height:52dvh;min-height:340px;border-radius:1.6rem;border:2px solid rgba(150,210,235,.45)}
-@media(min-width:640px){.shopBanner{height:224px}.hero h1{font-size:60px}}
-</style></head><body>
-<header><button id="burger" aria-label="メニュー" onclick="toggleMenu()">☰</button><b>日本全国釣り紀行</b><span id="money"></span></header><div id="backdrop" onclick="toggleMenu(false)"></div>
-<nav id="menu"><button class="closeX" aria-label="閉じる" onclick="toggleMenu(false)">×</button><h3>あそぶ</h3><button onclick="show('spots')">釣り場</button><button onclick="show('tank')">水槽</button><h3>そなえる</h3><button onclick="show('equip')">装備</button><button onclick="show('shop')">釣具屋</button><h3>ながめる</h3><button onclick="show('dex')">図鑑</button><button onclick="show('ranking')">ランキング</button><h3>その他</h3><button onclick="show('account')">アカウント</button><button onclick="show('manual')">マニュアル</button><button onclick="show('settings')">設定</button><button onclick="show('creator')">作成者</button></nav>
-<section id="title" class="screen active"><div class="hero"><div class="kicker">北から南へ、竿一本</div><h1>日本全国<br>釣り紀行</h1><p>摩周湖と東京湾から、慶良間諸島、大間まで名所11か所。魚120種。主クラス11種との勝負が待っている。</p><div class="chipRow"><span class="statChip"><span class="lbl">所持金</span><span class="val" id="titleMoney">¥50,000</span></span><span class="statChip"><span class="lbl">図鑑</span><span class="val" id="titleDex">0/120種</span></span><span class="statChip"><span class="lbl">釣り場</span><span class="val" id="titleSpots">2/11</span></span></div></div><button class="startBtn" onclick="show('spots')">釣りに行く（釣り場を選ぶ）</button>
-<div class="titleGrid">
-<button onclick="show('equip')"><span class="ic">SOUBI</span>装備</button><button onclick="show('shop')"><span class="ic">SHOP</span>釣具屋</button><button onclick="show('dex')"><span class="ic">ZUKAN</span>図鑑</button><button onclick="show('tank')"><span class="ic">SUISOU</span>水槽</button>
-<button onclick="show('ranking')"><span class="ic">RANK</span>ランキング</button><button onclick="show('account')"><span class="ic">ACCOUNT</span>アカウント</button><button onclick="show('manual')"><span class="ic">MANUAL</span>マニュアル</button><button onclick="show('creator')"><span class="ic">CREATOR</span>作成者</button></div>
-<p><small>入場無料（桟橋・渓流）。釣った魚は売るか水槽へ。渓流は毛バリ、船では大物率が上がる。朝夕のまずめと天候の変化が狙い目。</small></p><div class="card"><b>端末内保存で遊んでいます</b><p>端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。大事なセーブはアカウント登録をおすすめします。</p></div></section>
-<section id="spots" class="screen"><h2>釣り場</h2><div id="spotList" class="grid"></div></section>
-<section id="prep" class="screen"><div id="prepBody"></div><button onclick="show('spots')">戻る</button></section>
-<section id="fishing" class="screen"><div class="stage"><div id="glFallback"></div><canvas id="gl"></canvas><div id="glLoading"><div class="spin"></div><div>釣り場を読み込み中…</div></div><span class="chip" id="fishTitle"></span><span class="chip" id="casts"></span><span class="chip" id="msg">キャストしよう</span><div id="gaugeWrap" style="display:none"><div>キャストゲージ（右端がクリティカル）</div><div class="bar"><i id="gaugeFill"></i></div></div><div id="fightHud" style="display:none"><div id="tensionTxt"></div><div class="bar"><i id="tension"></i></div><div>寄せ具合</div><div class="bar"><i id="prog"></i></div><div>魚のスタミナ</div><div class="bar"><i id="stam"></i></div><div id="dirTxt"></div><button onclick="fight.auto=!fight.auto;this.textContent='ドラグ '+(fight.auto?'AUTO':'手動')">ドラグ AUTO</button> <button onclick="fight.drag=Math.max(1,fight.drag-1)">− 弱める</button> <button onclick="fight.drag=Math.min(5,fight.drag+1)">＋ 強める</button></div><div id="circle"><div id="needle"></div></div><button id="actionBtn" onclick="action()">キャスト開始</button></div></section>
-<section id="catch" class="screen"><div id="catchBody" style="text-align:center"></div></section>
-<section id="shop" class="screen"><div class="shopBanner" id="shopBanner"><span>釣具屋</span></div><div class="tabs" id="shopTabs"></div><div id="shopList" class="grid"></div></section>
-<section id="equip" class="screen"><h2>装備</h2><p id="equipHead"></p><div class="tabs" id="equipTabs"></div><div id="equipList" class="grid"></div></section>
-<section id="dex" class="screen"><h2>図鑑</h2><div class="tabs" id="dexTabs"></div><div id="dexList" class="grid"></div></section>
-<section id="dexDetail" class="screen"><div id="dexBody"></div><button onclick="show('dex')">図鑑へ戻る</button></section>
-<section id="tank" class="screen"><h2>水槽</h2><div id="tankList" class="grid"></div></section>
-<section id="ranking" class="screen"><h2>ランキング</h2><div class="card">所持金の多い順。載るのは登録済みユーザーのみ。登録するとランキングに載ります。</div>
-<div class="tabs"><button class="on">所持金ランキング</button><button onclick="toast('主の記録：まだ主を釣った者はいない（登録者のみ・大きさ順）')">主の記録（ボス）</button></div>
-<div class="card">まだ記録がありません。実記録のみで、モック順位はありません。</div></section>
-<section id="account" class="screen"><h2>アカウント</h2><div class="card"><p>これは趣味程度のゲームです。万一の情報流出に備え、普段使っているパスワードやユーザー名は絶対に入れないでください。ゲーム専用の名前とパスワードを使ってください。パスワードを忘れると復旧できません。</p><p>登録なしでも端末内保存で遊べます。アカウント登録は準備中です。</p></div></section>
-<section id="manual" class="screen"><h2>マニュアル</h2><p>遊び方と仕組みのまとめ。困ったらここを見よう</p><div class="card"><h3>1. 釣りの流れ</h3><p>キャストゲージ（金帯ジャストでクリティカル＝最遠・深場直撃）、前アタリと本アタリ、ルアーは巻く間だけアタリが進み、毛バリは自然なドリフト。ファイトは押して巻く＋左右ドラッグでいなす片手操作。ドラグAUTOと糸の限界（装備連動、入門約89%〜マグロ一式約124%）。ドラグはリールのブレーキ調整で、竿さばき（いなし）とは別物。魚は釣り上げるまで魚影のみ。</p><h3>2. 取り込み</h3><p>円形判定、緑で売値+5%、真ん中ナイスで+20%。外すと後退して再ファイト。</p><h3>3. 売る／水槽</h3><p>釣果は自動ポップアップ。選ぶ前に閉じると自動売却。水槽では餌やり1回+0.5%、売値は釣った時の+5%まで。</p><h3>4. お金</h3><p>桟橋・渓流は入場無料。船代と装備代がかかる。資金が心もとない時は釣具屋で手伝って日当¥3,000。収支履歴は釣具屋で確認。</p><h3>5. 装備</h3><p>渓流はフライ竿＋毛バリ、海・湖は通常装備。糸は強さ・感度・飛距離に影響。高ランクは累計匹数・図鑑・釣り場解放で買えるようになる。マグロ専用装備は大間向け。</p><h3>6. 耐久と修理</h3><p>ファイトで耐久が減り、0で壊れて装備不可。釣具屋で修理（糸は巻き替え）。</p><h3>7. 釣り場と解放</h3><p>前の釣り場の魚を5割半（55%）図鑑に登録すると次が開く。大間は遠洋沖合便のみ。時間帯・天気で大物率が変わる。</p><h3>8. ランキングと主クラス</h3><p>ランキングは登録済みユーザーのみ、実記録のみ。主は暗転演出と称号、金枠11種。主は強く、時間で疲れて弱る。</p><h3>9. アカウント</h3><p>登録は任意。普段のパスワードは絶対に入れない。端末内保存はブラウザデータ消去で消える。</p></div><div class="card" style="display:none"><h3>釣り方</h3><p>キャストゲージを止めて投げる。餌はウキ、ルアーは巻き、毛バリは自然なドリフトでアタリを取る。</p><h3>ファイト</h3><p>押しながら巻き、左右ドラッグで竿を倒していなす。ドラグはリールのブレーキ調整で、魚の引きで糸が出る強さを決めるもの。竿さばき（いなし）とは別物。糸が太いほど限界が高い。</p><h3>取り込み</h3><p>円形判定成功で売値+5%、中心ナイスで+20%。</p><h3>お金と装備</h3><p>魚を売って稼ぎ、船代と装備に使う。耐久は釣具屋で修理。渓流はフライ、海・湖は通常装備。</p></div></section>
-<section id="settings" class="screen"><h2>設定</h2><div class="card"><label>画質 <select id="quality" onchange="S.quality=this.value;save();toast('画質を変更した')"><option value="auto">自動</option><option value="high">高</option><option value="mid">中</option><option value="low">低</option></select></label><p>環境音 <input type="range" min="0" max="1" step=".05" id="volAmb" onchange="S.volAmb=+this.value;save();if(ambGain)ambGain.gain.value=S.volAmb*.5"></p>
-<p>BGM <input type="range" min="0" max="1" step=".05" id="volBgm" onchange="S.volBgm=+this.value;save();if(bgmGain)bgmGain.gain.value=S.volBgm*.18"></p>
-<p>効果音 <input type="range" min="0" max="1" step=".05" id="volSfx" onchange="S.volSfx=+this.value;save();if(sfxGain)sfxGain.gain.value=S.volSfx"></p>
-<p><label><input type="checkbox" id="vibe" onchange="S.vibe=this.checked;save()"> バイブ</label></p><p><small>環境音は釣り場で変わる（湖は水音と鳥、海は波、渓流はせせらぎ、船上は波と船の軋み）。音は最初のタップ以降に始まる。音量はこの端末に保存される。画質は釣り画面のボタンと連動。</small></p>
-<button onclick="if(confirm('セーブをリセットする？')){localStorage.removeItem('fishing-save');location.reload()}">セーブリセット</button></div></section>
-<section id="creator" class="screen"><h2>作成者</h2><div class="card"><p>AI秘書と暮らす日々の管理人が作っています。</p><a href="https://rakurashi.github.io/ai-hisho-diary/profile.html" target="_blank" rel="noopener"><button class="big">管理人ページへ（外部サイト）</button></a></div></section>
-<div id="toast"></div><script src="assets.js"></script><script src="gear-data.js"></script><script src="knowledge.js"></script><script src="scene3d.js"></script><script src="game.js"></script><script>document.querySelector('#shopBanner').style.backgroundImage=`linear-gradient(rgba(0,0,0,.05),rgba(0,0,0,.45)),url(${A('assets/bg/shop.webp')})`;document.querySelector('.hero').style.backgroundImage=`linear-gradient(rgba(5,20,38,.25),rgba(5,20,38,.75)),url(${A('assets/bg/mashu.webp')})`;document.querySelector('#quality').value=S.quality;document.querySelector('#vibe').checked=S.vibe;['volAmb','volBgm','volSfx'].forEach(id=>document.querySelector('#'+id).value=S[id]??0.5);</script></body></html>
+.hudChip{position:absolute;z-index:6;border-radius:999px;padding:.4375rem .875rem;font-size:.8125rem;font-weight:700}
+#fishTitle{top:.625rem;left:.625rem}#casts{top:.625rem;right:.625rem}
+#msg{top:3.25rem;left:50%;transform:translateX(-50%);white-space:nowrap}
+#actionBtn{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:1.125rem;width:min(520px,92%);padding:1.125rem;border-radius:999px;font-size:1.125rem;touch-action:none}
+#gaugeWrap,#fightHud{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:5.75rem;width:min(560px,94%);padding:.75rem 1rem}
+#circle{position:absolute;z-index:6;left:50%;bottom:110px;transform:translateX(-50%);width:170px;height:170px;border-radius:50%;border:14px solid rgba(255,255,255,.35);background:conic-gradient(from 240deg,#57d977 0 60deg,transparent 60deg);display:none}
+#needle{position:absolute;left:50%;top:50%;width:4px;height:76px;background:#fff;transform-origin:50% 0}
+.catchWrap{text-align:center;padding-top:1rem}
+.catchWrap .fishArt img{max-width:min(420px,90%);max-height:46dvh;object-fit:contain}
+#toast{position:fixed;left:50%;bottom:6rem;transform:translate(-50%,20px);z-index:80;background:rgba(2,12,24,.92);border:1px solid var(--border);padding:.75rem 1.25rem;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;font-weight:700;max-width:92vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+input[type=text],input[type=password],select{background:rgba(6,24,44,.85);border:1px solid var(--border);border-radius:.875rem;color:var(--text);padding:.75rem 1rem;width:100%;font:inherit}
+input[type=range]{width:100%;accent-color:#e8b44a}
+label.f{display:block;margin-top:.75rem;font-size:.875rem;font-weight:700}
+label.f span{display:block;margin-bottom:.375rem;color:var(--dim)}
+.histRow{display:flex;justify-content:space-between;gap:1rem;padding:.375rem 0;border-bottom:1px solid rgba(126,193,224,.18);font-size:.875rem}
+#saveChoice{position:fixed;inset:0;z-index:60;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:2rem 1rem calc(2rem + env(safe-area-inset-bottom))}
+#saveChoice .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#saveChoice .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,20,38,.55),rgba(5,20,38,.88))}
+#saveChoice .in{position:relative;width:min(560px,100%);text-align:center}
+#saveChoice h1{margin:.375rem 0 1.25rem;font-size:3rem;font-weight:900;line-height:1.12}
+#saveChoice .card{padding:1.5rem;text-align:left}
+#saveChoice h2{margin:0;font-size:1.5rem;font-weight:900}
+.choiceBtn{display:block;width:100%;margin-top:1rem;border-radius:1.25rem;padding:1rem 1.25rem;text-align:left;color:#fff;background:linear-gradient(180deg,#2e9ac4,#176a94)}
+.choiceBtn.glass{background:linear-gradient(160deg,rgba(20,56,90,.85),rgba(10,34,58,.85));border:1px solid rgba(126,193,224,.3)}
+.choiceBtn b{display:block;font-size:1.125rem}
+.choiceBtn span{display:block;margin-top:.25rem;font-size:.875rem;line-height:1.6;opacity:.92}
+.warnGold{margin-top:1rem;border:2px solid var(--gold);border-radius:1.25rem;padding:1rem 1.25rem;font-size:.9375rem;font-weight:700;line-height:1.75;background:rgba(30,32,20,.55)}
+.warnRed{margin-top:1rem;border:2px solid #e85d4a;border-radius:1.25rem;padding:1rem 1.25rem;font-size:.9375rem;font-weight:700;line-height:1.75;background:rgba(40,18,16,.55)}
+.manualCard h3{margin:1.25rem 0 .375rem;font-size:1.125rem}
+.manualCard p{margin:0;font-size:.9375rem;line-height:1.85;color:#e6f0f6}
+</style>
+</head>
+<body>
+<div id="backdropImg" aria-hidden="true"><img id="backdropThumb" alt=""></div>
+<div class="wrap">
+<header>
+  <span class="chip glass-panel" id="moneyChip" aria-label="所持金"></span>
+  <span class="chip glass-panel hideSm dim">累計 <b id="headTotal">0</b> 匹</span>
+  <span class="chip glass-panel hideSm dim">図鑑 <b id="headDex">0</b>/120</span>
+  <nav class="pcNav" id="pcNav" aria-label="メインメニュー"></nav>
+  <div class="menuWrap">
+    <button id="burger" class="glass-panel" aria-label="メニューを開く" aria-expanded="false" onclick="toggleMenu()"><i></i><i></i><i></i></button>
+    <nav id="menu" class="glass-panel" aria-label="メインメニュー"></nav>
+  </div>
+</header>
+<main>
+<section id="title" class="screen active"></section>
+<section id="spots" class="screen"></section>
+<section id="prep" class="screen"></section>
+<section id="fishing" class="screen">
+  <div class="stage">
+    <div id="glFallback"></div><canvas id="gl"></canvas>
+    <div id="glLoading"><div class="spin"></div><div>釣り場を読み込み中…</div></div>
+    <span class="hudChip glass-chip" id="fishTitle"></span>
+    <span class="hudChip glass-chip" id="casts"></span>
+    <span class="hudChip glass-chip" id="msg">キャストしよう</span>
+    <div id="gaugeWrap" class="glass-panel" style="display:none"><div>キャストゲージ（右端がクリティカル）</div><div class="bar"><i id="gaugeFill"></i></div></div>
+    <div id="fightHud" class="glass-panel" style="display:none">
+      <div id="tensionTxt"></div><div class="bar"><i id="tension"></i></div>
+      <div>寄せ具合</div><div class="bar"><i id="prog"></i></div>
+      <div>魚のスタミナ</div><div class="bar"><i id="stam"></i></div>
+      <div id="dirTxt"></div>
+      <button class="btn glass-chip" onclick="fight.auto=!fight.auto;this.textContent='ドラグ '+(fight.auto?'AUTO':'手動')">ドラグ AUTO</button>
+      <button class="btn glass-chip" onclick="fight.drag=Math.max(1,fight.drag-1)">− 弱める</button>
+      <button class="btn glass-chip" onclick="fight.drag=Math.min(5,fight.drag+1)">＋ 強める</button>
+    </div>
+    <div id="circle"><div id="needle"></div></div>
+    <button id="actionBtn" class="btnRed" onclick="action()">キャスト開始</button>
+  </div>
+</section>
+<section id="catch" class="screen"><div id="catchBody" class="catchWrap"></div></section>
+<section id="shop" class="screen"></section>
+<section id="equip" class="screen"></section>
+<section id="dex" class="screen"></section>
+<section id="dexDetail" class="screen"></section>
+<section id="tank" class="screen"></section>
+<section id="ranking" class="screen"></section>
+<section id="account" class="screen"></section>
+<section id="manual" class="screen"></section>
+<section id="settings" class="screen"></section>
+<section id="creator" class="screen"></section>
+</main>
+</div>
+<div id="toast" role="status"></div>
+<script src="assets-bg.js"></script>
+<script src="data.js"></script>
+<script src="knowledge.js"></script>
+<script src="scene3d.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
