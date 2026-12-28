@@ -405,6 +405,7 @@ function loadChunk(name){
 const loadFish=()=>loadChunk('assets-fish.js');
 const loadTackle=()=>loadChunk('assets-tackle.js');
 const loadSpotBg=id=>id==='mashu'?Promise.resolve():loadChunk('assets-spot-'+id+'.js');
+const loadCutin=()=>loadChunk('assets-cutin.js');
 /* --- アイコン（原本MenuIcon相当の線画SVG） --- */
 const ICONS={
  home:'<path d="M4 11.5 12 4l8 7.5M6.5 9.5V20h11V9.5M10 20v-5h4v5"/>',
@@ -591,7 +592,7 @@ function itemArtHTML(g,cls){
 }
 function prep(i){
   curSpot=SPOTS[i];
-  Promise.all([loadTackle(),loadSpotBg(curSpot.id),loadFish()]).then(()=>{if(curScreen==='prep')renderPrep()});
+  Promise.all([loadTackle(),loadSpotBg(curSpot.id),loadFish(),loadCutin()]).then(()=>{if(curScreen==='prep')renderPrep()});
   show('prep');renderPrep();
 }
 function renderPrep(){
@@ -745,11 +746,16 @@ function hitFx(big){
 }
 const FISH_SIL='<svg class="sil" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2.6 12c3.6-4.7 8.2-7.2 12.7-7.2 2.9 0 5.1.8 5.7 1.2-.7 1.9-.7 10.1 0 12-.6.4-2.8 1.2-5.7 1.2C10.8 19.2 6.2 16.7 2.6 12Z M15.8 5.3c1.2-1.7 3-2.7 5.1-2.9-.2 2.1-1 4-2.5 5.4Z"/></svg>';
 function cutIn(kind){
-  /* 魚影シルエットのみ。正体は明かさない */
+  /* 正体は明かさない。主クラスは共通のマグロ絵（主の象徴）で魚種は特定されない。
+     大物は従来の魚影シルエット。マグロ絵が未読込ならシルエットにフォールバック */
   const boss=kind==='boss';
+  const maguro=boss&&window.ASSETS&&window.ASSETS['assets/boss-cutin-maguro.webp'];
+  const art=maguro
+    ?`<img class="cutinImg" src="${A('assets/boss-cutin-maguro.webp')}" alt="" aria-hidden="true">`
+    :`<span style="color:${boss?'#ffd97a':'#bfe6ff'}">${FISH_SIL}</span>`;
   fxEl('cutin'+(boss?' boss':''),
-    `<span style="color:${boss?'#ffd97a':'#bfe6ff'}">${FISH_SIL}</span><span class="ct font-mincho">${boss?'主クラス！':'大物！'}<span class="cs">${boss?'桁違いの引きだ':'重い手応えだ'}</span></span>`,
-    1300);
+    `${art}<span class="ct font-mincho">${boss?'主クラス！':'大物！'}<span class="cs">${boss?'桁違いの引きだ':'重い手応えだ'}</span></span>`,
+    boss?1500:1300);
   if(S.vibe&&navigator.vibrate)navigator.vibrate(boss?[90,50,90,50,220]:[80,40,140]);
 }
 function fanfare(rare,boss){
@@ -2410,7 +2416,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228ai');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228aj');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';

@@ -6,7 +6,7 @@
 <title>日本全国釣り紀行</title>
 <meta name="description" content="摩周湖と東京湾から、慶良間を越えて最終の大間まで名所11か所。魚120種、主クラス11種のブラウザ釣りゲーム。">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4035804438668084" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="theme.css?v=20261228ai">
+<link rel="stylesheet" href="theme.css?v=20261228aj">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -251,6 +251,9 @@ body.fishing-mode #actionBtn{flex:0 0 auto;margin-bottom:.25rem}
 .cutin.boss{background:linear-gradient(90deg,transparent,rgba(58,38,4,.94) 18%,rgba(112,74,8,.96) 50%,rgba(58,38,4,.94) 82%,transparent);border-top-color:#e8b44a;border-bottom-color:#e8b44a;box-shadow:0 0 44px rgba(232,180,74,.55)}
 @keyframes cutinSlide{0%{transform:rotate(-4deg) translateX(-105%)}22%{transform:rotate(-4deg) translateX(0)}78%{transform:rotate(-4deg) translateX(0)}100%{transform:rotate(-4deg) translateX(105%)}}
 .cutin .sil{width:9.5rem;height:auto;flex:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.6));animation:cutinSwim .5s ease-in-out infinite alternate}
+.cutin.boss{gap:.25rem}
+.cutin .cutinImg{width:min(19rem,62vw);height:auto;flex:none;margin:-2.6rem 0 -2.6rem -1.5rem;filter:drop-shadow(0 6px 16px rgba(0,0,0,.65)) drop-shadow(0 0 22px rgba(232,180,74,.45));animation:cutinSwim .5s ease-in-out infinite alternate}
+.cutin .ct{position:relative;z-index:1}
 @keyframes cutinSwim{from{transform:translateY(-3px) rotate(-2deg)}to{transform:translateY(3px) rotate(2deg)}}
 .cutin .ct{font-size:2rem;font-weight:900;letter-spacing:.14em;color:#fff;text-shadow:0 3px 12px rgba(0,0,0,.7);white-space:nowrap}
 .cutin.boss .ct{color:#ffd97a;font-size:2.3rem}
@@ -261,7 +264,7 @@ body.fishing-mode #actionBtn{flex:0 0 auto;margin-bottom:.25rem}
 .catchWrap .fishArt.rareGlow{box-shadow:0 0 0 2px rgba(140,220,255,.85),0 0 38px rgba(87,196,232,.75)}
 .catchWrap .fishArt.bossGlowFx{box-shadow:0 0 0 3px #e8b44a,0 0 52px rgba(232,180,74,.9)}
 .catchRays{position:absolute;inset:-38%;border-radius:50%;pointer-events:none;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,222,120,.30) 0 7deg,transparent 7deg 16deg);animation:raysSpin 9s linear infinite;mask-image:radial-gradient(circle,#000 0%,transparent 68%);-webkit-mask-image:radial-gradient(circle,#000 0%,transparent 68%)}
-@media(prefers-reduced-motion:reduce){#glHost.punch,.stage.shakeFx,.cutin .sil,.catchPop{animation:none}}
+@media(prefers-reduced-motion:reduce){#glHost.punch,.stage.shakeFx,.cutin .sil,.cutin .cutinImg,.catchPop{animation:none}}
 .catchWrap{text-align:center;padding-top:1rem}
 .catchWrap .fishArt img{max-width:min(420px,90%);max-height:46dvh;object-fit:contain}
 #toast{position:fixed;left:50%;bottom:6rem;transform:translate(-50%,20px);z-index:80;background:rgba(2,12,24,.92);border:1px solid var(--border);padding:.75rem 1.25rem;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;font-weight:700;max-width:92vw;text-align:center}
@@ -428,9 +431,9 @@ label.f>span{display:block;margin-bottom:.375rem;font-weight:700}
 <div id="toast" role="status"></div>
 <script>/* アカウントAPI（Cloudflare Workers）のURL。デプロイ後に設定する。空の間はアカウント・ランキングは準備中表示 */
 window.FISHING_API_BASE='https://fishing-game-api.rakurashi.workers.dev';</script>
-<script src="assets-bg.js?v=20261228ai"></script>
-<script src="data.js?v=20261228ai"></script>
-<script src="knowledge.js?v=20261228ai"></script>
-<script src="game.js?v=20261228ai"></script>
+<script src="assets-bg.js?v=20261228aj"></script>
+<script src="data.js?v=20261228aj"></script>
+<script src="knowledge.js?v=20261228aj"></script>
+<script src="game.js?v=20261228aj"></script>
 </body>
 </html>
