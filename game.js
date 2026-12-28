@@ -37,7 +37,7 @@ const OLD_GEAR_MIG={};
 const STARTERS=['rod-starter','reel-starter','fly-starter','tackle-mimizu','tackle-kebari-basic','line-starter'];
 let S;
 try{S=JSON.parse(localStorage.getItem('fishing-save')||'null')}catch(e){S=null}
-if(!S||typeof S!=='object')S={money:50000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.7,volBgm:.25,volSfx:.8,history:[]};
+if(!S||typeof S!=='object')S={money:50000,owned:[...STARTERS],equip:{rod:'rod-starter',reel:'reel-starter',line:'line-starter',tackle:'tackle-mimizu',flyrod:'fly-starter'},dur:{},dex:{},dexCount:{},tank:[],tankCap:5,tankLabel:'小型水槽',filter:0,total:0,quality:'auto',sound:true,vibe:true,volAmb:.8,volBgm:.35,volSfx:.9,history:[]};
 S.dex=S.dex||{};S.dexCount=S.dexCount||{};S.dur=S.dur||{};S.tank=S.tank||[];S.history=S.history||[];S.equip=S.equip||{};
 Object.entries(OLD_FISH_MIG).forEach(([o,n])=>{if(S.dex[o]&&!S.dex[n])S.dex[n]=S.dex[o]});
 S.tank.forEach(t=>{if(OLD_FISH_MIG[t.id])t.id=OLD_FISH_MIG[t.id]});
@@ -94,7 +94,7 @@ const loadedChunks=new Set(['assets-bg.js']);
 function loadChunk(name){
   if(loadedChunks.has(name))return Promise.resolve();
   loadedChunks.add(name);
-  return new Promise(res=>{const s=document.createElement('script');s.src=name+'?v=20261228d';s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)});
+  return new Promise(res=>{const s=document.createElement('script');s.src=name+'?v=20261228e';s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)});
 }
 const loadFish=()=>loadChunk('assets-fish.js');
 const loadTackle=()=>loadChunk('assets-tackle.js');
@@ -120,23 +120,27 @@ const NAV_GROUPS=[
  {title:'その他',items:[['account','アカウント','user'],['manual','マニュアル','manual'],['settings','設定','gear'],['creator','作成者','pen']]}];
 const NAV_ITEMS=NAV_GROUPS.flatMap(g=>g.items);
 let curScreen='title',curSpot=null,mode='pier',casts=0,phase='idle',hooked=null,gauge=0,gaugeDir=1,fight=null,pending=null,session=null;
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
+function toast(m){const t=$('#notice');if(!t)return;t.textContent=m;t.style.display='block'}
 function toggleMenu(force){
   const m=$('#menu'),open=force!==undefined?force:!m.classList.contains('open');
   m.classList.toggle('open',open);$('#burger').setAttribute('aria-expanded',open);
-  $('#burger').setAttribute('aria-label',open?'メニューを閉じる':'メニューを開く');
+  $('#burger').setAttribute('aria-label','メニューを開く');
 }
-document.addEventListener('click',e=>{if(!e.target.closest('.menuWrap'))toggleMenu(false)});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.menuWrap'))toggleMenu(false)});
+let settingsOpen=false;
+function navClick(scr){if(scr==='settings'){settingsOpen=!settingsOpen;toggleMenu(false);renderSettings()}else{settingsOpen=false;const sp=$('#settingsPop');if(sp)sp.style.display='none';show(scr)}}
 function renderNav(){
   $('#pcNav').innerHTML=NAV_ITEMS.map(([scr,label,ic])=>
-    `<button class="${curScreen===scr?'on':'glass-panel'}" onclick="show('${scr}')">${icon(ic)}${label}</button>`).join('');
+    `<button class="${(scr==='settings'?settingsOpen:curScreen===scr)?'on':'glass-panel'}" ${scr==='settings'?`aria-expanded="${settingsOpen}"`:''} onclick="navClick('${scr}')">${icon(ic)}${label}</button>`).join('');
   $('#menu').innerHTML=NAV_GROUPS.map(g=>`<h3>${g.title}</h3>`+g.items.map(([scr,label,ic])=>
-    `<button class="${curScreen===scr?'on':scr==='spots'?'hot':'glass-chip'}" onclick="show('${scr}')">${icon(ic)}${label}</button>`).join('')).join('');
+    `<button class="${(scr==='settings'?settingsOpen:curScreen===scr)?'on':scr==='spots'?'hot':'glass-chip'}" ${scr==='settings'?`aria-expanded="${settingsOpen}"`:''} onclick="navClick('${scr}')">${icon(ic)}${label}</button>`).join('')).join('');
 }
 function renderHead(){
-  $('#moneyChip').textContent=yen(S.money);
+  const mc=$('#moneyChip');mc.textContent=yen(S.money);mc.setAttribute('aria-label','所持金 '+yen(S.money));
   $('#headTotal').textContent=S.total;
-  $('#headDex').textContent=dexTotal();
+  $('#headDex').textContent=dexTotal();$('#headDexTotal').textContent=FISH.length;
+  const sb=$('#sessionBtn');
+  if(sb){const on=!!session&&curScreen!=='fishing';sb.style.display=on?'':'none';if(on)sb.textContent=`釣行中：残り${casts}投へ戻る`}
   renderNav();
 }
 function setBackdrop(spotId){
@@ -144,7 +148,8 @@ function setBackdrop(spotId){
   $('#backdropThumb').src=A(sp.thumb);
 }
 function show(id){
-  if(curScreen==='fishing'&&phase==='caught'&&pending&&id!=='catch')sellPending(true);
+  if(curScreen==='fishing'&&phase==='caught'&&pending&&id!=='catch'){toast('釣り上げた魚を「売る」か「水槽に入れる」か選んでね。');return}
+  const nt=$('#notice');if(nt)nt.style.display='none';
   curScreen=id;
   $$('.screen').forEach(e=>e.classList.toggle('active',e.id===id));
   toggleMenu(false);renderHead();
@@ -159,7 +164,7 @@ function show(id){
   if(id==='ranking')renderRanking(rankTab);
   if(id==='account')renderAccount();
   if(id==='manual')renderManual();
-  if(id==='settings')renderSettings();
+  if(id==='settings'){settingsOpen=true;renderSettings()}
   if(id==='creator')renderCreator();
 }
 /* ================= タイトル ================= */
@@ -189,10 +194,7 @@ function renderTitle(){
     <p style="margin:0;flex:1 1 12rem;min-width:0"><b>端末内保存で遊んでいる。</b><span class="dim">登録すれば別端末でも続きを遊べて、ランキングにも載る。</span></p>
     <button class="btn glass-chip" onclick="show('account')">アカウント画面で登録する</button>
   </div>
-  <p class="centerNote">入場は無料。船代と装備代は、魚の売値で稼いでまかなっていく。<br>
-  釣った魚はその場で売るか、水槽で育てて大きくしてから売るか選べる。<br>
-  渓流では毛バリのドリフトとライズ合わせ、海では船に乗るほど大物率が上がる。<br>
-  朝まずめ・夕まずめと天候でも釣れ方が変わる。</p>`;
+  <p class="centerNote">入場は無料。船代と装備代は、魚の売値で稼いでまかなっていく。釣った魚はその場で売るか、水槽で育てて大きくしてから売るか選べる。渓流では毛バリのドリフトとライズ合わせ、海では船に乗るほど大物率が上がる。朝まずめ・夕まずめと天候でも釣れ方が変わる。</p>`;
 }
 /* ================= 釣り場選択 ================= */
 function renderSpots(){
@@ -205,7 +207,7 @@ function renderSpots(){
     <button class="btn glass-chip btnBlock" style="margin-top:.75rem" onclick="workHelp()">釣具屋で手伝う（日当 ¥3,000）</button></div>`:''}
   ${session?`<div class="glass-panel panel" style="margin-top:.75rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;border-radius:1rem">
     <p style="margin:0;font-weight:700">釣行中：${session.spot.name}（${session.label}・残り${casts}投）</p>
-    <button class="btn" style="margin-left:auto;background:var(--accent);color:#fff" onclick="resumeSession()">釣りに戻る</button></div>`:''}
+    <button class="btn" style="margin-left:auto;background:var(--accent);color:#fff;padding:.625rem 1.25rem" onclick="resumeSession()">釣りに戻る</button></div>`:''}
   <div class="timeline"><ol>
   ${SPOTS.map((sp,i)=>{
     const un=unlockedSpot(sp),caught=spotDex(sp.id);
@@ -223,8 +225,8 @@ function renderSpots(){
           <p class="prefLine">${sp.pref} ・ ${sp.offshoreOnly?'海（遠洋船のみ）':KIND_LABEL[sp.kind]}</p>
           <h3 class="font-mincho">${sp.name}</h3>
           <p class="dim">${sp.tagline}</p>
-          <p>図鑑登録 <b>${caught}/${sp.fish.length}種</b></p>
-          <p class="dim">${caught===0?'まだ1種も登録されていない。何が釣れるかはお楽しみ。':
+          <p class="dexLine">図鑑登録 <b>${caught}/${sp.fish.length}種</b></p>
+          <p class="dim fishNames">${caught===0?'まだ1種も登録されていない。何が釣れるかはお楽しみ。':
             [...names,...(caught<sp.fish.length?[`ほか${sp.fish.length-caught}種は未登録`]:[])].join('・')}</p>
           <p class="dim">${feeLine}</p>
           <p class="reco">推奨装備：${reco}</p>
@@ -237,9 +239,9 @@ function renderSpots(){
 }
 function workHelp(){
   S.money+=3000;S.history.unshift({label:'釣具屋で手伝う',amount:3000,at:Date.now()});save();
-  renderSpots();renderHead();toast('日当¥3,000をもらった');
+  renderSpots();renderHead();toast('釣具屋の手伝いで日当 ¥3,000 をもらった。');
 }
-function resumeSession(){show('fishing');updateHUD()}
+function resumeSession(){show('fishing');updateHUD();$('#msg').textContent='釣行に戻った。竿を構えよう。'}
 /* ================= 準備 ================= */
 function equippedFor(sp){
   return sp.kind==='stream'
@@ -276,7 +278,7 @@ function renderPrep(){
       ...(sp.boatFees.offshore?[{mode:'offshore',label:'船・沖／大物便',fee:sp.boatFees.offshore,feeLabel:'乗船料・沖／大物便',casts:20,desc:'遠征便。幻級を本気で狙うならこれ。装備も相応に。',reco:recommendedRank(sp,'boat-offshore')}]:[])];
   const rodItem=sp.kind==='stream'?gear(S.equip.flyrod):gear(S.equip.rod);
   $('#prep').innerHTML=`
-  <button class="btn glass-panel" style="padding:.5rem 1rem;font-size:.875rem" onclick="show('spots')">← 釣り場一覧へ</button>
+  <button class="btn glass-panel" style="padding:.5rem 1rem;font-size:.875rem;font-weight:700" onclick="show('spots')">← 釣り場一覧へ</button>
   <h2 class="font-mincho" style="margin:.75rem 0 0;font-size:1.875rem;font-weight:900">${sp.pref}・${sp.name}</h2>
   <p class="sub">${sp.tagline}</p>
   <div class="prepHero"><img src="${A(sp.bg)}" alt="">
@@ -284,15 +286,15 @@ function renderPrep(){
     <span class="dim" style="margin-left:.5rem;font-size:.75rem;font-weight:700">${sp.pref}</span></div>
   </div>
   <div class="glass-panel panel" style="margin-top:.75rem;font-size:.875rem">
-    <p style="margin:0">現在の装備：${eq.map((g,gi)=>`${gi===eq.length-1?'糸：':''}<b>${esc(gi===eq.length-2?g.name:g.fullName)}</b>`).join(' ／ ')}</p>
+    <p style="margin:0">現在の装備：${eq.map((g,gi)=>`${gi===eq.length-1?'糸：':''}<b>${esc(gi>=eq.length-2?g.name:g.fullName)}</b>`).join(' ／ ')}</p>
     <div class="equipGrid">${eq.map(g=>`<figure class="equipFig">${itemArtHTML(g,'art')}<figcaption>${esc(g.fullName)}</figcaption></figure>`).join('')}</div>
     <div style="margin-top:.5rem;display:flex;flex-wrap:wrap;align-items:center;gap:.75rem">
-      <button class="btn" style="background:var(--accent);color:#fff;padding:.5rem 1rem" onclick="show('equip')">装備を変更する</button>
+      <button class="btn" style="background:var(--accent);color:#fff;padding:.5rem 1rem" onclick="openEquipPicker()">装備を変更する</button>
       <button onclick="show('shop')" style="font-weight:700;color:var(--gold);text-decoration:underline">釣具屋で装備を整える・修理する</button>
       
     </div>
     ${mis?`<div class="warnBox"><b>⚠ ${esc(mis)}</b><br>
-      <button class="btn btnGold" style="margin-top:.5rem;padding:.5rem 1rem" onclick="autoSwapTackle()">${sp.kind==='stream'?'毛バリに付け替える':'餌・ルアーに付け替える'}</button></div>`:''}
+      <button class="btn btnGold" style="margin-top:.5rem;padding:.5rem 1rem" onclick="openEquipPicker()">${sp.kind==='stream'?'毛バリに付け替える':'餌・ルアーに付け替える'}</button></div>`:''}
     ${(S.dur[rodItem.id]??100)<50?`<p style="margin:.5rem 0 0;font-weight:700;color:#e8b44a">⚠ 竿の耐久が減っている（${S.dur[rodItem.id]}/100）。性能が落ちるので釣具屋で修理しよう。</p>`:''}
     ${(S.dur[S.equip.line]??100)<50?`<p style="margin:.5rem 0 0;font-weight:700;color:#e8b44a">⚠ 糸が傷んでいる（耐久${S.dur[S.equip.line]}/100）。切れやすくなっているので釣具屋で巻き替え（修理）しよう。</p>`:''}
     <p class="dim" style="margin:.5rem 0 0">所持金 <b class="gold">${yen(S.money)}</b>${session?'（新しい釣行を始めると、現在の釣行は終了する）':''}</p>
@@ -302,7 +304,7 @@ function renderPrep(){
   ${opts.map(o=>`<article class="modeCard glass-panel" style="margin-top:0;border-radius:1.5rem">
     <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem">
       <h3 class="font-mincho">${o.label}</h3>
-      <span class="badge glass-chip">${o.casts}投まで</span>
+      <span class="badge glass-chip" style="font-weight:700">${o.casts}投まで</span>
     </div>
     <p class="sub">${o.desc}</p>
     <p style="margin:.25rem 0 0;font-size:.875rem;font-weight:700;color:#bfe3f2">推奨装備：${RANK_LABEL[o.reco]}ランク以上${rodItem.rank<o.reco?`<span style="color:#e8b44a">（今の竿は${RANK_LABEL[rodItem.rank]}ランク。大物は長く厳しい戦いになる）</span>`:''}</p>
@@ -312,7 +314,8 @@ function renderPrep(){
       <div class="total"><dt style="color:var(--text);font-weight:700">合計</dt><dd class="gold">${yen(o.fee)}</dd></div>
       <div style="font-size:.75rem"><dt>支払い後の残高</dt><dd class="dim">${yen(S.money-o.fee)}</dd></div>
     </dl>
-    <button class="btn btnBlock" style="margin-top:.75rem;background:var(--accent);color:#fff;font-size:1.125rem;padding:.875rem"
+    <button class="btn btnBlock" style="margin-top:.75rem;background:${S.money<o.fee||mis?'#3d5a6b':'var(--accent)'};color:${S.money<o.fee||mis?'var(--dim)':'#fff'};font-size:1.125rem;padding:.875rem;opacity:1"
+      aria-label="${mis?`${sp.name}へは出発できない。${esc(mis)}`:`${sp.name}へ${o.label}で出発する、${o.fee===0?'無料':'合計'+yen(o.fee)}`}"
       ${S.money<o.fee||mis?'disabled':''} onclick="depart('${o.mode}',${o.fee},${o.casts},'${o.label}')">
       ${mis?(sp.kind==='stream'?'毛バリに付け替えてから出発':'餌・ルアーに付け替えてから出発'):S.money<o.fee?`お金が足りない（あと ${yen(o.fee-S.money)}）`:o.fee===0?'無料で出発する':`${yen(o.fee)} 払って出発する`}</button>
     ${S.money<o.fee&&o.fee>0?'<p class="sub" style="text-align:center;font-size:.75rem">桟橋は無料。魚を売って船代を稼ごう。</p>':''}
@@ -501,9 +504,30 @@ function tankPending(){
 /* ================= 釣具屋 / 装備 ================= */
 let shopCat='rod',equipCat='rod';
 const SHOP_TABS=[['rod','竿'],['reel','リール'],['line','糸'],['flyrod','フライロッド'],['tackle','餌・ルアー・毛バリ']];
-function tabsHTML(cat,fn){
-  return `<div class="tabs" role="tablist">${SHOP_TABS.map(([k,label])=>
-    `<button role="tab" aria-selected="${k===cat}" class="${k===cat?'on':'glass-chip'}" onclick="${fn}('${k}')">${label}</button>`).join('')}</div>`;
+function tabsHTML(cat,fn,counts){
+  const tabs=fn==='renderEquip'?SHOP_TABS.map(([k,l])=>[k,k==='flyrod'?'フライ':l]):SHOP_TABS;
+  return `<div class="tabs" role="tablist" aria-label="${fn==='renderShop'?'商品カテゴリ':'装備のカテゴリ'}">${tabs.map(([k,label])=>{
+    const n=counts?GEAR.filter(g=>g.cat===k&&S.owned.includes(g.id)).length:null;
+    return `<button role="tab" aria-selected="${k===cat}" ${counts?`aria-label="${label}（${n}点）"`:''} class="${k===cat?'on':'glass-panel'}" onclick="${fn}('${k}')">${label}${counts?`<span style="margin-left:.375rem;font-size:.75rem;font-weight:700;opacity:.8">${n}点</span>`:''}</button>`}).join('')}</div>`;
+}
+function waterBadge(g){
+  if(g.cat==='line')return['全水域','#7a5a1e'];
+  if(g.cat==='flyrod'||tackleKindOf(g)==='kebari')return['渓流専用','#2e7d5b'];
+  return['湖・海用','#2b5f8a'];
+}
+function badgesHTML(g,small){
+  const owned=S.owned.includes(g.id),equipped=S.equip[g.cat]===g.id,[wl,wc]=waterBadge(g);
+  const fs=small?'11px':'.75rem';
+  return `<div class="badgeRow" style="gap:${small?'.375rem':'.5rem'}">
+    <span class="badge glass-chip" style="font-size:${fs}">${g.maker}</span>
+    <span class="badge badgeRank" style="font-size:${fs}">${RANK_LABEL[g.rank]}ランク</span>
+    <span class="badge badgeWater" style="font-size:${fs};background:${wc}">${wl}</span>
+    ${equipped?`<span class="badge badgeGold" style="font-size:${fs}">装備中</span>`:owned&&small!==true?`<span class="badge glass-chip" style="font-size:${fs};font-weight:700">所持</span>`:''}
+    ${(S.dur[g.id]??100)<=0&&owned?`<span class="badge" style="font-size:${fs};background:#d64533;color:#fff">壊れている</span>`:''}
+  </div>`;
+}
+function statsHTML(g){
+  return itemStats(g).map(([label,v])=>`<div class="statBar"><span class="lab">${label}</span><div class="bar"><i style="width:${v*10}%"></i></div><span class="val">${v}</span></div>`).join('');
 }
 function itemStats(g){
   const s=g.stats;
@@ -515,8 +539,8 @@ function itemStats(g){
 function durabilityHTML(g){
   if(g.cat==='tackle')return'';
   const d=S.dur[g.id]??100,broken=d<=0,low=d<50;
-  return `<div class="statBar"><div class="row"><span style="color:${broken?'#ff7a66':low?'#e8b44a':'var(--dim)'}">耐久 ${d}/100${broken?'・壊れている（装備不可）':low?'・性能低下中':''}</span></div>
-  <div class="bar durBar ${broken?'broken':low?'low':''}"><i style="width:${Math.max(0,Math.min(100,d))}%"></i></div></div>`;
+  return `<div style="margin-top:.5rem"><p style="margin:0;font-size:11px;font-weight:700;color:${broken?'#ff7a66':low?'#e8b44a':'var(--dim)'}">耐久 ${d}/100${broken?'・壊れている（装備不可）':low?'・性能低下中':''}</p>
+  <div class="bar durBar ${broken?'broken':low?'low':''}" style="margin-top:.125rem"><i style="width:${Math.max(0,Math.min(100,d))}%"></i></div></div>`;
 }
 function repairCost(g){
   const wearV=Math.max(0,100-(S.dur[g.id]??100));
@@ -524,62 +548,62 @@ function repairCost(g){
 }
 function itemCardHTML(g,mode2){
   const owned=S.owned.includes(g.id),equipped=S.equip[g.cat]===g.id,locked=!owned&&!rankUnlocked(g.rank);
+  const broken=(S.dur[g.id]??100)<=0;
   let action='';
+  const repairBtn=owned&&g.cat!=='tackle'&&(S.dur[g.id]??100)<100
+    ?`<button class="btn" style="background:#2e9a6c;color:#fff;padding:.625rem 1rem" ${S.money<repairCost(g)?'disabled':''} onclick="repair('${g.id}')">修理 ${yen(repairCost(g))}</button>`:'';
   if(mode2==='shop'){
-    if(equipped)action=`<span class="badge glass-chip" style="align-self:flex-start;padding:.625rem 1.25rem">装備中</span>`;
-    else if(owned)action=`<button class="btn glass-chip" onclick="equipItem('${g.id}')">装備する</button>`;
-    else if(locked)action=`<span class="badge glass-chip" style="align-self:flex-start;padding:.625rem 1rem">🔒 ${RANK_LABEL[g.rank]}ランク解放で購入可（${unlockHint(g.rank)}）</span>`;
-    else action=`<button class="btn btnGold" ${S.money<g.price?'disabled':''} onclick="buy('${g.id}')">${S.money<g.price?'お金が足りない':'買う（'+yen(g.price)+'）'}</button>`;
-    if(owned&&g.cat!=='tackle'&&(S.dur[g.id]??100)<100)
-      action+=` <button class="btn glass-chip" onclick="repair('${g.id}')">修理 ${yen(repairCost(g))}</button>`;
+    if(equipped)action=`<span class="badge glass-chip" style="padding:.625rem 1.25rem;color:var(--dim)">装備中</span>`;
+    else if(owned)action=`<button class="btn" style="background:var(--accent);color:#fff;padding:.625rem 1.25rem;${broken?'opacity:.5':''}" ${broken?'disabled':''} aria-label="${esc(g.fullName)}を装備する" onclick="equipItem('${g.id}')">${broken?'壊れていて装備不可':'装備する'}</button>`;
+    else if(locked)action=`<button class="btn" style="background:#3d5a6b;color:var(--dim);padding:.625rem 1.25rem;opacity:1" disabled>未解放</button>`;
+    else action=`<button class="btn" style="background:var(--gold);color:#3a2a08;padding:.625rem 1.25rem;${S.money<g.price?'opacity:.55':''}" ${S.money<g.price?'disabled':''} onclick="buy('${g.id}')">${S.money<g.price?'あと '+yen(g.price-S.money):'購入して装備'}</button>`;
   }else{
-    action=equipped?`<span class="badge glass-chip" style="align-self:flex-start;padding:.625rem 1.25rem">装備中</span>`
-      :`<button class="btn" style="background:var(--accent);color:#fff" ${(S.dur[g.id]??100)<=0?'disabled':''} onclick="equipItem('${g.id}')">${(S.dur[g.id]??100)<=0?'壊れている（修理が必要）':'装備する'}</button>`;
+    action=equipped?`<span class="badge glass-chip" style="padding:.625rem 1.25rem;color:var(--dim)">装備中</span>`
+      :`<button class="btn" style="background:var(--accent);color:#fff;padding:.625rem 1.25rem;${broken?'opacity:.5':''}" ${broken?'disabled':''} aria-label="${esc(g.fullName)}を装備する" onclick="equipItem('${g.id}')">${broken?'壊れていて装備不可':'装備する'}</button>`;
   }
-  return `<article class="itemCard glass-panel">
+  return `<article class="itemCard glass-panel ${mode2==='equip'?'equipCard':''}" style="${equipped?'border-color:var(--gold)':''}">
     ${itemArtHTML(g)}
     <div class="itemBody">
-      <p style="margin:0;font-size:.75rem;font-weight:700;color:var(--dim)">${g.maker}・${RANK_LABEL[g.rank]}ランク
-        ${equipped?'<span class="badge badgeGold">装備中</span>':owned?'<span class="badge glass-chip">所持</span>':''}</p>
-      <h4>${esc(g.name)}</h4>
-      <p class="dim" style="margin:0;font-size:.8125rem;line-height:1.6">${esc(g.desc)}<br>向いている釣り：${esc(g.target)}</p>
-      ${itemStats(g).map(([label,v])=>`<div class="statBar"><div class="row"><span>${label}</span><span>${v}/10</span></div><div class="bar"><i style="width:${v*10}%"></i></div></div>`).join('')}
+      ${badgesHTML(g,mode2==='equip')}
+      <h4 class="font-mincho" style="font-weight:900">${esc(g.name)}</h4>
+      <p class="dim" style="margin:.25rem 0 0;font-size:.875rem;line-height:1.43">${esc(g.target)}。${esc(g.desc)}</p>
+      <div style="margin-top:.5rem">${statsHTML(g)}</div>
       ${owned?durabilityHTML(g):''}
-      <p style="margin:.25rem 0 0;font-weight:900">${owned?'所有済み':yen(g.price)}</p>
-      <div>${action}</div>
+      ${locked?`<p style="margin:.5rem 0 0;border-radius:1rem;background:rgba(42,33,16,.7);padding:.5rem .75rem;font-size:.875rem;font-weight:700;color:var(--gold)">🔒 まだ買えない装備。${unlockHint(g.rank)}</p>`:''}
+      <div style="margin-top:.75rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+        ${mode2==='shop'?`<span style="font-size:1.125rem;font-weight:900;color:var(--gold)">${g.price===0?'入門セット':yen(g.price)}</span>`:''}
+        <span style="margin-left:auto;display:flex;gap:.5rem;flex-wrap:wrap">${mode2==='shop'?repairBtn:''}${action}</span>
+      </div>
     </div></article>`;
 }
 function renderShop(cat){
   shopCat=cat;
   const list=GEAR.filter(g=>g.cat===cat).sort((a,b)=>a.price-b.price);
   $('#shop').innerHTML=`
-  <div class="shopBanner"><img src="${A('assets/shop-interior.webp')}" alt=""><div class="shade"></div>
+  <div class="shopBanner"><img src="${A('assets/shop-interior.webp')}" alt="竿の棚とリールのショーケース、ルアーの壁が並ぶ釣具店の店内"><div class="shade"></div>
     <div class="in"><h2 class="screenTitle screen-title font-mincho" style="text-shadow:0 2px 14px rgba(2,12,24,.8)">釣具屋</h2>
-    <p style="margin:.25rem 0 0;font-size:.875rem">所持金 <b class="gold">${yen(S.money)}</b>。高ランクの道具は累計匹数・図鑑・釣り場解放で買えるようになる。</p></div>
+    <p style="margin:.25rem 0 0;font-size:.875rem;color:#d7e8f0">所持金 <b class="gold">${yen(S.money)}</b>。入門から旗艦まで、実勢価格帯のラインナップ。買った装備はすぐ性能に反映される。</p></div>
   </div>
   ${tabsHTML(cat,'renderShop')}
-  <div class="grid grid3">${list.map(g=>itemCardHTML(g,'shop')).join('')}</div>
-  <div class="glass-panel panel" style="margin-top:1.5rem">
+  <div class="grid gridShop">${list.map(g=>itemCardHTML(g,'shop')).join('')}</div>
+  <div class="glass-panel panel" style="margin-top:2rem;border-radius:1.5rem">
     <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">収支履歴</h3>
-    ${S.history.length?S.history.slice(0,30).map(h=>{
+    ${S.history.length?S.history.map(h=>{
       const label=typeof h==='string'?h:h.label,amount=typeof h==='string'?null:h.amount;
-      return `<div class="histRow"><span>${esc(label)}</span>${amount!==null?`<b style="color:${amount>=0?'#7ee2a8':'#ff9a86'}">${amount>=0?'+':'−'}${yen(Math.abs(amount))}</b>`:''}</div>`}).join('')
+      const when=h.at?new Date(h.at):null;
+      return `<div class="histRow"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label)}${when?` <span class="when">${when.getMonth()+1}/${when.getDate()} ${String(when.getHours()).padStart(2,'0')}:${String(when.getMinutes()).padStart(2,'0')}</span>`:''}</span>${amount!==null?`<b style="color:${amount>=0?'#3fae8c':'#ff7a66'}">${amount>=0?'+':'−'}${yen(Math.abs(amount))}</b>`:''}</div>`}).join('')
       :'<p class="sub">まだ入出金がない。魚を売ったり道具を買ったりするとここに残る。</p>'}
   </div>
-  <div class="glass-panel panel" style="margin-top:.75rem">
-    <h3 style="margin:0">最初からやり直す</h3>
-    <p class="sub">セーブを消して最初から始める。この操作は取り消せない。</p>
-    <button class="btn glass-chip" onclick="resetSave()">セーブをリセットする</button>
-  </div>`;
+  ${resetPanelHTML('shop')}`;
   renderHead();
 }
 function buy(id){
   const g=gear(id);
   if(S.money<g.price)return toast('お金が足りない');
   if(!rankUnlocked(g.rank))return toast('まだ解放されていないランク');
-  S.money-=g.price;S.owned.push(id);
+  S.money-=g.price;S.owned.push(id);S.equip[g.cat]=id;
   S.history.unshift({label:g.fullName+'を購入',amount:-g.price,at:Date.now()});
-  save();renderShop(g.cat);toast(g.fullName+'を買った');
+  save();renderShop(g.cat);toast('購入して装備した！');
 }
 function repair(id){
   const g=gear(id),c=repairCost(g);
@@ -591,66 +615,163 @@ function repair(id){
 function equipItem(id){
   const g=gear(id);S.equip[g.cat]=id;save();
   if(curScreen==='shop')renderShop(shopCat);else renderEquip(equipCat);
-  toast(g.fullName+'を装備した');
+  toast('装備を変更した。');
 }
-function resetSave(){
-  if(!confirm('セーブをリセットする？この操作は取り消せない。'))return;
+let resetConfirm=null;
+function resetPanelHTML(where){
+  if(where==='shop')return `<div class="glass-panel panel" style="margin-top:1.5rem;border-radius:1.5rem">
+    <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">最初からやり直す</h3>
+    <p class="sub">資金・装備・図鑑・ランキング・収支・水槽をすべて初期化する（初期資金 ¥50,000）。</p>
+    ${resetConfirm==='shop'
+      ?`<div style="display:flex;gap:.5rem;margin-top:.75rem"><button class="btn" style="flex:1;background:#d64533;color:#fff;padding:.75rem" onclick="doReset()">本当にリセットする</button><button class="btn glass-chip" style="flex:1;padding:.75rem" onclick="resetConfirm=null;renderShop(shopCat)">やめる</button></div>`
+      :`<button class="btn glass-chip" style="margin-top:.75rem;padding:.625rem 1.25rem" onclick="resetConfirm='shop';renderShop(shopCat)">リセット…</button>`}
+  </div>`;
+  return `<div class="glass-panel panel" style="border-radius:1.5rem">
+    <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">最初からやり直す</h3>
+    <p class="sub">資金・装備・図鑑・ランキング・収支・水槽をすべて初期化する。アカウント登録はそのまま残る。</p>
+    ${resetConfirm==='account'
+      ?`<div style="margin-top:.75rem;border:1px solid #d64533;border-radius:1rem;background:#1d0d0a;padding:1rem"><p style="margin:0;font-weight:700">セーブを最初からにリセットする？この操作は取り消せない。</p>
+        <div style="display:flex;gap:.5rem;margin-top:.75rem"><button class="btn" style="flex:1;background:#d64533;color:#fff;padding:.75rem" onclick="doReset()">リセットする</button><button class="btn glass-chip" style="flex:1;padding:.75rem" onclick="resetConfirm=null;renderAccount()">やめる</button></div></div>`
+      :`<button class="btn glass-chip btnBlock" style="margin-top:.75rem;padding:.875rem;color:#ff9a86" onclick="resetConfirm='account';renderAccount()">セーブをリセット（最初から）</button>`}
+  </div>`;
+}
+function doReset(){
   localStorage.removeItem('fishing-save');localStorage.removeItem('fishing-save-chosen');location.reload();
 }
 function renderEquip(cat){
   equipCat=cat;
-  const eq=gear(S.equip[cat]);
-  const owned=GEAR.filter(g=>g.cat===cat&&S.owned.includes(g.id)).sort((a,b)=>a.price-b.price);
+  const owned=GEAR.filter(g=>g.cat===cat&&S.owned.includes(g.id));
+  const total=S.owned.length;
+  const summary=[['装備中の竿',gear(S.equip.rod)],['装備中のリール',gear(S.equip.reel)],['装備中の糸',gear(S.equip.line)]];
+  const fly=gear(S.equip.flyrod),tackle=gear(S.equip.tackle);
   $('#equip').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">装備</h2>
-  <p class="sub">装備中：<b style="color:var(--text)">${esc(eq.fullName)}</b>（${RANK_LABEL[eq.rank]}ランク）・渓流はフライロッド＋毛バリ、海・湖は通常装備＋餌・ルアー。</p>
-  ${tabsHTML(cat,'renderEquip')}
-  <div class="grid grid3">${owned.length?owned.map(g=>itemCardHTML(g,'equip')).join(''):'<p class="sub">所有なし。釣具屋で買おう。</p>'}</div>
-  <button class="btn btnGold" style="margin-top:1rem" onclick="show('shop')">釣具屋へ行く</button>`;
+  <p class="sub">購入した釣り具の一覧（${total}点）。装備の変更ができる。耐久が減った竿・リール・毛バリ竿・糸は釣具屋で修理（糸は巻き替え）できる。</p>
+  <div class="glass-panel panel" style="margin-top:.75rem">
+    <div class="grid" style="margin-top:0;grid-template-columns:1fr" id="equipSummary">
+    ${summary.map(([label,g])=>`<div>
+      <p style="margin:0;font-size:.75rem;font-weight:900;letter-spacing:.08em;color:var(--dim)">${label}</p>
+      <div style="display:flex;gap:.75rem;align-items:flex-start;margin-top:.375rem">
+        <div style="width:6rem;height:4rem;flex:0 0 auto;border:1px solid var(--border);border-radius:1rem;overflow:hidden">${itemArtHTML(g,'art')}</div>
+        <div style="min-width:0;flex:1">${badgesHTML(g,true)}
+          <p class="font-mincho" style="margin:.25rem 0 0;font-size:1rem;font-weight:900">${esc(g.name)}</p>
+          ${statsHTML(g)}${durabilityHTML(g)}
+        </div>
+      </div></div>`).join('')}
+    </div>
+    <p style="margin:.75rem 0 0;border-top:1px solid var(--border);padding-top:.5rem;font-size:.75rem;font-weight:700;color:var(--dim)">渓流用：${esc(fly.fullName)} ／ 餌・毛バリ：${esc(tackle.name)}（${waterBadge(tackle)[0]}）</p>
+  </div>
+  <p style="margin:.75rem 0 0;font-size:.875rem;font-weight:700;color:#bfe3f2">フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。釣り場に合わない餌・毛バリのままだと出発できないので、準備画面で付け替えよう。</p>
+  ${tabsHTML(cat,'renderEquip',true)}
+  <div class="grid grid3" role="tabpanel">${owned.length?owned.map(g=>itemCardHTML(g,'equip')).join(''):`<p class="glass-panel panel" style="font-size:.875rem;font-weight:700;color:var(--dim)">${cat==='flyrod'?'フライロッド':SHOP_TABS.find(t=>t[0]===cat)[1]}はまだ持っていない。釣具屋で買おう。</p>`}</div>
+  <button class="btn btnRed btnBlock" style="margin-top:1.5rem;padding:.875rem" onclick="show('shop')">釣具屋で新しい道具を見る・修理する</button>`;
+  const es=$('#equipSummary');if(innerWidth>=640)es.style.gridTemplateColumns='repeat(3,1fr)';
   renderHead();
 }
+/* 装備変更モーダル（準備画面から、原本EquipPicker準拠） */
+let pickerCat='rod';
+function openEquipPicker(cat){
+  const sp=curSpot;if(!sp)return;
+  const order=sp.kind==='stream'?['flyrod','line','tackle','rod','reel']:['rod','reel','line','tackle','flyrod'];
+  pickerCat=cat&&order.includes(cat)?cat:order[0];
+  let ov=$('#equipPicker');
+  if(!ov){ov=document.createElement('div');ov.id='equipPicker';document.body.appendChild(ov)}
+  const usable=g=>sp.kind==='stream'
+    ?(g.cat==='flyrod'||g.cat==='line'||tackleKindOf(g)==='kebari')
+    :(g.cat!=='flyrod'&&tackleKindOf(g)!=='kebari');
+  const owned=GEAR.filter(g=>g.cat===pickerCat&&S.owned.includes(g.id));
+  ov.style.cssText='position:fixed;inset:0;z-index:40;background:rgba(2,13,26,.7);padding:4rem .75rem .75rem;overflow-y:auto';
+  ov.innerHTML=`<div class="glass-panel" style="max-width:42rem;margin:0 auto;padding:1rem;max-height:calc(100dvh - 5rem);overflow-y:auto" role="dialog" aria-label="装備を変更する">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">装備を変更する</h3>
+      <button class="btn glass-chip" style="width:2.25rem;height:2.25rem;padding:0" aria-label="装備変更を閉じる" onclick="closeEquipPicker()">×</button>
+    </div>
+    <p class="sub">持っている道具から選んで装備する。壊れた道具は装備できない（釣具屋で修理）。</p>
+    <p style="margin:.5rem 0 0;font-size:.875rem;font-weight:700;color:#bfe3f2">${sp.kind==='stream'
+      ?'渓流ではフライロッドと毛バリを使う。通常の竿・リールと餌／ルアーはここでは使えない。糸は全水域で使える。'
+      :'湖・海では通常の竿・リールと餌／ルアーを使う。フライロッドと毛バリは渓流専用でここでは使えない。糸は全水域で使える。'}</p>
+    <div class="tabs" role="tablist" aria-label="装備のカテゴリ">${order.map(k=>{
+      const label=k==='flyrod'?'フライ':SHOP_TABS.find(t=>t[0]===k)[1];
+      const n=GEAR.filter(g=>g.cat===k&&S.owned.includes(g.id)).length;
+      return `<button role="tab" aria-selected="${k===pickerCat}" aria-label="${label}（${n}点）" class="${k===pickerCat?'on':'glass-chip'}" onclick="openEquipPicker('${k}')">${label}<span style="margin-left:.375rem;font-size:.75rem;font-weight:700;opacity:.8">${n}点</span></button>`}).join('')}</div>
+    <div class="grid" style="grid-template-columns:1fr" id="pickerGrid">
+    ${owned.map(g=>{
+      const eq=S.equip[g.cat]===g.id,ok=usable(g),broken=(S.dur[g.id]??100)<=0;
+      return `<article class="itemCard glass-panel equipCard" style="${eq?'border-color:var(--gold)':''}${ok?'':';opacity:.6'}">
+        <div class="itemArt" style="height:5rem">${''}<img src="${A(g.img)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;padding:.375rem"></div>
+        <div class="itemBody">${badgesHTML(g,true)}
+          ${!ok?'<div class="badgeRow" style="margin-top:.375rem"><span class="badge" style="font-size:11px;background:#d64533;color:#fff">ここでは使えない</span>'+(eq?'<span class="badge badgeGold" style="font-size:11px">装備中（要付け替え）</span>':'')+'</div>':''}
+          <h4 class="font-mincho" style="font-weight:900">${esc(g.name)}</h4>
+          <div style="margin-top:.5rem">${statsHTML(g)}</div>${durabilityHTML(g)}
+          <div style="margin-top:.75rem">${eq&&ok?'<span class="badge glass-chip" style="padding:.625rem 1.25rem;color:var(--dim)">装備中</span>'
+            :!ok?`<span class="badge glass-chip" style="padding:.625rem 1.25rem;color:var(--dim)">${sp.kind==='stream'?'湖・海用・渓流では装備不可':'渓流専用・湖や海では装備不可'}</span>`
+            :`<button class="btn" style="background:var(--accent);color:#fff;padding:.625rem 1.25rem;${broken?'opacity:.5':''}" ${broken?'disabled':''} onclick="pickerEquip('${g.id}')">${broken?'壊れていて装備不可':'装備する'}</button>`}
+          </div>
+        </div></article>`}).join('')||'<p class="sub">まだ持っていない。釣具屋で買おう。</p>'}
+    </div></div>`;
+  const pg=$('#pickerGrid');if(innerWidth>=640)pg.style.gridTemplateColumns='repeat(2,1fr)';
+}
+function closeEquipPicker(){const ov=$('#equipPicker');if(ov)ov.remove()}
+function pickerEquip(id){const g=gear(id);S.equip[g.cat]=id;save();closeEquipPicker();renderPrep();renderHead();toast('装備を変更した。')}
 /* ================= 図鑑 ================= */
 let dexSpot='mashu';
+function fishWhereLabel(f){return f.where==='boat'?'船のみ':f.where==='pier'?'桟橋のみ':'桟橋・船'}
 function renderDex(spotId){
   dexSpot=spotId;const sp=SPOTS.find(s=>s.id===spotId);
+  const fish=[...sp.fish].sort((a,b)=>a.rarity-b.rarity||(a.baseValue||0)-(b.baseValue||0));
   $('#dex').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">魚図鑑</h2>
-  <p class="sub">登録 ${dexTotal()}/120種。主クラスは金枠。未登録の魚はシルエットで表示される。</p>
-  <div class="tabs" role="tablist" aria-label="釣り場ごとの図鑑">${SPOTS.map(s=>
-    `<button role="tab" aria-selected="${s.id===spotId}" class="${s.id===spotId?'on':'glass-chip'}" onclick="renderDex('${s.id}')">${s.name} ${spotDex(s.id)}/${s.fish.length}</button>`).join('')}</div>
-  <div class="grid grid3">${sp.fish.map(f=>{
+  <p class="sub">登録 ${dexTotal()}/${FISH.length} 種。最大サイズと釣った回数を記録している。魚の画像をタップすると詳しい知識がポップアップで見られる。</p>
+  <div class="tabs" role="tablist" aria-label="釣り場ごとの図鑑" style="gap:.375rem">${SPOTS.map(s=>
+    `<button role="tab" aria-selected="${s.id===spotId}" aria-label="${s.pref}・${s.name}の図鑑、登録${spotDex(s.id)}/${s.fish.length}種" class="${s.id===spotId?'on':'glass-panel'}" style="padding:.5rem .875rem" onclick="renderDex('${s.id}')">${s.name}<span style="margin-left:.375rem;font-size:.75rem;opacity:.8">${spotDex(s.id)}/${s.fish.length}種</span></button>`).join('')}</div>
+  <div style="margin-top:1.25rem;display:flex;align-items:center;gap:.75rem">
+    <img src="${A(sp.thumb)}" alt="" style="width:5rem;height:3rem;object-fit:cover;border-radius:.75rem;border:1px solid var(--border);box-shadow:0 10px 28px rgba(2,10,20,.45)">
+    <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">${sp.pref}・${sp.name}<span style="margin-left:.5rem;font-size:.875rem;font-weight:700;color:var(--dim)">${spotDex(sp.id)}/${sp.fish.length}</span></h3>
+  </div>
+  <div class="grid grid3">${fish.map(f=>{
     const got=S.dex[f.id];
-    return `<button class="dexCard glass-panel ${f.boss?'boss-frame':''}" onclick="dexDetail('${f.id}')">
-      <div class="fishArt"><img src="${A(f.img)}" alt="" loading="lazy" class="${got?(f.boss?'bossGlow':''):'silhouette'}"></div>
-      <p class="stars">${'★'.repeat(f.rarity)}<span class="off">${'★'.repeat(5-f.rarity)}</span> ${RARITY_LABEL[f.rarity]}${f.boss?' <span class="badge badgeGold">主クラス</span>':''}${f.local?' <span class="badge glass-chip">ご当地</span>':''}</p>
+    const img=`<img src="${A(f.img)}" alt="${got?esc(f.name):''}" loading="lazy" class="${got?'':'silhouette'}" style="max-height:100%;max-width:100%;object-fit:contain">`;
+    return `<article class="dexCard glass-panel ${f.boss?'boss-frame bossCard':''}">
+      <div class="fishArt">${got?`<button onclick="dexDetail('${f.id}')" aria-label="${esc(f.name)}の詳しい知識を見る" style="height:100%">${img}</button>`:img}</div>
+      <p style="margin:.25rem 0 0;display:flex;flex-wrap:wrap;gap:.25rem .5rem;align-items:center;font-size:.75rem;font-weight:700;color:var(--gold)">${'★'.repeat(f.rarity)}${'☆'.repeat(5-f.rarity)} ${RARITY_LABEL[f.rarity]}
+        <span style="color:var(--dim)">売値目安 ${yen(f.baseValue||0)}前後</span>
+        <span class="badge badgeWhere" style="font-size:11px">${f.spot&&SPOTS.find(x=>x.id===f.spot).kind==='stream'?'毛バリ':fishWhereLabel(f)}</span>
+        ${f.boss?'<span class="badge badgeGold" style="font-size:11px">主クラス</span>':''}
+        ${got&&f.local&&!f.boss?'<span class="badge badgeLocal" style="font-size:11px">ご当地</span>':''}</p>
       <h4 class="font-mincho" style="margin:.125rem 0;font-size:1.25rem;font-weight:900">${got?f.name:'？？？'}</h4>
-      <p class="dim" style="margin:0;font-size:.8125rem">${got?`最大 <b style="color:var(--text)">${got.toFixed(1)}cm</b> ・ ${S.dexCount[f.id]||1}回釣った`:`まだ釣っていない。${sp.name}で出会えるはず。`}</p>
-    </button>`}).join('')}</div>`;
+      ${got?`<p style="margin:.25rem 0 0;font-size:.875rem">最大 <b>${got.toFixed(1)}cm</b> ・ ${S.dexCount[f.id]||1}回釣った</p>
+        <p class="dim" style="margin:.25rem 0 0;font-size:.875rem;line-height:1.43">${f.desc}</p>
+        <p style="margin:.375rem 0 0;font-size:.75rem;font-weight:700;color:var(--gold)">画像をタップで詳しい知識</p>`
+      :`<p class="dim" style="margin:.25rem 0 0;font-size:.875rem">まだ釣っていない。${sp.name}で出会えるはず。</p>`}
+    </article>`}).join('')}</div>`;
 }
 function dexDetail(id){
   const f=fishById(id),sp=SPOTS.find(s=>s.id===f.spot);
-  if(!S.dex[id])return toast('未登録。'+sp.name+'で釣れる');
-  const k=(window.FISH_KNOWLEDGE||{})[f.name]||{};
-  show('dexDetail');
-  $('#dexDetail').innerHTML=`
-  <button class="btn glass-panel" style="padding:.5rem 1rem;font-size:.875rem" onclick="show('dex')">← 図鑑へ戻る</button>
-  <div class="glass-panel ${f.boss?'boss-frame':''}" style="margin-top:.75rem;padding:1.25rem;text-align:center">
-    <img src="${A(f.img)}" alt="${esc(f.name)}" class="${f.boss?'bossGlow':''}" style="max-width:min(440px,92%);max-height:44dvh;object-fit:contain">
-    <p class="stars" style="font-size:1rem">${'★'.repeat(f.rarity)}<span class="off">${'★'.repeat(5-f.rarity)}</span> ${RARITY_LABEL[f.rarity]}${f.boss?' <span class="badge badgeGold">主クラス</span>':''}${f.local?' <span class="badge glass-chip">ご当地</span>':''}</p>
-    <h2 class="font-mincho" style="margin:.25rem 0;font-size:2rem;font-weight:900">${f.name}</h2>
-    ${f.boss&&GD.bossTitles[f.id]?`<p class="gold">称号「${GD.bossTitles[f.id]}」</p>`:''}
-    <p>${sp.name}（${sp.pref}）で釣れる。${f.where==='boat'?'船で狙う魚。':f.where==='pier'?'桟橋から狙える。':'桟橋でも船でも狙える。'}
-    大きさ ${f.min}〜${f.max}cm。最大記録 <b>${S.dex[id].toFixed(1)}cm</b>・${S.dexCount[id]||1}回釣った。</p>
-    <p class="dim">${f.desc}</p>
-  </div>
-  <div class="glass-panel panel manualCard" style="margin-top:.75rem">
-    <h3>分類</h3><p>${esc(k.classification||'')}</p>
-    <h3>どこで釣れるか</h3><p>${esc(k.where||sp.name)}</p>
-    <h3>時期</h3><p>${esc(k.season||'通年')}</p>
-    <h3>釣りのコツ</h3><p>${esc(k.tip||'')}</p>
-    <h3>生態</h3><p>${esc(k.eco||'')}</p>
-    <h3>味・食べ方</h3><p>${esc(k.taste||'')}</p>
-    <h3>豆知識</h3><p>${esc(k.trivia||'')}</p>
+  if(!S.dex[id])return;
+  const k=(window.FISH_KNOWLEDGE||{})[f.name];
+  let ov=$('#dexDialog');if(!ov){ov=document.createElement('div');ov.id='dexDialog';document.body.appendChild(ov)}
+  const rows=k?[['分類',k.classification],['日本ではどこで釣れるか',k.where],['釣れる季節・時期',k.season],['釣り方のコツ',k.tip],['生態・特徴',k.eco],['食べ方・味',k.taste],['豆知識',k.trivia]]:null;
+  ov.style.cssText='position:fixed;inset:0;z-index:40;background:rgba(2,13,26,.75);padding:3.5rem .75rem .75rem;overflow-y:auto';
+  ov.innerHTML=`<div class="glass-panel ${f.boss?'boss-frame':''}" style="max-width:36rem;margin:0 auto;padding:1.25rem;max-height:calc(100dvh - 4.5rem);overflow-y:auto" role="dialog" aria-label="${esc(f.name)}の詳しい知識">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem">
+      <div>
+        <p style="margin:0;font-size:.75rem;font-weight:700;letter-spacing:.12em;color:var(--dim)">${sp.pref}・${sp.name} ／ ${'★'.repeat(f.rarity)} ${RARITY_LABEL[f.rarity]}${f.boss?' <span class="badge badgeGold" style="font-size:11px;margin-left:.5rem">主クラス</span>':''}</p>
+        <h2 class="font-mincho" style="margin:.125rem 0 0;font-size:1.875rem;font-weight:900">${f.name}</h2>
+      </div>
+      <button class="btn glass-chip" style="width:2.25rem;height:2.25rem;padding:0;flex:0 0 auto" aria-label="閉じる" onclick="document.querySelector('#dexDialog').remove()">×</button>
+    </div>
+    <div style="margin-top:.5rem;border-radius:1.5rem;background:rgba(10,44,72,.6);padding:.5rem 0;text-align:center">
+      <img src="${A(f.img)}" alt="${esc(f.name)}" style="max-height:11rem;width:100%;object-fit:contain">
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.75rem">
+      ${[['最大サイズ記録',S.dex[id].toFixed(1)+'cm'],['釣った数',(S.dexCount[id]||1)+'回'],['売値目安',yen(f.baseValue||0)+'前後']].map(([l,v])=>
+        `<div class="glass-chip" style="border-radius:1rem;padding:.625rem .5rem;text-align:center"><p style="margin:0;font-size:11px;color:var(--dim)">${l}</p><p style="margin:.125rem 0 0;font-weight:900">${v}</p></div>`).join('')}
+    </div>
+    <p style="margin:.75rem 0 0;font-size:.875rem;line-height:1.625;color:#d7e8f0">${f.desc}</p>
+    ${rows?`<dl style="margin:.75rem 0 0;display:flex;flex-direction:column;gap:.75rem">${rows.map(([h,b])=>
+      `<div style="border-radius:1rem;background:rgba(10,44,72,.55);padding:.75rem .875rem"><dt class="font-mincho" style="font-weight:900;color:var(--gold)">${h}</dt><dd style="margin:.25rem 0 0;font-size:.875rem;line-height:1.625;color:#d7e8f0">${esc(b||'')}</dd></div>`).join('')}</dl>`
+    :'<p class="sub" style="margin-top:.75rem">この魚の詳しい知識はまだ用意できていない。</p>'}
+    <button class="btn btnBlock" style="margin-top:1rem;background:var(--accent);color:#fff;padding:.75rem" onclick="document.querySelector('#dexDialog').remove()">図鑑に戻る</button>
   </div>`;
 }
 /* ================= 水槽 ================= */
@@ -685,10 +806,10 @@ function renderTank(){
       <p>魚を釣り上げたら「水槽に入れる」を選ぼう。飼っている間に少しずつ育って、売値は釣った時の+5%まで上がる。</p></div>`
     :S.tank.map((t,i)=>{
       const f=fishById(t.id);if(!f)return'';
-      const seed=i*37+61,lane=10+(seed%52),dur=22+(seed%17),delay=-((seed*7)%30);
+      const seed=[...t.id].reduce((a,c)=>a+c.charCodeAt(0),0)*37+i*61,lane=10+(seed%52),dur=22+(seed%17),delay=-((seed*7)%30);
       const width=Math.max(11,Math.min(31,8.5+t.size*0.21));
       return `<button class="tankFish anim-tank-swim" style="top:${lane}%;width:${width}%;animation-duration:${dur}s;animation-delay:${delay}s;z-index:${i===tankSel?20:5}"
-        aria-label="${f.name} ${tankValue(t).grown.toFixed(1)}cm、売値${yen(tankValue(t).price)}。詳細を見る"
+        aria-pressed="${i===tankSel}" aria-label="${f.name} ${tankValue(t).grown.toFixed(1)}cm、売値${yen(tankValue(t).price)}。詳細を見る"
         onclick="tankSel=${i};tankConfirmSell=false;renderTank()">
         <span class="anim-tank-bob" style="display:block;animation-delay:${-i*0.7}s;${i===tankSel?'filter:drop-shadow(0 0 10px rgba(232,180,74,.95))':''}">
         <img src="${A(f.img)}" alt="" class="${f.boss?'bossGlow':''}"></span></button>`;
@@ -700,14 +821,14 @@ function renderTank(){
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:1rem">
       <img src="${A(selFish.img)}" alt="" class="${selFish.boss?'bossGlow':''}" style="width:12rem;max-width:100%;height:6rem;object-fit:contain">
       <div style="flex:1;min-width:220px">
-        <p class="stars">${'★'.repeat(selFish.rarity)}<span class="off">${'★'.repeat(5-selFish.rarity)}</span> ${RARITY_LABEL[selFish.rarity]}${selFish.boss?' <span class="badge badgeGold">主クラス</span>':''}</p>
+        <p class="stars" style="font-size:.875rem">${'★'.repeat(selFish.rarity)}<span class="off">${'★'.repeat(5-selFish.rarity)}</span> ${RARITY_LABEL[selFish.rarity]}${selFish.boss?' <span class="badge badgeGold">主クラス</span>':''}</p>
         <h3 class="font-mincho" style="margin:.125rem 0;font-size:1.875rem;font-weight:900">${selFish.name}</h3>
         <p style="margin:.25rem 0">現在 <b>${selVal.grown.toFixed(1)}cm</b>${selVal.grown>sel.size+.05?`<span class="dim">（釣った時は${sel.size.toFixed(1)}cm、+${(selVal.grown-sel.size).toFixed(1)}cm成長）</span>`:''}
         ・ 現在の売値 <b class="gold">${yen(selVal.price)}</b>${selVal.price>=selVal.cap?' <span class="badge badgeGold">売値上限に達している</span>':''}</p>
         <p class="dim" style="margin:.125rem 0;font-size:.875rem">釣った時の売値 ${yen(sel.base)} ・ 売値の上限 ${yen(selVal.cap)}（釣った時の+5%まで）${selVal.price>=selVal.cap?'。これ以上育てても売値は上がらない。':`。あと${yen(selVal.cap-selVal.price)}まで上がる。`}</p>
-        <p class="dim" style="margin:.125rem 0;font-size:.875rem">${sel.spot?esc(sel.spot)+'で':''}${new Date(sel.at).toLocaleDateString('ja-JP')}に釣った魚。${selFish.desc}</p>
+        <p class="dim" style="margin:.125rem 0;font-size:.875rem">${sel.spot?esc(sel.spot)+'で':''}${new Date(sel.at).getFullYear()}年${new Date(sel.at).getMonth()+1}月${new Date(sel.at).getDate()}日に釣った魚。${selFish.desc}</p>
       </div>
-      <div style="display:flex;flex-direction:column;gap:.5rem">
+      <div style="display:flex;flex-direction:column;gap:.5rem;width:100%;max-width:16rem">
         ${tankConfirmSell
           ?`<button class="btn btnRed" onclick="sellTank(${tankSel})">本当に売る（${yen(selVal.price)}）</button>
             <button class="btn glass-chip" onclick="tankConfirmSell=false;renderTank()">やめておく</button>`
@@ -736,8 +857,7 @@ function renderTank(){
         ${S.money<nextFilter.price?`お金が足りない（${yen(nextFilter.price)}）`:`${nextFilter.label}にする（${yen(nextFilter.price)}）`}</button>`
         :'<p class="btn glass-chip btnBlock" style="color:var(--gold)">プロ仕様・最高性能</p>'}</div>
   </div>
-  <p class="centerNote">魚は死なない。売値は釣った時の+5%までしか上がらないので、上限に達したら売るか、お気に入りを観賞用に飼い続けるかは自由。<br>
-  水槽と魚はセーブされる。アカウント登録すれば、別端末でも同じ水槽を引き継げる。</p>`;
+  <p class="centerNote" style="margin-top:.75rem;text-align:left">魚は死なない。売値は釣った時の+5%までしか上がらないので、上限に達したら売るか、お気に入りを観賞用に飼い続けるかは自由。水槽と魚はセーブされる。アカウント登録すれば、別端末でも同じ水槽を引き継げる。</p>`;
   renderHead();
 }
 function feedAll(){
@@ -773,85 +893,102 @@ function renderRanking(tab){
   rankTab=tab;
   $('#ranking').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">ランキング</h2>
-  <p class="sub">載るのは登録済みユーザーのみ。実記録のみで、モック順位はない。</p>
-  <div class="tabs" role="tablist">
-    <button role="tab" class="${tab==='money'?'on':'glass-chip'}" onclick="renderRanking('money')">所持金ランキング</button>
-    <button role="tab" class="${tab==='boss'?'on':'glass-chip'}" onclick="renderRanking('boss')">主の記録（ボス）</button>
+  <p class="sub">所持金の多い順。ランキングに載るのはアカウント登録済みユーザーのみ。</p>
+  <div class="glass-panel panel" style="margin-top:1rem;border:1px solid var(--gold);border-radius:1.5rem">
+    <p style="margin:0;font-size:.875rem;font-weight:700;line-height:1.625">まだランキングに載っていない（所持金 ${yen(S.money)}）。アカウント登録すると、所持金ランキングと主の記録にユーザー名で載ります。今のセーブはそのまま引き継がれ、別端末でも続きが遊べる。</p>
+    <button class="btn btnBlock" style="margin-top:.75rem;background:linear-gradient(180deg,#e8b44a,#c99634);color:#3a2a08;padding:.75rem;box-shadow:0 12px 28px rgba(201,150,52,.4)" onclick="show('account')">登録してランキングに載る</button>
+    <p class="sub" style="text-align:center">公開版のアカウント・ランキングサーバーは準備中。今のあなたの記録：累計 ${S.total}匹・図鑑 ${dexTotal()}/${FISH.length}種（端末内保存のため未掲載）</p>
   </div>
-  <div class="glass-panel panel" style="margin-top:1rem;text-align:center;padding:2rem 1rem">
+  <div class="tabs" role="tablist" aria-label="ランキングの種類" style="gap:.375rem">
+    <button role="tab" aria-selected="${tab==='money'}" class="${tab==='money'?'on':'glass-panel'}" style="flex:1;padding:.625rem .75rem;font-size:1rem" onclick="renderRanking('money')">所持金ランキング</button>
+    <button role="tab" aria-selected="${tab==='boss'}" class="${tab==='boss'?'':'glass-panel'}" style="flex:1;padding:.625rem .75rem;font-size:1rem;${tab==='boss'?'background:linear-gradient(180deg,#e8b44a,#c99634);color:#3a2a08;border-radius:999px;font-weight:900':''}" onclick="renderRanking('boss')">主の記録（ボス）</button>
+  </div>
+  ${tab==='boss'?'<p class="sub" style="margin-top:.75rem">主クラス（ボス魚）を釣り上げた記録。大きさ順。載るのはアカウント登録済みユーザーのみ（未登録時代の記録も、登録すれば載る）。</p>':''}
+  <div class="glass-panel" style="margin-top:1rem;text-align:center;padding:2rem;border-radius:1.5rem;border-style:dashed">
     <p class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">${tab==='money'?'まだ記録がありません':'まだ主を釣った者はいない'}</p>
-    <p class="sub">公開版のアカウント・ランキングサーバーは準備中。登録が始まると、ここに登録済みユーザーの実記録が載る。<br>
-    今のあなたの記録：所持金 ${yen(S.money)}・累計 ${S.total}匹・図鑑 ${dexTotal()}/120種（端末内保存のため未掲載）</p>
-    <button class="btn glass-chip" style="margin-top:.75rem" onclick="show('account')">アカウント画面へ</button>
+    <p class="sub">${tab==='money'?'登録済みユーザーが1匹釣ればランキング入りだ。':'各釣り場の主クラスは滅多に現れない。最初の討伐者になろう。'}</p>
   </div>`;
 }
 function renderAccount(){
   $('#account').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">アカウント</h2>
-  <p class="sub">登録は任意。登録しなくても、釣り・水槽・釣具屋・図鑑など本編は全部遊べる。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向けの機能（ランキングは登録済みユーザーのみ）。</p>
-  <div class="warnRed">⚠ これは趣味程度のゲームです。万一の情報流出に備え、普段使っているパスワードやユーザー名は絶対に入れないでください。ゲーム専用の名前とパスワードを使ってください。パスワードを忘れると復旧できません。</div>
-  <div class="warnGold">⚠ 端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。大事なセーブはアカウント登録をおすすめします。</div>
-  <div class="glass-panel panel" style="margin-top:1rem">
+  <div style="display:flex;flex-direction:column;gap:1rem;margin-top:1rem">
+  <div class="warnRed" role="alert" style="margin-top:0">⚠ これは趣味程度のゲームです。万一の情報流出に備え、普段使っているパスワードやユーザー名は絶対に入れないでください。ゲーム専用の名前とパスワードを使ってください。パスワードを忘れると復旧できません。</div>
+  <div class="glass-panel panel" style="border-radius:1.5rem">
+    <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">端末内保存で遊んでいる</h3>
+    <p class="sub" style="line-height:1.625">登録しなくても本編は全部遊べる。ただしランキングに載るのは登録済みユーザーのみ。登録すると、別端末で続きを遊べて、所持金ランキングと主の記録にユーザー名で載る。今のセーブはそのまま引き継がれる。</p>
+    <p class="sub">現在のセーブ：所持金 ${yen(S.money)}・累計${S.total}匹・図鑑${dexTotal()}種・水槽${S.tank.length}/${S.tankCap}匹</p>
+  </div>
+  <div class="warnGold" role="alert" style="margin-top:0">⚠ 端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。大事なセーブはアカウント登録をおすすめします。</div>
+  <div class="glass-panel panel" style="border-radius:1.5rem">
     <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">登録してこのセーブを引き継ぐ</h3>
     <p class="sub">公開版のアカウント登録（ユーザー名＋パスワード）は準備中です。始まったら、ここから今のセーブを引き継いで登録できるようになります。それまでは端末内保存で遊んでください。</p>
-    <label class="f"><span>ユーザー名（ゲーム専用）</span><input type="text" disabled placeholder="準備中"></label>
-    <label class="f"><span>パスワード（普段のものは絶対に入れない）</span><input type="password" disabled placeholder="準備中"></label>
-    <button class="btn btnRed btnBlock" style="margin-top:1rem;padding:1rem" disabled>登録する（準備中）</button>
+    <label class="f"><span>ユーザー名（ゲーム専用・ランキング表示名）</span><input type="text" disabled placeholder="例：ドージ釣り師"></label>
+    <label class="f"><span>パスワード（8文字以上・ゲーム専用）</span><input type="password" disabled placeholder="パスワード"></label>
+    <label class="f"><span>パスワード（確認）</span><input type="password" disabled placeholder="もう一度入力"></label>
+    <button class="btn btnRed btnBlock" style="margin-top:1rem;padding:.875rem;font-size:1.125rem" disabled>登録する（今のセーブを引き継ぐ）</button>
   </div>
-  <div class="glass-panel panel" style="margin-top:.75rem">
-    <h3 style="margin:0">最初からやり直す</h3>
-    <p class="sub">セーブを消して最初から始める。この操作は取り消せない。</p>
-    <button class="btn glass-chip" onclick="resetSave()">セーブをリセットする</button>
+  <div class="glass-panel panel" style="border-radius:1.5rem">
+    <h3 class="font-mincho" style="margin:0;font-size:1.25rem;font-weight:900">すでに登録済みの人はこちら</h3>
+    <p class="sub" style="line-height:1.625">ログインすると、そのアカウントのセーブに切り替わる。今の端末内保存のセーブには戻れなくなるので、引き継ぎたい場合は先に上の登録を済ませよう。</p>
+    <button class="btn glass-chip btnBlock" style="margin-top:.75rem;padding:.75rem" disabled>ログイン画面を開く（準備中）</button>
+  </div>
+  ${resetPanelHTML('account')}
+  <div>
+    <button class="btn glass-chip btnBlock" style="padding:.875rem;color:#ff9a86" onclick="localStorage.removeItem('fishing-save-chosen');saveChoice()">端末内保存をやめて保存方法を選び直す</button>
+    <p class="sub" style="text-align:center;font-size:.75rem">端末内保存をやめると、このセーブには戻れない。続けたい場合は先に登録しよう。</p>
+  </div>
   </div>`;
 }
 /* ================= マニュアル / 設定 / 作成者 ================= */
+const MANUAL_SECTIONS=[["1. 釣りの流れ", ["釣り場を選んで出発したら、画面をタップ（または下のボタン）でキャスト開始。もう一度タップで飛距離を決める。ゲージの左が浅場（小物が多い）、真ん中が中層、右が深場（大物・レアが多い）で、飛距離によって狙える場所と釣れる魚が変わる。右端の金色クリティカル帯でジャストに止めると一番遠くへ飛び、深場の沈み物際（渓流では対岸の流れの筋）に直撃して、物陰に付く強い魚・レア魚が出やすくなる。竿を振りかぶって振り下ろす動きと、放物線を描くラインも見どころ。", "餌釣りはウキあり。チョンチョン・モゾモゾ・横走りは前アタリで、ここで合わせると逃げられる。ウキが大きく沈んで「！」が出たら本アタリ。沈み方は魚で違い、繊細な魚はスッと消し込み、豪快な魚はバシャッと消える。感度の良い竿だと前アタリを言葉でも教えてくれる。ウキは風や流れで少しずつ移動していく。", "ルアーはウキなし。投げたら長押しで巻いて泳がせ、アタリはラインの張りと竿先の動きで読む。コツコツは前アタリ、ガツンと竿先が引き込まれたら本アタリ。巻き続けていれば巻き合わせも決まる。アタリ判定は巻いている間だけ進み、止めている間は前アタリも本アタリも来ない。足元まで巻き切って反応がなければ投げ直し（キャストの精度が良いほど食われやすい）。毛バリは勝手に流れて、ライズがなければ流れ切った時点で打ち直しになる（流れの筋に正確に落とすほど食われやすい）。", "かかったらファイト開始。操作は片手の親指ひとつ。画面か下のボタンを押しながら巻いて魚影を寄せ、魚が左右に走ったら押したまま同じ方向へドラッグして竿を倒す（キーボードはスペース＋←→）。いなせるとテンションが下がって魚も早く疲れる。判定は甘めで、倒し遅れても即切れたりはしない。魚が暴れたら指を離して緩めるのが基本。", "ドラグは最初からAUTO（自動調整）で、テンションに合わせて勝手に緩めたり締めたりしてくれる。自分で変えたい時は大きな「−弱める／＋強める」ボタンを押すと手動に切り替わり、「ドラグAUTO」ボタンで自動に戻る。糸の限界は固定ではなく、糸の強さを中心に竿のパワーとリールのドラグ性能で変わる（ファイト画面に「糸限界○%」と表示）。限界に近づくと警告が出て、ドラグが自動で少し緩むアシストも働くが、暴れている間も押し続けると限界を超えて糸が切れる。魚のスタミナが減ると暴れが弱くなるので、序盤は無理せず疲れさせるのも手。", "【ドラグと竿さばきは別物】ドラグはリールのブレーキ調整のこと。魚が強く引いた時に、どれくらいの力で糸がスプールから出ていくかを決める。ドラグが弱いと糸がズルズル出て切れにくいが魚を寄せにくく、強いと寄せやすいが糸に負担がかかって切れやすくなる。実際の釣りではリールのドラグノブを回して調整する。このゲームではファイト画面の「ドラグAUTO／−弱める／＋強める」がその操作で、AUTOならテンションを見て自動でブレーキの強さを変えてくれる。", "一方、左右に竿を倒すのは竿さばき（いなし）で、ドラグとは別の技術。魚が左右に走った時に同じ方向へ竿を倒すと、竿のしなりで引きを受け流して糸への負担を逃がせる。ゲームでは押しながら左右にドラッグする操作がこれに当たる。逆方向に倒すと魚と引っ張り合いになって糸に負担がかかる。つまり「ドラグ＝リールのブレーキの強さ」「竿を倒す＝竿の角度でいなす動き」で、両方を合わせて糸を切らさずに寄せるのがファイトの要。", "ファイト中は魚の正体は分からない。見えるのは水面下の魚影だけ。魚影・水しぶき・引きの強さで大物かどうかだけ分かる。アタリ待ちでは魚影が仕掛けに近づいてくるのが見える。", "釣り画面は3D表示で、水面の映り込みや霧、時間帯・天気で景色が変わる。動作が重いときは釣り画面左の「画質」ボタンか、メニューの「設定」で自動／高／中／低を切り替えられる（自動は端末の速さに合わせて調整する）。釣り上げた魚の表示や図鑑・水槽は今までどおりリアルなイラスト。"]], ["2. 取り込み（円形タイミング判定）", ["魚を寄せ切ると、画面下に円形の判定が出る。針が円周を回るので、緑のゾーンに入った瞬間にタップすると釣り上げ成功。", "真ん中の金色ゾーンで止めると「ナイス！」で売値+20%ボーナス（普通の成功でも+5%）。ボーナスはその場で売るときだけ付く。", "外すと魚が暴れて少し離れ、もう一度寄せて再挑戦。何度も外すと逃げられる確率が上がる。大きい魚・レアな魚ほどゾーンが狭く針が速い。感度の良い竿やドラグの良いリールだと少し楽になる。", "釣り上げた瞬間に魚の正体・大きさ・売値が分かる。レア魚や大物は演出も派手になる。"]], ["3. 売る／水槽に入れる", ["釣り上げると「売る」か「水槽に入れる」かのポップアップが自動で出る。売ればその場でお金になる。選ぶ前にアプリを閉じたり更新したりすると、自動で売ったことになる。", "水槽に入れた魚は泳いで育ち、時間と餌やり（1回で約0.5%成長）で大きくなって売値が上がる。ただし売値の上限は釣った時の売値+5%までで、上限に達した魚には水槽画面で表示が出る。魚は死なない。水槽とろ過装置はアップグレードでき、入る匹数と育つ速さが上がる。", "図鑑とランキングには、売っても水槽に入れても記録される。"]], ["4. お金の仕組み", ["釣り場への入場は無料。お金がかかるのは船代（桟橋は無料、船は半日・1日・沖便で料金が違う）と釣り具・修理・水槽の餌やアップグレード。", "魚を売って稼ぐのが基本。売値は魚種と大きさで決まる市場価格寄りで、小物は数百円、大物や高級魚ほど高い。桟橋は無料なので、お金が尽きても釣りは続けられる。", "詰み防止の救済として、所持金がボート半日代（¥3,000）に届かない時は、釣り場一覧に「釣具屋で手伝う」ボタンが現れて日当¥3,000がもらえる。収支は釣具屋画面の下の履歴で確認できる。"]], ["5. 装備", ["竿・リール・糸・毛バリ竿・餌／ルアー／毛バリを釣具屋で買って装備する。買った道具は「装備」画面で一覧でき、装備の変更もできる。釣り場の準備画面と釣り画面（ファイト中以外）からも付け替えられる。装備した竿・リールは釣り画面の見た目にも反映され、色・長さ・太さ・大きさが商品ごとに変わる。", "装備には使える水域がある。フライロッドと毛バリは渓流専用、竿・リールと餌／ルアーは湖・海用。糸だけは全水域共通で、渓流ではリーダー代わりになる。合わない餌・毛バリのままだと出発できないので、準備画面の案内から付け替えよう。", "良い竿は感度と粘り、良いリールはドラグと巻き速度が上がり、大物とのファイトが楽になる。糸は太さと強さのランクがあり、太い糸ほど切れにくく大物を寄せやすいが、飛距離は少し落ちる。細いPEは強さと飛距離と感度を両立する代わりに高価。餌やルアーは釣れる魚の傾向に影響する。", "【糸（ライン）装備】糸も竿やリールと同じ装備で、釣具屋の「糸」タブで買って「装備」や装備変更から付け替える。種類はナイロン（しなやかで安い）、フロロカーボン（沈みやすく根ズレに強い）、PE（細くて強く感度と飛距離も良いが高価）の3系統で、号数が大きいほど太くて強い。太い糸ほど糸の限界（切れるテンション）が上がり、テンションも上がりにくく大物を寄せやすいが、キャストの飛距離は少し落ちる。竿のパワーとリールのドラグ性能でも限界は少し上がり、耐久が減った装備では下がる。細い糸はよく飛んで感度も良いが、大物の突っ込みで切れやすい。狙う魚に合わせて選ぼう。糸にも耐久があり、ファイトや糸切れで傷んで強さが落ちる。釣具屋で巻き替え（修理）すれば新品に戻る。最上位はマグロ専用のPE12号＋極太リーダーで、大間の主と戦うなら必須級。", "上級装備は最初から買えない。累計で釣った数・図鑑の登録数・解放した釣り場のどれかが条件に達すると買えるようになる。買えない道具には「あと○○で解放」と表示される。", "最上位はマグロ専用ランク。大間・遠洋向けの竿・リール・糸・仕掛けで、旗艦より高額だが大物戦で別格に効く（主との戦いで糸への負担が減り、寄せる速度が上がる）。竿もリールも見た目から大きく重厚になる。大間が開く頃に買えるようになる。"]], ["6. 耐久値と修理", ["竿・リール・毛バリ竿・糸には耐久値（100）があり、ファイトのたびに少し減る。大物をかけた時・糸切れ・取り込み判定を外した時は大きく減る。糸は傷むと強さが落ちて切れやすくなる。", "耐久が50を切ると性能が少し落ち、0になると壊れて装備できなくなる（道具自体は消えない）。", "修理は釣具屋でできる（糸は巻き替え）。修理代は装備の価格帯と減り具合で決まり、上級装備ほど高い。装備と釣具屋で耐久の残りを確認できる。"]], ["7. 釣り場と解放", ["最初は摩周湖と東京湾。前の釣り場の魚を5割半ほど図鑑に登録すると、次の釣り場が解放される（十和田湖は摩周湖か東京湾のどちらか）。順番は十和田湖・奥入瀬渓流・芦ノ湖・諏訪湖・上高地・瀬戸内海・四万十川・慶良間諸島、そして最終ステージの大間。解放条件と今の達成は釣り場一覧に「○種中○種（今 ○/○種）」と表示される。", "湖と海は桟橋（無料）と船が選べ、桟橋でしか釣れない魚・船でしか釣れない魚がいる。解放に船で釣れる魚が必要な場合は、釣り場一覧の解放条件にその旨が表示される。渓流は毛バリ専用で、流れの筋に正確に落とす精度勝負。", "最終ステージの大間だけは遠洋の沖合便のみで、桟橋・半日便・1日便では出られない。本マグロも大間の主も、沖合便でしか釣れない。", "時間帯（朝まずめ・昼・夕まずめ・夜）と天気で背景や魚の活性が変わる。まずめは大物のチャンス。"]], ["8. ランキングと主クラス", ["ランキングは所持金の多い順で、アカウント登録済みユーザーのみ載る。未登録の端末保存では載らないので、載りたい人は登録しよう（セーブはそのまま引き継がれる）。", "各釣り場には主クラス（ボス魚）がいる。かかった瞬間に画面が暗転して「主が現れた」と表示され、引きも暴れも桁違いに重い。釣り上げると称号がもらえ、「主の記録」ランキングに誰が・どの主を・何cm・いつ釣ったかが残る（載るのは登録済みユーザーのみ。未登録時代の記録も、登録すれば載る）。", "主は本気で強い。暴れは長く頻繁で、巻いている間のテンションの上がりも速く、緩めると大きく離れる。取り込みの円形判定もゾーンが狭く針が速い上に、外すと初回から逃げられることがある。序盤の釣り場の主でも中級装備で1分近い激闘になり、後半の主は旗艦級の装備が前提。装備を整えてから挑もう。", "ただし主も無限の体力ではない。長く戦い続けると少しずつ疲れて動きが鈍るので、糸を切らさず冷静に緩め続けられれば、最後は必ず寄せられる。", "最終ボス「大間の主・巨大本マグロ」は他の主とは別格で、旗艦装備と上手い操作でも数分かかる。疲れ始めるのも遅いが、疲れ切れば大きく弱る。マグロ専用装備を揃えて、焦らず緩め続けるのが勝ち筋。売値は全魚で最高クラス。", "主クラス11種は、図鑑・釣果画面・主の記録・水槽のどこでも金枠と金色のオーラ付きで表示される（図鑑では一回り大きい）。登録済みの魚は画像をタップすると詳しい知識が見られる。"]], ["9. アカウントと端末内保存の注意", ["アカウント登録は任意。登録しなくても本編は全部遊べるが、ランキングに載るのは登録済みユーザーのみ。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向け。", "端末内保存のセーブは、この端末・このブラウザに保存される。ブラウザのCookie・サイトデータを消去するとセーブも消え、端末やブラウザを変えても引き継げない。", "パスワードを忘れると復旧できない。大事なセーブはアカウント登録がおすすめ。"]]];
 function renderManual(){
   $('#manual').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">マニュアル</h2>
-  <p class="sub">遊び方と仕組みのまとめ。困ったらここを見よう</p>
-  <div class="glass-panel panel manualCard" style="margin-top:1rem">
-    <h3>1. 釣りの流れ</h3><p>キャストゲージ（金帯ジャストでクリティカル＝最遠・深場直撃）、前アタリと本アタリ、ルアーは巻く間だけアタリが進み、毛バリは自然なドリフト。ファイトは押して巻く＋左右ドラッグでいなす片手操作。ドラグAUTOと糸の限界（装備連動、入門約89%〜マグロ一式約124%）。ドラグはリールのブレーキ調整で、竿さばき（いなし）とは別物。魚は釣り上げるまで魚影のみ。</p>
-    <h3>2. 取り込み</h3><p>円形判定、緑で売値+5%、真ん中ナイスで+20%。外すと後退して再ファイト。</p>
-    <h3>3. 売る／水槽</h3><p>釣果は自動ポップアップ。選ぶ前に閉じると自動売却。水槽では餌やり1回+0.5%、売値は釣った時の+5%まで。</p>
-    <h3>4. お金</h3><p>桟橋・渓流は入場無料。船代と装備代がかかる。資金が心もとない時は釣具屋で手伝って日当¥3,000。収支履歴は釣具屋で確認。</p>
-    <h3>5. 装備</h3><p>渓流はフライ竿＋毛バリ、海・湖は通常装備。糸は強さ・感度・飛距離に影響。高ランクは累計匹数・図鑑・釣り場解放で買えるようになる。マグロ専用装備は大間向け。</p>
-    <h3>6. 耐久と修理</h3><p>ファイトで耐久が減り、0で壊れて装備不可。釣具屋で修理（糸は巻き替え）。</p>
-    <h3>7. 釣り場と解放</h3><p>前の釣り場の魚を5割半（55%）図鑑に登録すると次が開く。大間は遠洋沖合便のみ。時間帯・天気で大物率が変わる。</p>
-    <h3>8. ランキングと主クラス</h3><p>ランキングは登録済みユーザーのみ、実記録のみ。主は暗転演出と称号、金枠11種。主は強く、時間で疲れて弱る。</p>
-    <h3>9. アカウント</h3><p>登録は任意。普段のパスワードは絶対に入れない。端末内保存はブラウザデータ消去で消える。</p>
-  </div>
-  <button class="btn btnRed btnBlock" style="margin-top:1rem;padding:1rem;font-size:1.125rem" onclick="show('spots')">釣りに行く（釣り場を選ぶ）</button>`;
+  <p class="sub">遊び方と仕組みのまとめ。困ったらここを見よう。</p>
+  ${MANUAL_SECTIONS.map(([title,body])=>`<article class="glass-panel panel manualCard" style="border-radius:1.25rem">
+    <h3 class="font-mincho" style="font-weight:900">${title}</h3>
+    ${body.map(line=>`<p>${esc(line)}</p>`).join('')}
+  </article>`).join('')}
+  <button class="btn btnRed btnBlock" style="margin-top:1.25rem;padding:1rem;font-size:1.125rem" onclick="show('spots')">釣りに行く（釣り場を選ぶ）</button>`;
 }
 function renderSettings(){
-  $('#settings').innerHTML=`
-  <h2 class="screenTitle screen-title font-mincho">設定</h2>
-  <div class="glass-panel panel" style="margin-top:1rem">
-    <p style="margin:0;font-size:.875rem;font-weight:700">画質（3D釣り画面）</p>
-    <div class="tabs" role="group" aria-label="画質の選択">
-      ${[['auto','自動'],['high','高'],['mid','中'],['low','低']].map(([v,label])=>
-        `<button class="${S.quality===v?'on':'glass-chip'}" style="flex:1" onclick="S.quality='${v}';save();renderSettings();toast('画質を変更した')">${label}</button>`).join('')}
+  const pop=$('#settingsPop');if(!pop)return;
+  pop.style.display=settingsOpen?'block':'none';
+  if(!settingsOpen){renderNav();return}
+  pop.innerHTML=`
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 class="font-mincho" style="margin:0;font-size:1.125rem;font-weight:900">設定</h2>
+      <button class="btn glass-chip" style="width:2rem;height:2rem;padding:0" aria-label="設定を閉じる" onclick="settingsOpen=false;renderSettings()">×</button>
     </div>
-    <p class="sub" style="font-size:.75rem">自動は端末の速さに合わせて調整する。</p>
+    <p style="margin:.75rem 0 0;font-size:.875rem;font-weight:700">画質（3D釣り画面）</p>
+    <div style="display:flex;gap:.375rem;margin-top:.375rem" role="group" aria-label="画質の選択">
+      ${[['auto','自動'],['high','高'],['mid','中'],['low','低']].map(([v,label])=>
+        `<button class="${S.quality===v?'on':'glass-chip'}" aria-pressed="${S.quality===v}" aria-label="画質を${label}にする" style="flex:1;border-radius:999px;padding:.5rem;font-size:.875rem;font-weight:900;${S.quality===v?'background:var(--accent);color:#fff':''}" onclick="S.quality='${v}';save();renderSettings()">${label}</button>`).join('')}
+    </div>
+    <p style="margin:.125rem 0 0;font-size:11px;color:rgba(255,255,255,.75)">釣り画面の画質ボタンと連動する。自動は端末の速さに合わせて調整する。</p>
     <label class="f" style="display:flex;align-items:center;justify-content:space-between">
-      <span style="margin:0;color:var(--text)">音全体</span>
-      <input type="checkbox" ${S.sound!==false?'checked':''} style="width:1.25rem;height:1.25rem;accent-color:#d64533" onchange="S.sound=this.checked;save()"></label>
+      <span style="margin:0">音全体</span>
+      <input type="checkbox" aria-label="音全体のオンオフ" ${S.sound!==false?'checked':''} style="width:1.25rem;height:1.25rem;accent-color:#d64533" onchange="S.sound=this.checked;save()"></label>
     <label class="f" style="display:flex;align-items:center;justify-content:space-between">
-      <span style="margin:0;color:var(--text)">バイブレーション（対応端末のみ）</span>
-      <input type="checkbox" ${S.vibe?'checked':''} style="width:1.25rem;height:1.25rem;accent-color:#d64533" onchange="S.vibe=this.checked;save()"></label>
+      <span style="margin:0">バイブレーション（対応端末のみ）</span>
+      <input type="checkbox" aria-label="バイブレーションのオンオフ" ${S.vibe?'checked':''} style="width:1.25rem;height:1.25rem;accent-color:#d64533" onchange="S.vibe=this.checked;save()"></label>
     ${[['volAmb','環境音（水・風・鳥）'],['volBgm','BGM（控えめ）'],['volSfx','効果音（アタリ・ドラグ等）']].map(([id,label])=>`
-    <label class="f"><span style="display:flex;justify-content:space-between"><span>${label}</span><span>${Math.round((S[id]??0.5)*100)}%</span></span>
-      <input type="range" min="0" max="1" step=".05" value="${S[id]??0.5}" aria-label="${label}の音量"
-        onchange="S.${id}=+this.value;save();applyVolumes();renderSettings()"></label>`).join('')}
-    <p class="sub">環境音は釣り場で変わる（湖は水音と鳥、海は波、渓流はせせらぎ、船上は波と船の軋み）。音は最初のタップ以降に始まる。音量はこの端末に保存される。</p>
-  </div>`;
+    <label class="f"><span style="display:flex;justify-content:space-between"><span>${label}</span><span style="color:var(--dim)">${Math.round((S[id]??0.5)*100)===0?'オフ':Math.round((S[id]??0.5)*100)+'%'}</span></span>
+      <input type="range" min="0" max="1" step=".01" value="${S[id]??0.5}" aria-label="${label}の音量"
+        oninput="S.${id}=+this.value;save();applyVolumes()" onchange="renderSettings()"></label>`).join('')}
+    <p class="sub" style="margin-top:.75rem;font-size:.75rem;line-height:1.625">環境音は釣り場で変わる（湖は水音と鳥、海は波、渓流はせせらぎ、船上は波と船の軋み）。音は最初のタップ以降に始まる。音量はこの端末に保存される。</p>`;
+  renderNav();
 }
 function renderCreator(){
   $('#creator').innerHTML=`
   <h2 class="screenTitle screen-title font-mincho">作成者</h2>
-  <div class="glass-panel panel" style="margin-top:1rem">
-    <p style="line-height:1.85">AI秘書と暮らす日々の管理人が作っています。</p>
-    <a href="https://rakurashi.github.io/ai-hisho-diary/profile.html" target="_blank" rel="noopener" style="text-decoration:none">
-      <button class="btn btnGold btnBlock" style="padding:1rem">管理人ページへ（外部サイト）</button></a>
+  <div class="glass-panel" style="margin-top:1rem;padding:1.25rem;border-radius:1.5rem">
+    <p style="margin:0;font-weight:700;line-height:1.625">「日本全国釣り紀行」は、AI秘書と暮らす日々の管理人が作ったブラウザ釣りゲームです。摩周湖から慶良間諸島まで、日本の有名な釣り場を巡って魚を集めよう。</p>
+    <p class="dim" style="margin:.75rem 0 0;line-height:1.625">制作の裏側や日々の記録は、管理人のページで公開しています。</p>
+    <a href="https://rakurashi.github.io/ai-hisho-diary/profile.html" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
+      <button class="btn btnBlock" style="margin-top:1.25rem;background:var(--accent);color:#fff;padding:.875rem 1.25rem">管理人ページを見る（外部サイト）↗</button></a>
+    <p class="sub" style="text-align:center;font-size:.75rem;font-weight:700">※ 外部サイト「AI秘書と暮らす日々」へ移動します</p>
   </div>`;
 }
 /* ================= 3D（scene3d.js、今回は据え置き） ================= */
@@ -969,13 +1106,12 @@ function saveChoice(){
       <h1 class="logo-text font-mincho">日本全国<br>釣り紀行</h1>
       <div class="card glass-panel">
         <h2 class="font-mincho">まず保存方法を選ぼう</h2>
-        <p style="line-height:1.8;color:#d9edf7">アカウント登録は任意。登録しなくても、釣り・水槽・釣具屋・図鑑など本編は全部遊べる。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向けの機能（ランキングは登録済みユーザーのみ）。</p>
-        <button class="choiceBtn" onclick="localStorage.setItem('fishing-save-chosen','local');document.querySelector('#saveChoice').remove()">
+        <p style="margin:.375rem 0 0;font-size:.875rem;line-height:1.625;color:var(--dim)">アカウント登録は任意。登録しなくても、釣り・水槽・釣具屋・図鑑など本編は全部遊べる。登録は、別端末で続きを遊びたい人と、ランキングに載りたい人向けの機能（ランキングは登録済みユーザーのみ）。</p>
+        <button class="choiceBtn" onclick="localStorage.setItem('fishing-save-chosen','local');document.querySelector('#saveChoice').remove();toast('端末内保存で開始した。登録しなくても全部遊べる。')">
           <b>登録なしで遊ぶ（端末内保存）</b><span>すぐに釣りへ。後から登録すれば、このセーブを引き継げる。</span></button>
-        <div class="warnGold">⚠ 端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。大事なセーブはアカウント登録をおすすめします。</div>
+        <div class="warnGold" role="alert">⚠ 端末内保存のセーブは、この端末・このブラウザに保存されます。ブラウザのCookie・サイトデータを消去するとセーブも消えます。端末やブラウザを変えても引き継げません。大事なセーブはアカウント登録をおすすめします。</div>
         <button class="choiceBtn glass" onclick="localStorage.setItem('fishing-save-chosen','account');document.querySelector('#saveChoice').remove();show('account')">
           <b>ユーザー名とパスワードで登録／ログイン</b><span>別端末で続きを遊べる。ランキングの表示名はユーザー名になる。</span></button>
-        <div class="warnRed">⚠ これは趣味程度のゲームです。万一の情報流出に備え、普段使っているパスワードやユーザー名は絶対に入れないでください。ゲーム専用の名前とパスワードを使ってください。パスワードを忘れると復旧できません。</div>
       </div>
     </div>`;
   document.body.appendChild(ov);
