@@ -779,6 +779,9 @@ function hitFx(big){
   stagePunch(true);splashBurst(big?46:26,big);hitSound(big);
 }
 const FISH_SIL='<svg class="sil" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2.6 12c3.6-4.7 8.2-7.2 12.7-7.2 2.9 0 5.1.8 5.7 1.2-.7 1.9-.7 10.1 0 12-.6.4-2.8 1.2-5.7 1.2C10.8 19.2 6.2 16.7 2.6 12Z M15.8 5.3c1.2-1.7 3-2.7 5.1-2.9-.2 2.1-1 4-2.5 5.4Z"/></svg>';
+/* 大物判定：サイズ比だけだとワカサギ13cmでも「大物」になるので、絶対サイズとレア度も条件にする。
+   ★4以上、または50cm以上かつその魚の最大サイズの85%以上。主クラスは別扱い */
+function isBigCatch(f,size){return !!f&&!f.boss&&(f.rarity>=4||(size>=50&&size>=f.max*.85))}
 function cutIn(kind){
   /* 正体は明かさない。主クラスは共通のマグロ絵（主の象徴）で魚種は特定されない。
      大物は従来の魚影シルエット。マグロ絵が未読込ならシルエットにフォールバック */
@@ -1022,8 +1025,8 @@ function startFight(){
     runUntil:0,nextRun:now+1600+Math.random()*1600,
     startedAt:now,fatigueMsgShown:false,staminaMsgShown:false,dangerWarned:false,autoDragAt:0};
   setPhase('fight');updateDragUI();
-  $('#msg').textContent=boss?'主が現れた！桁違いに重い引きだ…慎重に寄せろ！':(size>=70||hooked.power>=8?'魚影が大きい…大物の気配！':size>=40||hooked.power>=6?'魚影はそこそこ大きい。何が来る？':size>=20?'魚影が見えてきた。まだ正体は分からない。':'魚影は小さめ。何がかかっているんだろう。');
-  const bigFish=boss||hooked.rarity>=4||size>=hooked.max*.85||hooked.power>=8;
+  $('#msg').textContent=boss?'主が現れた！桁違いに重い引きだ…慎重に寄せろ！':(size>=70||(hooked.power>=8&&size>=50)?'魚影が大きい…大物の気配！':size>=40||hooked.power>=6?'魚影はそこそこ大きい。何が来る？':size>=20?'魚影が見えてきた。まだ正体は分からない。':'魚影は小さめ。何がかかっているんだろう。');
+  const bigFish=boss||isBigCatch(hooked,size)||(hooked.power>=8&&size>=50);
   hitFx(bigFish);
   if(boss)cutIn('boss');else if(bigFish)cutIn('big');
   if(boss){document.body.style.transition='filter .2s';document.body.style.filter='brightness(.7)';
@@ -1263,7 +1266,7 @@ let shareInfo=null;
 function catchShareText(info){
   const f=info.fish,size=info.size.toFixed(1),price=yen(info.price);
   if(f.boss)return `【主クラス討伐！】${info.spotName}で「${f.name}」${size}cmを釣り上げた！売値${price}。主との激闘に勝った…！\nブラウザ釣りゲーム『日本全国釣り紀行』\n${GAME_URL}`;
-  if(f.rarity>=4||info.size>=f.max*.85)return `【大物！】${info.spotName}で${f.name} ${size}cmを釣り上げた！売値${price}。\nブラウザ釣りゲーム『日本全国釣り紀行』\n${GAME_URL}`;
+  if(isBigCatch(f,info.size))return `【大物！】${info.spotName}で${f.name} ${size}cmを釣り上げた！売値${price}。\nブラウザ釣りゲーム『日本全国釣り紀行』\n${GAME_URL}`;
   return `${info.spotName}で${f.name} ${size}cmを釣り上げた！売値${price}。\nブラウザ釣りゲーム『日本全国釣り紀行』\n${GAME_URL}`;
 }
 function xIntentUrl(text){return 'https://x.com/intent/post?text='+encodeURIComponent(text)}
@@ -1313,7 +1316,7 @@ async function makeCatchShareImage(info){
   ctx.font='700 34px "Hiragino Mincho ProN","Yu Mincho",serif';
   ctx.fillText('日本全国釣り紀行',W/2,78);
   // 見出し
-  const head=info.fish.boss?'主クラス討伐！':(info.fish.rarity>=4||info.size>=info.fish.max*.85)?'大物が釣れた！':'釣り上げた！';
+  const head=info.fish.boss?'主クラス討伐！':isBigCatch(info.fish,info.size)?'大物が釣れた！':'釣り上げた！';
   ctx.fillStyle='#fff';
   ctx.font='900 52px "Hiragino Sans","Noto Sans JP",sans-serif';
   ctx.fillText(head,W/2,142);
@@ -1388,7 +1391,7 @@ function land(bonus){
   if(timeBand()==='夜'){S.achFlags=S.achFlags||{};S.achFlags.nightCatch=1}
   save();
   const head=hooked.boss||hooked.rarity>=5||(hooked.rarity>=4&&fight.size>=hooked.max*.85)?'すごいのが釣れた！'
-    :hooked.rarity>=4?'レア魚だ！':fight.size>=hooked.max*.85?'大物だ！':'釣り上げた！';
+    :hooked.rarity>=4?'レア魚だ！':isBigCatch(hooked,fight.size)?'大物だ！':'釣り上げた！';
   const chips=[];
   if(bonus>=1.2)chips.push('ナイス！取り込みボーナス 売値+20%');else if(bonus>1)chips.push('取り込み成功 売値+5%');
   if(hooked.boss)chips.push('主クラス討伐！'+(GD.bossTitles[hooked.id]?'「'+GD.bossTitles[hooked.id]+'」':''));
@@ -2450,7 +2453,7 @@ async function init3D(){
   host.style.visibility='hidden';glLoading(true);
   syncQualityToScene();
   try{
-    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228al');
+    if(!sceneLoading)sceneLoading=import('./scene3d.js?v=20261228am');
     const mod=await sceneLoading;
     if(sceneHandle){sceneHandle.dispose();sceneHandle=null}
     host.innerHTML='';
