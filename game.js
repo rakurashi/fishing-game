@@ -252,7 +252,7 @@ function renderTitle(){
     <button class="btn glass-chip" onclick="show('account')">アカウント画面で登録する</button>
   </div>
   <p class="centerNote">入場は無料。船代と装備代は、魚の売値で稼いでまかなっていく。釣った魚はその場で売るか、水槽で育てて大きくしてから売るか選べる。渓流では毛バリのドリフトとライズ合わせ、海では船に乗るほど大物率が上がる。朝まずめ・夕まずめと天候でも釣れ方が変わる。</p>
-  <p class="dim" style="margin:.5rem auto 0;text-align:center;font-size:.75rem;line-height:1.6;opacity:.85">趣味で作っているゲームです。データが消えたり、突然閉鎖したりすることがあります。あらかじめご了承ください。</p>`;
+  <p class="dim" style="margin:.5rem auto 0;text-align:center;font-size:.75rem;line-height:1.6;opacity:.85">趣味で作っているゲームです。データが消えたり、突然閉鎖したりすることがあります。あらかじめご了承ください。バグや不明点は<a href="#" onclick="show('creator');return false" style="color:inherit;text-decoration:underline">作成者ページ</a>からメールでお知らせください。</p>`;
 }
 /* ================= 釣り場選択 ================= */
 function renderSpots(){
@@ -1350,6 +1350,8 @@ function renderCreator(){
     <a href="https://rakurashi.github.io/ai-hisho-diary/profile.html" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
       <button class="btn btnBlock" style="margin-top:1.25rem;background:var(--accent);color:#fff;padding:.875rem 1.25rem">管理人ページを見る（外部サイト）↗</button></a>
     <p class="sub" style="text-align:center;font-size:.75rem;font-weight:700">※ 外部サイト「AI秘書と暮らす日々」へ移動します</p>
+    <p class="dim" style="margin:1rem 0 0;line-height:1.625">バグ・不明点はメールでお知らせください。返信できない場合もありますが、確認して直します。</p>
+    <p style="margin:.5rem 0 0"><a href="mailto:biwako@muse.ai?subject=%E3%80%8C%E6%97%A5%E6%9C%AC%E5%85%A8%E5%9B%BD%E9%87%A3%E3%82%8A%E7%B4%80%E8%A1%8C%E3%80%8D%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6" style="color:var(--gold);font-weight:700;text-decoration:underline;word-break:break-all">biwako@muse.ai</a></p>
   </div>`;
 }
 /* ================= 3D（scene3d.js：スペース版原本 scene3d.tsx 移植） =================
