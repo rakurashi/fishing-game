@@ -43,3 +43,16 @@ CREATE TABLE IF NOT EXISTS boss_records (
   PRIMARY KEY (user_id, fish_id)
 );
 CREATE INDEX IF NOT EXISTS idx_boss_size ON boss_records(size_cm DESC);
+
+-- 釣り場ごとの最高売値記録（全魚種）。ユーザー×釣り場ごとに売値が一番高い1件だけ保持
+CREATE TABLE IF NOT EXISTS catch_records (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  spot_id TEXT NOT NULL,
+  fish_id TEXT NOT NULL,
+  fish_name TEXT NOT NULL,
+  size_cm REAL NOT NULL,
+  price_yen INTEGER NOT NULL DEFAULT 0, -- 売値（円）。ランキングはこの順
+  caught_at INTEGER NOT NULL,          -- epoch ms（未登録時代の記録は登録時刻）
+  PRIMARY KEY (user_id, spot_id)
+);
+CREATE INDEX IF NOT EXISTS idx_catch_spot_price ON catch_records(spot_id, price_yen DESC);

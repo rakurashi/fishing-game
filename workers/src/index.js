@@ -9,6 +9,8 @@
  *   PUT  /api/save            （Bearer）{save}           セーブ保存（ランキング・主記録も更新）
  *   GET  /api/ranking/money                              所持金ランキング（登録ユーザーのみ）
  *   GET  /api/ranking/boss                               主の記録（登録ユーザーのみ）
+ *   GET  /api/ranking/spots                              釣り場別・最高売値（11か所まとめて、サイズ併記）
+ *   GET  /api/ranking/spot/:spotId                       釣り場別・最高売値（1か所、サイズ併記）
  *   POST /api/admin/seed-master（X-Admin-Secret）        マスター「らくらし」作成/更新
  *
  * 秘密情報は wrangler secret で入れる（コードに書かない）:
@@ -17,7 +19,7 @@
  * マスターは is_master=1。全開放はサーバーが用意したセーブを渡す方式で、
  * 公開ゲーム側にテスト/全開放機能は入れない。ランキングからは除外する。
  */
-import { FISH_MAX, GEAR_IDS, BOSSES } from './master-data.js';
+import { FISH_MAX, FISH_INFO, SPOT_IDS, GEAR_IDS, BOSSES } from './master-data.js';
 
 const ALLOWED_ORIGINS = [
   'https://rakurashi.github.io',
@@ -129,6 +131,44 @@ function bossRecordsFromSave(save) {
   return out;
 }
 
+// 売値の目安（ゲーム側の計算式：基準売値×(0.7+0.6×サイズ比)。取り込みボーナスは含まない）
+function estimatePrice(info, sizeCm) {
+  const ratio = info.max > info.min ? Math.max(0, Math.min(1, (sizeCm - info.min) / (info.max - info.min))) : 0.5;
+  return Math.round(info.base * (0.7 + 0.6 * ratio));
+}
+
+// セーブから釣り場ごとの最高売値記録を抽出（全魚種。dexの最大サイズから売値を推定＋
+// catchRecordsに実売値と日時があればそれを使う）。未登録時代の記録も、登録時の
+// セーブ引き継ぎでここから取り込まれる（主の記録と同じ扱い）
+function spotRecordsFromSave(save) {
+  const best = {}; // spotId -> {fishId, fishName, spotId, sizeCm, priceYen, caughtAt, dated}
+  const consider = (fishId, size, price, at, dated) => {
+    const info = FISH_INFO[fishId];
+    if (!info || !Number.isFinite(size) || size <= 0) return;
+    const sizeCm = Math.min(size, info.max);
+    // 実売値は取り込みボーナス込みでも基準売値×1.56が上限。それ以上は丸める
+    const cap = Math.ceil(info.base * 1.56);
+    const priceYen = Number.isFinite(price) && price > 0
+      ? Math.min(Math.round(price), cap) : estimatePrice(info, sizeCm);
+    const cur = best[info.spot];
+    if (!cur || priceYen > cur.priceYen
+        || (priceYen === cur.priceYen && (sizeCm > cur.sizeCm || (sizeCm === cur.sizeCm && dated && !cur.dated)))) {
+      best[info.spot] = {
+        fishId, fishName: info.name, spotId: info.spot, sizeCm, priceYen,
+        caughtAt: dated && Number.isFinite(at) ? at : Date.now(), dated: !!dated,
+      };
+    }
+  };
+  const dex = (save && save.dex) || {};
+  for (const [fishId, size] of Object.entries(dex)) consider(fishId, Number(size), null, null, false);
+  if (Array.isArray(save && save.catchRecords)) {
+    for (const r of save.catchRecords) {
+      if (r && typeof r.fishId === 'string') consider(r.fishId, Number(r.size), Number(r.price), r.at, true);
+    }
+  }
+  return Object.values(best);
+}
+
 async function storeSave(env, userId, save) {
   const s = sanitizeSave(save);
   if (!s) throw new Error('bad-save');
@@ -147,6 +187,15 @@ async function storeSave(env, userId, save) {
        ON CONFLICT(user_id, fish_id) DO UPDATE SET size_cm=?5, caught_at=?6
        WHERE excluded.size_cm > boss_records.size_cm`
     ).bind(userId, r.fishId, r.fishName, r.spotId, r.sizeCm, r.caughtAt));
+  }
+  for (const r of spotRecordsFromSave(s.save)) {
+    stmts.push(env.DB.prepare(
+      `INSERT INTO catch_records (user_id, spot_id, fish_id, fish_name, size_cm, price_yen, caught_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+       ON CONFLICT(user_id, spot_id) DO UPDATE SET fish_id=?3, fish_name=?4, size_cm=?5, price_yen=?6, caught_at=?7
+       WHERE excluded.price_yen > catch_records.price_yen
+          OR (excluded.price_yen = catch_records.price_yen AND excluded.size_cm > catch_records.size_cm)`
+    ).bind(userId, r.spotId, r.fishId, r.fishName, r.sizeCm, r.priceYen, r.caughtAt));
   }
   await env.DB.batch(stmts);
   return s;
@@ -309,6 +358,32 @@ export default {
            ORDER BY b.size_cm DESC, b.caught_at ASC LIMIT 100`
         ).all();
         return json(req, 200, { ok: true, ranking: results });
+      }
+
+      if (path === '/api/ranking/spots' && req.method === 'GET') {
+        const { results } = await env.DB.prepare(
+          `SELECT u.username, c.spot_id, c.fish_id, c.fish_name, c.size_cm, c.price_yen, c.caught_at
+           FROM catch_records c JOIN users u ON u.id = c.user_id
+           WHERE u.is_master = 0
+           ORDER BY c.spot_id ASC, c.price_yen DESC, c.size_cm DESC, c.caught_at ASC`
+        ).all();
+        const ranking = {};
+        for (const spotId of SPOT_IDS) ranking[spotId] = [];
+        for (const r of results) {
+          if (ranking[r.spot_id] && ranking[r.spot_id].length < 50) ranking[r.spot_id].push(r);
+        }
+        return json(req, 200, { ok: true, ranking });
+      }
+      const spotMatch = /^\/api\/ranking\/spot\/([a-z]+)$/.exec(path);
+      if (spotMatch && req.method === 'GET') {
+        if (!SPOT_IDS.includes(spotMatch[1])) return err(req, 404, 'その釣り場はありません');
+        const { results } = await env.DB.prepare(
+          `SELECT u.username, c.spot_id, c.fish_id, c.fish_name, c.size_cm, c.price_yen, c.caught_at
+           FROM catch_records c JOIN users u ON u.id = c.user_id
+           WHERE u.is_master = 0 AND c.spot_id = ?1
+           ORDER BY c.price_yen DESC, c.size_cm DESC, c.caught_at ASC LIMIT 50`
+        ).bind(spotMatch[1]).all();
+        return json(req, 200, { ok: true, spot_id: spotMatch[1], ranking: results });
       }
 
       // ここから先は要ログイン
